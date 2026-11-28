@@ -8,7 +8,9 @@
 void wcInfoBoxChecked(int on); // settings_darwin.m
 
 // Everything is drawn in this design size and scaled to the window.
-static const CGFloat kW = 828, kH = 574, kPad = 28;
+static const CGFloat kW = 740, kH = 574, kPad = 28;
+// Width the scale is worked out from (the box's first, wider design), so the narrower box is also smaller on screen.
+static const CGFloat kScaleRefW = 828;
 // Share of the display's width the box takes, and the panel's opacity.
 static const CGFloat kScreenShare = 0.44, kPanelAlpha = 0.22;
 
@@ -144,21 +146,11 @@ static NSString *timeIn(NSTimeZone *tz, NSDate *now) {
 	                     attrs(font(17, NSFontWeightRegular), secondary(), 1));
 	link(WCLinkClock, NSMakeRect(kPad - 2, 20, MAX(timeW, dateW) + 2, 76));
 
-	// ---- Large TV and radio, centred between the time and the weather: video.sala.company, radio.sala.company
-	NSDictionary *emoji = attrs([NSFont systemFontOfSize:46], primary(), 0);
-	NSArray *media = @[ @[ @"📺", @(WCLinkVideo) ], @[ @"📻", @(WCLinkRadio) ] ];
-	for (NSUInteger i = 0; i < media.count; i++) {
-		NSString *e = media[i][0];
-		NSSize sz = [e sizeWithAttributes:emoji];
-		CGFloat cx = kW / 2 + (i == 0 ? -46 : 46);
-		text(e, cx, 26, 0, emoji);
-		link([media[i][1] integerValue], NSMakeRect(cx - sz.width / 2, 26, sz.width, sz.height));
-	}
-
 	NSString *temp = str(d, @"temp"), *range = str(d, @"range"), *icon = str(d, @"icon");
 	CGFloat right = kW - kPad;
 	CGFloat tempW = temp.length ? text(temp, right, 24, 1, attrs(font(32, NSFontWeightSemibold), primary(), 0)) : 0;
 	CGFloat rangeW = range.length ? text(range, right, 70, 1, attrs(font(17, NSFontWeightRegular), secondary(), 0)) : 0;
+	CGFloat weatherLeft = right - MAX(tempW, rangeW); // left edge of the weather, for placing the TV and radio
 	if (icon.length) {
 		NSImageSymbolConfiguration *cfg = [[NSImageSymbolConfiguration configurationWithPointSize:26 weight:NSFontWeightRegular]
 		    configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[
@@ -170,11 +162,27 @@ static NSString *timeIn(NSTimeZone *tz, NSDate *now) {
 			[textShadow() set];
 			CGFloat iconRight = right - MAX(rangeW, 120) - 22;
 			link(WCLinkWeather, NSMakeRect(iconRight - img.size.width, 24, right - iconRight + img.size.width, 70));
+			weatherLeft = iconRight - img.size.width;
 			[img drawInRect:NSMakeRect(iconRight - img.size.width, 44 - img.size.height / 2, img.size.width, img.size.height) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 			[NSGraphicsContext restoreGraphicsState];
 		}
 	}
 	if (temp.length && !icon.length) link(WCLinkWeather, NSMakeRect(right - MAX(tempW, rangeW), 24, MAX(tempW, rangeW), 70));
+
+	// ---- Large TV and radio, centred in the gap between the time and the weather:
+	// video.sala.company, radio.sala.company
+	NSDictionary *emoji = attrs([NSFont systemFontOfSize:46], primary(), 0);
+	NSArray *media = @[ @[ @"📺", @(WCLinkVideo) ], @[ @"📻", @(WCLinkRadio) ] ];
+	CGFloat timeRight = kPad + MAX(timeW, dateW);
+	CGFloat gapMid = (timeRight + (weatherLeft > timeRight ? weatherLeft : right)) / 2;
+	CGFloat step = MAX(56, MIN(80, weatherLeft - timeRight - 56)); // centre-to-centre, tighter when space is short
+	for (NSUInteger i = 0; i < media.count; i++) {
+		NSString *e = media[i][0];
+		NSSize sz = [e sizeWithAttributes:emoji];
+		CGFloat cx = gapMid + (i == 0 ? -step / 2 : step / 2);
+		text(e, cx, 26, 0, emoji);
+		link([media[i][1] integerValue], NSMakeRect(cx - sz.width / 2, 26, sz.width, sz.height));
+	}
 	rule(106);
 
 	// ---- World clocks
@@ -198,7 +206,7 @@ static NSString *timeIn(NSTimeZone *tz, NSDate *now) {
 	NSDateComponents *c = [cal components:NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay fromDate:now];
 	df.dateFormat = @"MMMM yyyy";
 	text([df stringFromDate:now].uppercaseString, kPad, 226, -1, attrs(font(17, NSFontWeightMedium), primary(), 1));
-	CGFloat calW = 455, cellW = calW / 7, rowH = 27.5;
+	CGFloat calW = 7 * 46, cellW = 46, rowH = 27.5; // compact: 46 pt per day
 	NSArray *days = @[ @"S", @"M", @"T", @"W", @"T", @"F", @"S" ];
 	for (int i = 0; i < 7; i++)
 		text(days[i], kPad + cellW * (i + 0.5), 255, 0, attrs(font(15, NSFontWeightRegular), secondary(), 0));
@@ -220,7 +228,7 @@ static NSString *timeIn(NSTimeZone *tz, NSDate *now) {
 	}
 
 	// ---- Markets (from heat.sala.company)
-	CGFloat mx = 503, mr = kW - kPad;
+	CGFloat mx = kPad + calW + 36, mr = kW - kPad;
 	text(@"MARKETS", mx, 226, -1, attrs(font(17, NSFontWeightMedium), primary(), 1));
 	text(@"DAY %", mr, 226, 1, attrs(font(17, NSFontWeightRegular), secondary(), 1));
 	NSArray *markets = [d[@"markets"] isKindOfClass:NSArray.class] ? d[@"markets"] : @[];
@@ -413,7 +421,8 @@ static void placeInfoWindow(void) {
 	NSScreen *screen = NSScreen.screens.firstObject; // the display with the menu bar
 	if (!screen || !gInfoWindow) return;
 	NSRect f = screen.frame;
-	CGFloat w = MIN(kW, round(f.size.width * kScreenShare)), h = round(w * kH / kW);
+	CGFloat scale = MIN(1, f.size.width * kScreenShare / kScaleRefW);
+	CGFloat w = round(kW * scale), h = round(kH * scale);
 	NSRect r = NSMakeRect(round(NSMidX(f) - w / 2), round(NSMidY(f) - h / 2), w, h);
 	[gInfoWindow setFrame:r display:YES];
 	[gInfoView setBoundsSize:NSMakeSize(kW, kH)];
