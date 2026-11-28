@@ -9,17 +9,12 @@ radio.sala.company (v1.6.6).
 
 ## Fix first
 
-### Stop wasting downloads (M)
-About a third of picture downloads are thrown away after downloading. In the log at the time of the
-review: about 4,400 pictures shown and 2,331 skipped.
-
-- **DeviantArt repeats itself.** 651 of its downloads were "same picture as one shown recently": its
-  pool is too small for a 1-minute interval. Browse more pages and topics, and check the small
-  preview's fingerprint (`dedupe.go`) before downloading the full picture.
-- **Wikimedia Commons downloads unsuitable pictures.** 268 were the wrong size or shape. Commons
-  gives width and height in its search results, so filter before downloading.
-
-This would cut bandwidth by roughly a third and make each change faster.
+### Stop wasting downloads — done in v1.7.0
+About a quarter of downloads were thrown away as repeats. The list of recently seen pictures held
+only 2,000 (about five days at one change a minute), so sources offered old pictures again. v1.7.0
+remembers 20,000 and fingerprints a small preview (DeviantArt, Commons, Smithsonian) before the full
+download. Commons was already filtered by size before downloading. The rest of the waste is pictures
+Apple Vision rejects (people filling the frame), which needs the picture to check.
 
 ### Guard the systray internals (S)
 The Recent grid and the menu-bar on/off switch read private fields of fyne.io/systray (`statusItem`,
@@ -70,6 +65,8 @@ library update can't break them silently.
 
 - **Picture-of-the-day history (M):** a calendar of what was shown each day. History is capped at
   30 pictures today, so the cap would need raising.
+- **Cleveland previews (S):** its smallest image is ~850 KB, so it gets no preview check; a resized
+  IIIF URL, if it offers one, would fix that.
 - **Storage setting (S):** how many past pictures to keep, instead of the fixed 35.
 - **Split `settings_darwin.m` (M):** about 900 lines of hand-built window code; one file per tab would
   make changes safer.

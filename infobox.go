@@ -67,6 +67,7 @@ type infoBox struct {
 	lat     float64
 	lon     float64
 	located string // the city lat/lon were found for
+	sent    string // last data sent to the window (unchanged data isn't resent)
 }
 
 var theInfoBox = newInfoBox()
@@ -113,17 +114,24 @@ func (b *infoBox) setPicture(title, credit string) {
 // HTML codes like "&amp;" in titles saved by older versions are decoded too.
 func oneLine(s string) string { return strings.Join(strings.Fields(html.UnescapeString(s)), " ") }
 
+// pushLocked sends the data to the window, but only when it changed (or the
+// box was just turned on): each send redraws the box.
 func (b *infoBox) pushLocked() {
 	b.data.City = strings.ToUpper(localCity())
 	b.data.Status = usMarketStatus(time.Now())
 	j, _ := json.Marshal(b.data)
+	if b.on && string(j) == b.sent {
+		return
+	}
+	b.sent = string(j)
+	if !b.on {
+		b.sent = ""
+	}
 	infoBoxSet(b.on, string(j))
 }
 
 func (b *infoBox) loop(stop chan struct{}) {
 	var lastPrices, lastWeather time.Time
-	tick := time.NewTicker(time.Minute)
-	defer tick.Stop()
 	for {
 		now := time.Now()
 		if infoOnHold() {
@@ -148,10 +156,15 @@ func (b *infoBox) loop(stop chan struct{}) {
 			b.pushLocked() // the US market line changes on the minute
 		}
 		b.mu.Unlock()
+		// Wake just after the next whole minute, when the window redraws its
+		// clocks, so a changed market line lands in the same redraw.
+		now = time.Now()
+		t := time.NewTimer(now.Truncate(time.Minute).Add(time.Minute + 100*time.Millisecond).Sub(now))
 		select {
 		case <-stop:
+			t.Stop()
 			return
-		case <-tick.C:
+		case <-t.C:
 		}
 	}
 }

@@ -234,3 +234,42 @@ int wpVisionCheck(const char *path, double *humanArea, double *swimsuit, double 
 		return 1;
 	}
 }
+
+// ------------------------------------------------------------------ small copies
+
+unsigned char *wpThumbRGBA(const char *path, int maxPx, int *w, int *h) {
+	@autoreleasepool {
+		*w = *h = 0;
+		NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+		CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+		if (!src) return NULL;
+		NSDictionary *opts = @{
+			(__bridge id)kCGImageSourceCreateThumbnailFromImageAlways : @YES,
+			(__bridge id)kCGImageSourceThumbnailMaxPixelSize : @(maxPx),
+			(__bridge id)kCGImageSourceCreateThumbnailWithTransform : @YES,
+			(__bridge id)kCGImageSourceShouldCacheImmediately : @NO,
+		};
+		CGImageRef img = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)opts);
+		CFRelease(src);
+		if (!img) return NULL;
+		size_t iw = CGImageGetWidth(img), ih = CGImageGetHeight(img);
+		unsigned char *buf = (iw && ih) ? calloc(iw * ih, 4) : NULL;
+		if (buf) {
+			CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+			CGContextRef ctx = CGBitmapContextCreate(buf, iw, ih, 8, iw * 4, cs,
+			                                         kCGImageAlphaNoneSkipLast | kCGBitmapByteOrder32Big);
+			CGColorSpaceRelease(cs);
+			if (ctx) {
+				CGContextDrawImage(ctx, CGRectMake(0, 0, iw, ih), img);
+				CGContextRelease(ctx);
+				*w = (int)iw;
+				*h = (int)ih;
+			} else {
+				free(buf);
+				buf = NULL;
+			}
+		}
+		CGImageRelease(img);
+		return buf;
+	}
+}

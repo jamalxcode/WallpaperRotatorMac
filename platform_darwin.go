@@ -10,6 +10,7 @@ import "C"
 
 import (
 	"errors"
+	"image"
 	"runtime"
 	"strconv"
 	"unsafe"
@@ -111,6 +112,23 @@ func visionCheck(path string) (VisionResult, bool) {
 		return VisionResult{}, false
 	}
 	return VisionResult{HumanArea: float64(area), Swimsuit: float64(swim), Skull: float64(skull)}, true
+}
+
+// smallImage returns a copy of an image file no larger than maxPx on its longest
+// side, decoded by ImageIO (which can skip most of a big JPEG's data), so the
+// full picture never lands in Go's memory.
+func smallImage(path string, maxPx int) (image.Image, bool) {
+	cp := C.CString(path)
+	defer C.free(unsafe.Pointer(cp))
+	var w, h C.int
+	buf := C.wpThumbRGBA(cp, C.int(maxPx), &w, &h)
+	if buf == nil {
+		return nil, false
+	}
+	defer C.free(unsafe.Pointer(buf))
+	img := image.NewRGBA(image.Rect(0, 0, int(w), int(h)))
+	copy(img.Pix, unsafe.Slice((*byte)(unsafe.Pointer(buf)), int(w)*int(h)*4))
+	return img, true
 }
 
 func cbool(b bool) C.int {

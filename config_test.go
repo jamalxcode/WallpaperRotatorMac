@@ -68,6 +68,10 @@ func TestIDSetLimit(t *testing.T) {
 	if s.Has("a") || !s.Has("b") || !s.Has("d") {
 		t.Errorf("limit not applied: %v", s.ids)
 	}
+	if _, err := os.Stat(path); err == nil {
+		t.Error("saves should wait a moment, so several changes become one write")
+	}
+	flushSaves()
 	if reloaded := loadIDSet(path, 3); !reloaded.Has("c") || reloaded.Has("a") {
 		t.Error("IDSet not persisted correctly")
 	}

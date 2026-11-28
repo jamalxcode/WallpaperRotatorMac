@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -61,7 +62,7 @@ func NewApp() *App {
 		sys:     SystemState{Online: true},
 	}
 	setMainDisplayOnly(a.cfg.MainDisplayOnly)
-	a.fetcher = NewFetcher(loadIDSet(seenPath, 2000), loadIDSet(bannedPath, 0), loadHashSet(looksPath, 2000))
+	a.fetcher = NewFetcher(loadIDSet(seenPath, seenLimit), loadIDSet(bannedPath, 0), loadHashSet(looksPath, 2000))
 	a.seedFingerprints()
 	a.fetcher.check = func(path string, img Image) error {
 		r, ok := visionCheck(path)
@@ -101,10 +102,12 @@ func NewApp() *App {
 }
 
 // seedFingerprints fingerprints pictures shown before this feature existed.
+// Fingerprints made by v1.6 and earlier aren't comparable, so start again.
 func (a *App) seedFingerprints() {
 	if _, err := os.Stat(looksPath); err == nil {
 		return
 	}
+	os.Remove(oldLooks)
 	for _, s := range a.history.All() {
 		if h, err := fileHash(s.Path); err == nil {
 			a.fetcher.looks.Add(h)
@@ -225,6 +228,9 @@ func (a *App) change() {
 		return
 	}
 	defer a.busy.Store(false)
+	// A change briefly needs memory for downloads and image checks; hand it back
+	// to macOS afterwards instead of keeping it reserved until the next one.
+	defer debug.FreeOSMemory()
 	a.refreshStatusText("Finding a new picture…", "", true)
 
 	a.mu.Lock()

@@ -25,3 +25,7 @@ void wpKeychainDelete(const char *account);
 
 // On-device image check with Apple Vision. Returns 1 on success.
 int wpVisionCheck(const char *path, double *humanArea, double *swimsuit, double *skull);
+
+// A small RGBA copy of an image file (longest side <= maxPx), decoded by ImageIO
+// without loading the full picture. Returns a malloc'd w*h*4 buffer or NULL.
+unsigned char *wpThumbRGBA(const char *path, int maxPx, int *w, int *h);

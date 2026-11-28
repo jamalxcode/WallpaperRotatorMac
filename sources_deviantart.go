@@ -120,6 +120,9 @@ func (d DeviantArt) Candidates(ctx context.Context) ([]Image, error) {
 				Author      struct {
 					Username string `json:"username"`
 				} `json:"author"`
+				Preview *struct {
+					Src string `json:"src"`
+				} `json:"preview"`
 				Content *struct {
 					Src    string `json:"src"`
 					Width  int    `json:"width"`
@@ -153,7 +156,12 @@ func (d DeviantArt) Candidates(ctx context.Context) ([]Image, error) {
 				continue
 			}
 			src := dv.Content.Src
+			preview := ""
+			if dv.Preview != nil {
+				preview = dv.Preview.Src
+			}
 			out = append(out, Image{
+				Preview: preview,
 				ID:      "da:" + dv.DeviationID,
 				Title:   dv.Title,
 				Credit:  "by " + dv.Author.Username,

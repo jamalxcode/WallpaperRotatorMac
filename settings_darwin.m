@@ -3,6 +3,26 @@
 #include "settings_darwin.h"
 #include "_cgo_export.h"
 
+#import <ImageIO/ImageIO.h>
+
+// A copy of an image file no larger than maxPx on its longest side, decoded by
+// ImageIO without loading the whole picture (a wallpaper can be 50+ MB decoded).
+static NSImage *smallCopy(NSString *path, CGFloat maxPx) {
+	CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], NULL);
+	if (!src) return nil;
+	NSDictionary *opts = @{
+		(__bridge id)kCGImageSourceCreateThumbnailFromImageAlways : @YES,
+		(__bridge id)kCGImageSourceThumbnailMaxPixelSize : @(maxPx),
+		(__bridge id)kCGImageSourceCreateThumbnailWithTransform : @YES,
+	};
+	CGImageRef img = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)opts);
+	CFRelease(src);
+	if (!img) return nil;
+	NSImage *out = [[NSImage alloc] initWithCGImage:img size:NSZeroSize];
+	CGImageRelease(img);
+	return out;
+}
+
 static NSString *const kShowNotification = @"com.jamalxcode.wallpaperrotator.showSettings";
 static NSArray<NSString *> *weightNames(void) {
 	return @[ @"Off", @"Rarely", @"Sometimes", @"Normal", @"Often", @"Very often" ];
@@ -321,7 +341,7 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 	self.creditLabel.stringValue = self.statusCredit ?: @"";
 	if (![self.shownImagePath isEqualToString:self.imagePath ?: @""]) {
 		self.shownImagePath = self.imagePath ?: @"";
-		self.thumb.image = self.imagePath.length ? [[NSImage alloc] initWithContentsOfFile:self.imagePath] : nil;
+		self.thumb.image = self.imagePath.length ? smallCopy(self.imagePath, 1200) : nil; // 2× the 440pt view
 	}
 	self.nextButton.enabled = !self.busy;
 	self.prevButton.enabled = !self.busy && self.canGoBack;
@@ -816,7 +836,7 @@ static const int kCols = 3;
 - (NSImage *)thumbFor:(NSString *)path {
 	NSImage *t = self.thumbs[path];
 	if (t) return t;
-	NSImage *src = [[NSImage alloc] initWithContentsOfFile:path];
+	NSImage *src = smallCopy(path, 400);
 	if (!src || src.size.width <= 0 || src.size.height <= 0) return nil;
 	NSSize s = NSMakeSize(kTileW * 2, kTileH * 2);
 	t = [[NSImage alloc] initWithSize:s];

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"time"
 )
 
 const (
@@ -26,7 +27,8 @@ var (
 	seenPath   = filepath.Join(supportDir, "seen.json")
 	bannedPath = filepath.Join(supportDir, "banned.json")
 	historyPth = filepath.Join(supportDir, "history.json")
-	looksPath  = filepath.Join(supportDir, "fingerprints.json")
+	looksPath  = filepath.Join(supportDir, "fingerprints-v2.json") // v2: area-averaged (v1.7.0)
+	oldLooks   = filepath.Join(supportDir, "fingerprints.json")
 	logPath    = filepath.Join(home, "Library", "Logs", "WallpaperRotator.log")
 	savedDir   = filepath.Join(home, "Pictures", "Wallpapers")
 )
@@ -179,10 +181,16 @@ type IDSet struct {
 	limit int
 	ids   []string
 	set   map[string]bool
+	saver saveLater
 }
 
 func loadIDSet(path string, limit int) *IDSet {
 	s := &IDSet{path: path, limit: limit, set: map[string]bool{}}
+	if limit > 1000 {
+		// A long list (the seen list is ~1.6 MB) is saved every few minutes, not
+		// at each change; losing a few minutes of it in a crash is harmless.
+		s.saver.delay = 5 * time.Minute
+	}
 	if b, err := os.ReadFile(path); err == nil {
 		_ = json.Unmarshal(b, &s.ids)
 	}
@@ -209,8 +217,69 @@ func (s *IDSet) Add(id string) {
 		s.ids = append([]string(nil), s.ids[len(s.ids)-s.limit:]...)
 	}
 	if s.path != "" {
-		b, _ := json.Marshal(s.ids)
-		_ = os.WriteFile(s.path, b, 0o644)
+		s.saver.soon(func() {
+			s.mu.Lock()
+			b, _ := json.Marshal(s.ids)
+			s.mu.Unlock()
+			_ = os.WriteFile(s.path, b, 0o644)
+		})
+	}
+}
+
+// saveLater batches file writes: many changes within a few seconds (a fetch
+// can skip several candidates) become one write. flushSaves writes anything
+// still waiting, at quit.
+type saveLater struct {
+	mu    sync.Mutex
+	delay time.Duration // 0 = saveDelay
+	timer *time.Timer
+	save  func()
+}
+
+const saveDelay = 3 * time.Second
+
+var (
+	saversMu sync.Mutex
+	savers   []*saveLater
+)
+
+func (l *saveLater) soon(save func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.timer != nil {
+		return
+	}
+	l.save = save
+	d := l.delay
+	if d == 0 {
+		d = saveDelay
+	}
+	l.timer = time.AfterFunc(d, l.flush)
+	saversMu.Lock()
+	savers = append(savers, l)
+	saversMu.Unlock()
+}
+
+func (l *saveLater) flush() {
+	l.mu.Lock()
+	save := l.save
+	if l.timer != nil {
+		l.timer.Stop()
+	}
+	l.timer, l.save = nil, nil
+	l.mu.Unlock()
+	if save != nil {
+		save()
+	}
+}
+
+func flushSaves() {
+	saversMu.Lock()
+	list := savers
+	savers = nil
+	saversMu.Unlock()
+	for _, l := range list {
+		l.flush()
 	}
 }
 
@@ -225,6 +294,11 @@ type Shown struct {
 }
 
 const historyLen = 30 // also how many images stay in the cache
+
+// seenLimit is how many recently shown or skipped IDs are remembered. At one
+// change a minute that is weeks of pictures; 2,000 lasted about five days, after
+// which sources offered the same pictures again (caught only after downloading).
+const seenLimit = 20000
 
 type History struct {
 	mu    sync.Mutex

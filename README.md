@@ -101,8 +101,14 @@ replace the app and restart. Your settings, history and saved pictures are kept.
 - **Doesn't download while you're away.** Changes are skipped while the screen is locked or the
   display is asleep, and it catches up once when you come back.
 - **Pauses on Low Power Mode, phone hotspots and Low Data Mode** (you can turn this off).
-- **Checks NASA image sizes first.** It reads the first few KB of each image and only downloads the
-  whole file if it's wallpaper-shaped.
+- **Checks before downloading.** It reads the first few KB of each NASA image and only downloads the
+  whole file if it's wallpaper-shaped; other sources give sizes in their search results.
+- **Skips repeats for about 20 KB.** It remembers the last 20,000 pictures it showed or skipped, and for
+  DeviantArt, Commons and the Smithsonian it fingerprints a small preview first, so a picture shown
+  recently (even re-uploaded under another name) is skipped without downloading the full file.
+- **Light on memory.** Pictures are checked from small copies decoded by macOS, never at full size,
+  and memory is handed back after each change. The info box redraws only when something changes,
+  and not at all while the screen is asleep or locked.
 - **Works offline.** With no internet it rotates through recent pictures and your saved favourites.
 - Each source's search results are cached and used up one at a time, so every API is queried rarely.
   A source that fails is paused for 15 minutes, or for 2 hours if it reports a rate limit.

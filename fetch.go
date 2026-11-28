@@ -28,6 +28,7 @@ const (
 	maxDownload  = 60 << 20
 	probeBytes   = 512 << 10 // enough to read the size from almost any JPEG/PNG header
 	maxDownloads = 10        // full downloads per change attempt
+	previewMax   = 2 << 20   // a preview bigger than this is cut off (and then can't be read)
 
 	errorBackoff     = 15 * time.Minute
 	rateLimitBackoff = 2 * time.Hour
@@ -152,6 +153,12 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 			if downloads >= maxDownloads {
 				return Image{}, "", fmt.Errorf("no suitable image after %d downloads (last: %v)", downloads, lastErr)
 			}
+			if err := f.previewCheck(ctx, c); err != nil {
+				lastErr = err
+				log.Printf("skip %s: %v (preview)", c.ID, err)
+				f.seen.Add(c.ID)
+				continue
+			}
 			urls, err := c.urls(ctx)
 			if err != nil {
 				lastErr = err
@@ -198,6 +205,43 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 		lastErr = errors.New("no new candidates")
 	}
 	return Image{}, "", lastErr
+}
+
+// previewCheck fingerprints the candidate's small preview, so a repeat is
+// skipped for ~20 KB instead of a multi-megabyte download. Only a confirmed
+// repeat is an error; if the preview can't be read, the full download decides.
+func (f *Fetcher) previewCheck(ctx context.Context, c Image) error {
+	if c.Preview == "" || f.looks == nil {
+		return nil
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", c.Preview, nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("User-Agent", userAgent)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil
+	}
+	tmp, err := os.CreateTemp(cacheDir, "preview-*.part")
+	if err != nil {
+		return nil
+	}
+	defer os.Remove(tmp.Name())
+	_, err = io.Copy(tmp, io.LimitReader(resp.Body, previewMax))
+	tmp.Close()
+	if err != nil {
+		return nil
+	}
+	h, err := fileHash(tmp.Name())
+	if err != nil || !f.looks.Near(h) {
+		return nil
+	}
+	return fmt.Errorf("%w: same picture as one shown recently", errUnsuitable)
 }
 
 // isNetworkError reports whether err means "no internet" (as opposed to a bad image).

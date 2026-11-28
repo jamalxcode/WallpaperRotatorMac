@@ -383,6 +383,9 @@ static NSWindow *gInfoWindow;
 static WCInfoView *gInfoView;
 static NSTimer *gInfoTimer;
 static id gScreenObserver, gWakeObserver;
+// While the display sleeps or the screen is locked nobody can see the box, so
+// it isn't redrawn; it catches up when the screen is back.
+static BOOL gScreenOff;
 static NSMutableArray<NSPanel *> *gLinkWindows;
 
 static NSPanel *makeLinkWindow(void) {
@@ -436,6 +439,8 @@ static void placeInfoWindow(void) {
 // Redraws on each new minute so the clocks stay right.
 static void scheduleTick(void) {
 	[gInfoTimer invalidate];
+	gInfoTimer = nil;
+	if (gScreenOff) return;
 	NSTimeInterval t = NSDate.date.timeIntervalSinceReferenceDate;
 	NSDate *next = [NSDate dateWithTimeIntervalSinceReferenceDate:floor(t / 60) * 60 + 60.2];
 	gInfoTimer = [[NSTimer alloc] initWithFireDate:next interval:0 repeats:NO block:^(NSTimer *_) {
@@ -467,15 +472,26 @@ static void makeInfoWindow(void) {
 	                                                                  object:nil
 	                                                                   queue:NSOperationQueue.mainQueue
 	                                                              usingBlock:^(NSNotification *n) { placeInfoWindow(); }];
-	gWakeObserver = [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceDidWakeNotification
-	                                                                            object:nil
-	                                                                             queue:NSOperationQueue.mainQueue
-	                                                                        usingBlock:^(NSNotification *n) {
-		                                                                        if (gInfoWindow.visible) {
-			                                                                        gInfoView.needsDisplay = YES;
-			                                                                        scheduleTick();
-		                                                                        }
-	                                                                        }];
+	void (^screenOff)(NSNotification *) = ^(NSNotification *n) {
+		gScreenOff = YES;
+		[gInfoTimer invalidate];
+		gInfoTimer = nil;
+	};
+	void (^screenOn)(NSNotification *) = ^(NSNotification *n) {
+		gScreenOff = NO;
+		if (gInfoWindow.visible) {
+			gInfoView.needsDisplay = YES;
+			scheduleTick();
+		}
+	};
+	NSNotificationCenter *ws = NSWorkspace.sharedWorkspace.notificationCenter;
+	NSDistributedNotificationCenter *dc = NSDistributedNotificationCenter.defaultCenter;
+	NSOperationQueue *q = NSOperationQueue.mainQueue;
+	[ws addObserverForName:NSWorkspaceScreensDidSleepNotification object:nil queue:q usingBlock:screenOff];
+	[dc addObserverForName:@"com.apple.screenIsLocked" object:nil queue:q usingBlock:screenOff];
+	[ws addObserverForName:NSWorkspaceScreensDidWakeNotification object:nil queue:q usingBlock:screenOn];
+	[dc addObserverForName:@"com.apple.screenIsUnlocked" object:nil queue:q usingBlock:screenOn];
+	gWakeObserver = [ws addObserverForName:NSWorkspaceDidWakeNotification object:nil queue:q usingBlock:screenOn];
 }
 
 void wcSetInfoBox(int on, const char *data) {
@@ -498,6 +514,6 @@ void wcSetInfoBox(int on, const char *data) {
 			scheduleTick();
 			updateLinkWindows();
 		}
-		gInfoView.needsDisplay = YES;
+		if (!gScreenOff) gInfoView.needsDisplay = YES; // otherwise drawn when the screen is back
 	});
 }

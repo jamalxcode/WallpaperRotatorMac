@@ -1,7 +1,7 @@
 # How the November 2026 features were built
 
 A record of one long working session with Claude (7–28 November 2026): what was asked, what was
-built, and what was learned on the way. Releases v1.2.4 to v1.6.6 came out of it. (v1.5.0, Keep
+built, and what was learned on the way. Releases v1.2.4 to v1.7.0 came out of it. (v1.5.0, Keep
 Screen On, and the "keep settings safe across updates" change were made separately.)
 
 ## What was asked and built
@@ -20,6 +20,10 @@ Screen On, and the "keep settings safe across updates" change were made separate
 | 1.6.3–1.6.5 | Clicking the month should open Smart Cal's drop-down. | 1.6.3 only brought Smart Cal forward (no drop-down); 1.6.4 sent a Finder-style reopen; still unreliable, so 1.6.5 removed it. |
 | 1.6.6 | "A large TV emoji linking to video.sala.company and a radio emoji linking to radio.sala.company, between the time and the temperature." | 📺 and 📻 at 46 pt, centred between the time and the weather, each with its own click area. Also fixed: Commons credits showed "&amp;" instead of "&". |
 | — | "Update the README, design ideas and our conversation." | The README covers the grouped menu and the info box; `docs/DESIGN-IDEAS.md` and this file were added. |
+| 1.6.7 | "The numbers are hard to see; give them an outline or glow." | Every string drawn twice: a dark outline with a soft glow, then solid text. |
+| 1.6.8 | "Make the calendar less spaced out." | Tighter calendar, narrower box. |
+| 1.6.9 | "Alternate shades for the markets, ticker then price; helps my dyslexia." | Alternating dark and light bands behind each market row. |
+| 1.7.0 | "Review the build for efficiency, then fix all." | Pictures checked from small copies (memory), memory freed after each change, 20,000 remembered pictures and preview fingerprints (fewer wasted downloads), batched file saves, and an info box that redraws only on change and not while the screen is off. |
 
 ## Decisions
 
@@ -54,5 +58,11 @@ Screen On, and the "keep settings safe across updates" change were made separate
   by older versions.
 - **Links may go through a browser picker.** On this Mac, links open in Bumpr (which asks which
   browser to use), so a click is proven by Bumpr or the browser coming to the front, not by a page.
+- **A fingerprint must give the same answer at any size.** Sampling single points made a full picture
+  and its preview differ by up to 15 of 64 bits; averaging whole areas brings it to 0–3, while
+  different pictures stay 16+ apart. Synthetic test pictures need detail across each row, or ties
+  make the bits random.
+- **Memory list too short = repeat downloads.** The seen list filled in five days, so sources offered
+  old pictures again and they were caught only after downloading.
 - **Release check:** after each tag, download the published zip, read its version with PlistBuddy and
   run `codesign --verify --deep`.

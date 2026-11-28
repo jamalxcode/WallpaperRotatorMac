@@ -33,6 +33,7 @@ func setQuitReason(r string) {
 // logQuit writes the final log line and removes the running marker.
 // detail is what macOS told us (who asked the app to quit), if anything.
 func logQuit(detail string) {
+	flushSaves()
 	quitMu.Lock()
 	r, done := quitReason, quitLogged
 	quitLogged = true

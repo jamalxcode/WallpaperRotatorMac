@@ -26,6 +26,7 @@ type Image struct {
 	Source  string
 	Kind    string // KindSpace, KindNature, KindPhoto or KindArt (affects safety checks)
 	Probe   bool   // check size with a partial download first (source gives no dimensions)
+	Preview string // small copy (~330px), fingerprinted before the full download; "" = none
 	// urls returns download URLs in order of preference (may need a network call).
 	urls func(ctx context.Context) ([]string, error)
 }
@@ -302,6 +303,7 @@ func commonsQuery(ctx context.Context, q url.Values, source string, reject func(
 		}
 		urls = append(urls, ii.URL)
 		out = append(out, Image{
+			Preview: commonsPreview(ii.ThumbURL),
 			ID:      "commons:" + p.Title,
 			Title:   title,
 			Credit:  credit,
@@ -337,4 +339,16 @@ func cleanTitle(title, desc string) string {
 		}
 	}
 	return t
+}
+
+// commonsPreview turns the 3840px thumbnail URL into a 330px one (a standard
+// Commons size, so it's usually already made). "" if it isn't that kind of URL.
+func commonsPreview(thumb string) string {
+	if i := strings.Index(thumb, "?"); i >= 0 {
+		thumb = thumb[:i]
+	}
+	if !strings.Contains(thumb, "/3840px-") {
+		return ""
+	}
+	return strings.Replace(thumb, "/3840px-", "/330px-", 1)
 }
