@@ -76,8 +76,8 @@ General) for a panel in the middle of the main display, over every wallpaper:
 - New York, London, Singapore and Tokyo times;
 - this month, with today highlighted;
 - the day's moves for BTC, XAUT, SPY, QQQ, DIA, XSD and AIQ from
-  [heat.sala.company](https://heat.sala.company), refreshed every 10 minutes, and whether the US
-  market is open;
+  [heat.sala.company](https://heat.sala.company), refreshed every 10 minutes, on alternating
+  dark and light rows so each ticker is easy to follow to its price, and whether the US market is open;
 - a large 📺 and 📻 linking to [video.sala.company](https://video.sala.company/) and
   [radio.sala.company](https://radio.sala.company/);
 - the title and credit of the picture on your desktop.

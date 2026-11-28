@@ -236,6 +236,9 @@ static NSString *timeIn(NSTimeZone *tz, NSDate *now) {
 		NSDictionary *m = markets[i];
 		if (![m isKindOfClass:NSDictionary.class]) continue;
 		CGFloat y = 256 + 30 * i;
+		// Alternating row shades, so the eye follows each ticker across to its price and change.
+		[(i % 2 == 0 ? [NSColor colorWithWhite:0 alpha:0.32] : [NSColor colorWithWhite:1 alpha:0.07]) setFill];
+		[[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(mx - 8, y - 3, mr - mx + 16, 28) xRadius:6 yRadius:6] fill];
 		text(str(m, @"sym"), mx, y, -1, attrs(font(17, NSFontWeightMedium), primary(), 0.5));
 		if (![m[@"ok"] boolValue]) {
 			text(@"—", mr, y, 1, attrs(font(17, NSFontWeightRegular), secondary(), 0));
