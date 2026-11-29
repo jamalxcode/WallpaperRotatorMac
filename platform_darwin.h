@@ -29,3 +29,8 @@ int wpVisionCheck(const char *path, double *humanArea, double *swimsuit, double 
 // A small RGBA copy of an image file (longest side <= maxPx), decoded by ImageIO
 // without loading the full picture. Returns a malloc'd w*h*4 buffer or NULL.
 unsigned char *wpThumbRGBA(const char *path, int maxPx, int *w, int *h);
+
+// Shrinks a JPEG/PNG in place so it just covers the largest display (in pixels),
+// as a JPEG. Pictures already about that size are left alone. Returns 1 if it
+// shrank the file, 0 if not, -1 on error.
+int wpFitToScreens(const char *path);

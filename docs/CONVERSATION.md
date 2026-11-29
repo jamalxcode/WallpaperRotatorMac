@@ -1,7 +1,7 @@
 # How the November 2026 features were built
 
 A record of one long working session with Claude (7–29 November 2026): what was asked, what was
-built, and what was learned on the way. Releases v1.2.4 to v1.7.0 came out of it. (v1.5.0, Keep
+built, and what was learned on the way. Releases v1.2.4 to v1.7.1 came out of it. (v1.5.0, Keep
 Screen On, and the "keep settings safe across updates" change were made separately.)
 
 ## What was asked and built
@@ -24,6 +24,7 @@ Screen On, and the "keep settings safe across updates" change were made separate
 | 1.6.8 | "Make the calendar less spaced out." | Tighter calendar, narrower box. |
 | 1.6.9 | "Alternate shades for the markets, ticker then price; helps my dyslexia." | Alternating dark and light bands behind each market row. |
 | 1.7.0 | "Review the build for efficiency" (explained again "in plain language, numbered"), then "fix all." | Pictures checked from small copies (memory), memory freed after each change, 20,000 remembered pictures and preview fingerprints (fewer wasted downloads), batched file saves, and an info box that redraws only on change and not while the screen is off. |
+| 1.7.1 | "It runs on a MacBook Neo; can we make performance better there?" | New pictures are shrunk to just cover the largest display before being set. macOS's wallpaper process held ~490 MB of decoded pictures on the owner's Mac; oversized pictures were the cause. |
 
 Each of v1.6.6 and v1.7.0 was followed by "update the README, design ideas and our conversation".
 
@@ -70,5 +71,10 @@ Each of v1.6.6 and v1.7.0 was followed by "update the README, design ideas and o
   old pictures again and they were caught only after downloading.
 - **`go build .` leaves a binary in the repo folder.** One got committed by accident in v1.7.0's
   work; it's now in `.gitignore`. Build with `make app` or `go build -o /tmp/...`.
+- **macOS's wallpaper process pays for big pictures, not the app.** The app's own footprint was 122 MB
+  (its 250 MB "RSS" counted shared libraries), while WallpaperImageExtension held 546 MB, mostly
+  decoded pictures. Check with `footprint <pid>`.
+- **AppKit's screen list needs the main thread.** A test that asked for it from Go hung forever;
+  CoreGraphics (`CGGetActiveDisplayList`) answers from any thread.
 - **Release check:** after each tag, download the published zip, read its version with PlistBuddy and
   run `codesign --verify --deep`.

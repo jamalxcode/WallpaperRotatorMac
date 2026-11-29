@@ -131,6 +131,16 @@ func smallImage(path string, maxPx int) (image.Image, bool) {
 	return img, true
 }
 
+// fitToScreens shrinks a downloaded picture to just cover the largest display.
+// macOS keeps the current wallpaper decoded in memory (for every Space and
+// display), so a 6000-pixel picture on a 3000-pixel screen costs it about four
+// times the memory it needs; decoding it on each change is slower too.
+func fitToScreens(path string) bool {
+	cp := C.CString(path)
+	defer C.free(unsafe.Pointer(cp))
+	return C.wpFitToScreens(cp) == 1
+}
+
 func cbool(b bool) C.int {
 	if b {
 		return 1

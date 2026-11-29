@@ -246,6 +246,9 @@ func (a *App) change() {
 		img, path, err = a.fetcher.Fetch(ctx, a.sources, a.weights())
 		cancel()
 		if err == nil {
+			if strings.HasSuffix(path, ".jpg") {
+				fitToScreens(path) // only our own downloads, never pictures in ~/Pictures
+			}
 			shown = Shown{ID: img.ID, Title: img.Title, Credit: img.Credit, PageURL: img.PageURL, Source: img.Source, Path: path}
 		}
 	} else {

@@ -107,7 +107,10 @@ replace the app and restart. Your settings, history and saved pictures are kept.
   DeviantArt, Commons and the Smithsonian it fingerprints a small preview first, so a picture shown
   recently (even re-uploaded under another name) is skipped without downloading the full file.
 - **Light on memory.** Pictures are checked from small copies decoded by macOS, never at full size,
-  and memory is handed back after each change. The info box redraws only when something changes,
+  and memory is handed back after each change. Each new picture is shrunk to just cover your largest
+  display before it's set, because macOS keeps the wallpaper decoded in memory: a 7,000-pixel
+  picture costs it several times what the screen needs (a 49 MB download became 4 MB). This helps
+  most on Macs with less memory or a smaller screen. Saved pictures are kept at that size too. The info box redraws only when something changes,
   and not at all while the screen is asleep or locked.
 - **Works offline.** With no internet it rotates through recent pictures and your saved favourites.
 - Each source's search results are cached and used up one at a time, so every API is queried rarely.

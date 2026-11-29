@@ -3,6 +3,7 @@
 #import <Security/Security.h>
 #import <ServiceManagement/ServiceManagement.h>
 #import <Vision/Vision.h>
+#import <ImageIO/ImageIO.h>
 #include <stdlib.h>
 #include "platform_darwin.h"
 #include "_cgo_export.h"
@@ -271,5 +272,72 @@ unsigned char *wpThumbRGBA(const char *path, int maxPx, int *w, int *h) {
 		}
 		CGImageRelease(img);
 		return buf;
+	}
+}
+
+// ------------------------------------------------------------------ fit to the display
+
+// The largest active display's size in pixels. CoreGraphics can answer from
+// any thread (AppKit's NSScreen needs the main one).
+static CGSize largestScreenPixels(void) {
+	CGDirectDisplayID ids[16];
+	uint32_t n = 0;
+	CGSize best = CGSizeZero;
+	if (CGGetActiveDisplayList(16, ids, &n) != kCGErrorSuccess) return best;
+	for (uint32_t i = 0; i < n; i++) {
+		CGDisplayModeRef m = CGDisplayCopyDisplayMode(ids[i]);
+		if (!m) continue;
+		CGSize px = CGSizeMake(CGDisplayModeGetPixelWidth(m), CGDisplayModeGetPixelHeight(m));
+		CGDisplayModeRelease(m);
+		if (px.width * px.height > best.width * best.height) best = px;
+	}
+	return best;
+}
+
+int wpFitToScreens(const char *path) {
+	@autoreleasepool {
+		CGSize scr = largestScreenPixels();
+		if (scr.width < 1 || scr.height < 1) return 0;
+		NSString *p = [NSString stringWithUTF8String:path];
+		NSURL *url = [NSURL fileURLWithPath:p];
+		CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+		if (!src) return -1;
+		NSDictionary *props = (__bridge_transfer NSDictionary *)CGImageSourceCopyPropertiesAtIndex(src, 0, NULL);
+		double w = [props[(__bridge id)kCGImagePropertyPixelWidth] doubleValue];
+		double h = [props[(__bridge id)kCGImagePropertyPixelHeight] doubleValue];
+		NSInteger orient = [props[(__bridge id)kCGImagePropertyOrientation] integerValue];
+		if (orient >= 5 && orient <= 8) { double t = w; w = h; h = t; } // stored rotated
+		// The wallpaper is scaled to fill the screen (cropping the overflow), so
+		// the picture needs to cover it: scale by the larger of the two ratios.
+		double scale = (w > 0 && h > 0) ? MAX(scr.width / w, scr.height / h) : 1;
+		if (scale > 0.85) { // already about screen size (or smaller): leave it
+			CFRelease(src);
+			return 0;
+		}
+		NSDictionary *opts = @{
+			(__bridge id)kCGImageSourceCreateThumbnailFromImageAlways : @YES,
+			(__bridge id)kCGImageSourceThumbnailMaxPixelSize : @(ceil(MAX(w, h) * scale)),
+			(__bridge id)kCGImageSourceCreateThumbnailWithTransform : @YES,
+		};
+		CGImageRef img = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)opts);
+		CFRelease(src);
+		if (!img) return -1;
+		NSString *tmp = [p stringByAppendingString:@".fit"];
+		CGImageDestinationRef dst = CGImageDestinationCreateWithURL(
+		    (__bridge CFURLRef)[NSURL fileURLWithPath:tmp], CFSTR("public.jpeg"), 1, NULL);
+		BOOL ok = NO;
+		if (dst) {
+			CGImageDestinationAddImage(dst, img, (__bridge CFDictionaryRef) @{
+				(__bridge id)kCGImageDestinationLossyCompressionQuality : @0.9
+			});
+			ok = CGImageDestinationFinalize(dst);
+			CFRelease(dst);
+		}
+		CGImageRelease(img);
+		if (!ok || rename(tmp.fileSystemRepresentation, path) != 0) {
+			unlink(tmp.fileSystemRepresentation);
+			return -1;
+		}
+		return 1;
 	}
 }
