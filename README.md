@@ -74,7 +74,7 @@ General) for a panel in the middle of the main display, over every wallpaper:
 - the time, date and weather where you are (the city comes from your Mac's time zone; weather from
   [Open-Meteo](https://open-meteo.com)), refreshed every 30 minutes;
 - New York, London, Singapore and Tokyo times;
-- this month, with today highlighted;
+- this month in a compact grid, with today highlighted;
 - the day's moves for BTC, XAUT, SPY, QQQ, DIA, XSD and AIQ from
   [heat.sala.company](https://heat.sala.company), refreshed every 10 minutes, on alternating
   dark and light rows so each ticker is easy to follow to its price, and whether the US market is open;
@@ -179,7 +179,7 @@ go run . --once --dry --source Wildlife         # fetch one picture without sett
 go run . --check some.jpg                       # run the on-device image check on a file
 ```
 GitHub Actions runs the tests and a universal build on every push. Work goes straight to `main`;
-pushing a tag like `v1.6.6` publishes a release with the zipped app, which **Check for Updates…**
+pushing a tag like `v1.7.0` publishes a release with the zipped app, which **Check for Updates…**
 then offers to everyone.
 
 More notes: [docs/DESIGN-IDEAS.md](docs/DESIGN-IDEAS.md) (ideas not built yet) and
@@ -197,12 +197,12 @@ was learned).
 | `update.go` | Check for Updates: GitHub release, download, replace, restart |
 | `secret.go` | DeviantArt secret file (and the one-time move out of the Keychain) |
 | `quitlog.go` | Logs why the app quit, and notices a run that ended without quitting |
-| `dedupe.go` | Picture fingerprints, so re-uploads of a recent picture are skipped |
-| `fetch.go` | Weighted source choice, per-source cache and back-off, size probe, downloads, image-check policy |
-| `config.go` | Settings, migration, history, seen and banned lists, cache and log housekeeping |
+| `dedupe.go` | Picture fingerprints (from small copies or source previews), so repeats and re-uploads are skipped |
+| `fetch.go` | Weighted source choice, per-source cache and back-off, size probe, preview check, downloads, image-check policy |
+| `config.go` | Settings, migration, history, seen and banned lists (saves batched, flushed at quit), cache and log housekeeping |
 | `sources*.go` | One client per picture source |
 | `filter.go` | Word filters |
-| `platform_darwin.m/.h/.go` | macOS APIs: wallpaper, Spaces, lock/sleep/power/network monitor, login item (`SMAppService`), Keychain, Vision |
+| `platform_darwin.m/.h/.go` | macOS APIs: wallpaper, Spaces, lock/sleep/power/network monitor, login item (`SMAppService`), Keychain, Vision, small image copies (ImageIO) |
 | `settings_darwin.m/.h/.go` | Native window (tabs), app menus, Dock menu, alerts, the Recent grid view |
 | `assets/icon.png` | App icon (`make` builds `AppIcon.icns` from it) |
 

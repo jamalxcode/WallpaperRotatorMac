@@ -1,6 +1,6 @@
 # How the November 2026 features were built
 
-A record of one long working session with Claude (7–28 November 2026): what was asked, what was
+A record of one long working session with Claude (7–29 November 2026): what was asked, what was
 built, and what was learned on the way. Releases v1.2.4 to v1.7.0 came out of it. (v1.5.0, Keep
 Screen On, and the "keep settings safe across updates" change were made separately.)
 
@@ -23,7 +23,9 @@ Screen On, and the "keep settings safe across updates" change were made separate
 | 1.6.7 | "The numbers are hard to see; give them an outline or glow." | Every string drawn twice: a dark outline with a soft glow, then solid text. |
 | 1.6.8 | "Make the calendar less spaced out." | Tighter calendar, narrower box. |
 | 1.6.9 | "Alternate shades for the markets, ticker then price; helps my dyslexia." | Alternating dark and light bands behind each market row. |
-| 1.7.0 | "Review the build for efficiency, then fix all." | Pictures checked from small copies (memory), memory freed after each change, 20,000 remembered pictures and preview fingerprints (fewer wasted downloads), batched file saves, and an info box that redraws only on change and not while the screen is off. |
+| 1.7.0 | "Review the build for efficiency" (explained again "in plain language, numbered"), then "fix all." | Pictures checked from small copies (memory), memory freed after each change, 20,000 remembered pictures and preview fingerprints (fewer wasted downloads), batched file saves, and an info box that redraws only on change and not while the screen is off. |
+
+Each of v1.6.6 and v1.7.0 was followed by "update the README, design ideas and our conversation".
 
 ## Decisions
 
@@ -34,6 +36,8 @@ Screen On, and the "keep settings safe across updates" change were made separate
 - **Text solid, background light.** The shade is 22% so the picture shows; the text is fully opaque
   with a dark shadow so it reads on any picture.
 - **Off by default for new users,** on for the owner; a checkbox in Settings → General and a menu toggle.
+- **Efficiency without changing behaviour.** v1.7.0 kept the one-minute interval (the biggest cost,
+  1–5 GB a day) because that's the owner's choice; the fixes only remove waste.
 - **Work goes straight to `main`,** and a release is a tag, published only after an explicit OK.
 
 ## Lessons
@@ -64,5 +68,7 @@ Screen On, and the "keep settings safe across updates" change were made separate
   make the bits random.
 - **Memory list too short = repeat downloads.** The seen list filled in five days, so sources offered
   old pictures again and they were caught only after downloading.
+- **`go build .` leaves a binary in the repo folder.** One got committed by accident in v1.7.0's
+  work; it's now in `.gitignore`. Build with `make app` or `go build -o /tmp/...`.
 - **Release check:** after each tag, download the published zip, read its version with PlistBuddy and
   run `codesign --verify --deep`.

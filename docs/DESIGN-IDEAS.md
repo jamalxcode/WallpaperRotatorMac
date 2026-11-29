@@ -5,7 +5,8 @@ rough size: **S** (an afternoon), **M** (a day or two), **L** (more).
 
 Already done from that review: the current picture's title and credit in the info box, and the
 reorganised menu-bar menu (v1.6.2–v1.6.3). Since then the box also links to video.sala.company and
-radio.sala.company (v1.6.6).
+radio.sala.company (v1.6.6), got outlined text, a compact calendar and alternating market rows
+(v1.6.7–v1.6.9), and v1.7.0 stopped most wasted downloads and cut memory use.
 
 ## Fix first
 
@@ -15,6 +16,11 @@ only 2,000 (about five days at one change a minute), so sources offered old pict
 remembers 20,000 and fingerprints a small preview (DeviantArt, Commons, Smithsonian) before the full
 download. Commons was already filtered by size before downloading. The rest of the waste is pictures
 Apple Vision rejects (people filling the frame), which needs the picture to check.
+
+### Measure v1.7.0 over a day (S)
+Memory dropped from about 507 MB to 195 MB after the update, but the screen was locked soon after, so
+it hasn't been measured over a full day of changes. Check memory, and how many downloads are still
+thrown away (`skip` lines in the log), after a normal day.
 
 ### Guard the systray internals (S)
 The Recent grid and the menu-bar on/off switch read private fields of fyne.io/systray (`statusItem`,
