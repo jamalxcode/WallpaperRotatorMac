@@ -3,6 +3,7 @@
 // draws the clocks and the month itself and gets weather and prices as JSON
 // from Go (infobox.go).
 #import <Cocoa/Cocoa.h>
+#import <ImageIO/ImageIO.h>
 #include "settings_darwin.h"
 
 void wcInfoBoxChecked(int on); // settings_darwin.m
@@ -221,6 +222,68 @@ static void drawMonth(NSCalendar *cal, NSDate *first, NSInteger today, CGFloat x
 	}
 }
 
+// How bright the wallpaper is behind a part of the screen, 0 (black) to 1 (white), or -1 if
+// unknown. The wallpaper is set to fill the display (cropped, not stretched), so the screen rect
+// maps back onto the picture the same way. Kept per picture and rect, as it only changes with them.
+static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onScreen) {
+	static NSString *lastKey;
+	static CGFloat last = -1;
+	// The file Go just set is used first: macOS may not report the new wallpaper yet when the box redraws.
+	NSURL *url = file.length ? [NSURL fileURLWithPath:file]
+	                         : (screen ? [[NSWorkspace sharedWorkspace] desktopImageURLForScreen:screen] : nil);
+	if (!screen) return -1;
+	if (!url.isFileURL) return -1;
+	NSString *key = [NSString stringWithFormat:@"%@|%@|%@", url.path, NSStringFromRect(onScreen), NSStringFromRect(screen.frame)];
+	if ([key isEqualToString:lastKey]) return last;
+
+	CGFloat result = -1;
+	CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+	if (src) {
+		NSDictionary *o = @{
+			(id)kCGImageSourceCreateThumbnailFromImageAlways : @YES,
+			(id)kCGImageSourceCreateThumbnailWithTransform : @YES,
+			(id)kCGImageSourceThumbnailMaxPixelSize : @512,
+		};
+		CGImageRef img = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)o);
+		CFRelease(src);
+		if (img) {
+			size_t iw = CGImageGetWidth(img), ih = CGImageGetHeight(img);
+			NSRect sf = screen.frame;
+			// picture pixels per screen point when filling: the smaller ratio (the other side is cropped)
+			CGFloat k = MIN(iw / sf.size.width, ih / sf.size.height);
+			if (k > 0) {
+				CGFloat ox = (iw - sf.size.width * k) / 2, oy = (ih - sf.size.height * k) / 2;
+				CGRect crop = CGRectMake(ox + (NSMinX(onScreen) - NSMinX(sf)) * k,
+				                         // CGImage rows run top-down; screen y runs bottom-up
+				                         oy + (NSMaxY(sf) - NSMaxY(onScreen)) * k, onScreen.size.width * k,
+				                         onScreen.size.height * k);
+				crop = CGRectIntersection(CGRectIntegral(crop), CGRectMake(0, 0, iw, ih));
+				CGImageRef part = CGRectIsEmpty(crop) ? NULL : CGImageCreateWithImageInRect(img, crop);
+				if (part) {
+					size_t w = MAX(1, MIN(64, (size_t)crop.size.width)), h = MAX(1, MIN(16, (size_t)crop.size.height));
+					CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
+					CGContextRef cx = CGBitmapContextCreate(NULL, w, h, 8, w, gray, (CGBitmapInfo)kCGImageAlphaNone);
+					CGColorSpaceRelease(gray);
+					if (cx) {
+						CGContextSetInterpolationQuality(cx, kCGInterpolationMedium);
+						CGContextDrawImage(cx, CGRectMake(0, 0, w, h), part);
+						const uint8_t *px = CGBitmapContextGetData(cx);
+						double sum = 0;
+						for (size_t i = 0; i < w * h; i++) sum += px[i];
+						result = sum / (w * h) / 255.0;
+						CGContextRelease(cx);
+					}
+					CGImageRelease(part);
+				}
+			}
+			CGImageRelease(img);
+		}
+	}
+	lastKey = key;
+	last = result;
+	return result;
+}
+
 - (void)drawRect:(NSRect)dirty {
 	NSDate *now = [NSDate date];
 	NSDictionary *d = self.data ?: @{};
@@ -348,40 +411,71 @@ static void drawMonth(NSCalendar *cal, NSDate *first, NSInteger today, CGFloat x
 	         494, 1, attrs(font(16, NSFontWeightRegular), secondary(), 0));
 	link(WCLinkHeat, NSMakeRect(mr - heatW, 494, heatW, 22));
 
-	// ---- The wallpaper on the desktop now: a picture icon, its title, then its credit, cut short with … to fit
+	// ---- The wallpaper on the desktop now: a picture icon, its title, then its credit, cut short with … to fit.
+	// It sits on a solid tab with a soft shadow: white with black letters over a bright part of the
+	// picture, black with white letters over a dark one.
 	NSString *picture = str(d, @"picture"), *credit = str(d, @"credit");
 	if (picture.length || credit.length) {
 		CGFloat y = 526, x = kPad;
+		NSRect band = NSMakeRect(kPad - 10, y - 5, kW - 2 * kPad + 20, 34);
+		NSRect bandOnScreen = self.window ? [self.window convertRectToScreen:[self convertRect:band toView:nil]] : NSZeroRect;
+		CGFloat lum = wallpaperBrightness(str(d, @"pictureFile"), self.window.screen, bandOnScreen);
+		BOOL light = lum > 0.55;
+		NSColor *ink = light ? [NSColor colorWithWhite:0.05 alpha:1] : [NSColor colorWithWhite:1 alpha:1];
+		NSColor *inkSoft = light ? [NSColor colorWithWhite:0.30 alpha:1] : [NSColor colorWithWhite:0.80 alpha:1];
+		NSColor *tab = light ? [NSColor colorWithWhite:1 alpha:1] : [NSColor colorWithWhite:0.06 alpha:1];
+
 		NSImageSymbolConfiguration *pcfg = [[NSImageSymbolConfiguration configurationWithPointSize:15 weight:NSFontWeightRegular]
-		    configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[ secondary() ]]];
+		    configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[ inkSoft ]]];
 		NSImage *pic = [[NSImage imageWithSystemSymbolName:@"photo" accessibilityDescription:nil] imageWithSymbolConfiguration:pcfg];
-		if (pic) {
-			[NSGraphicsContext saveGraphicsState];
-			[textShadow() set];
-			[pic drawInRect:NSMakeRect(x, y + 11 - pic.size.height / 2, pic.size.width, pic.size.height)
+		CGFloat textX = x + (pic ? pic.size.width + 10 : 0);
+		NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
+		ps.lineBreakMode = NSLineBreakByTruncatingTail;
+		NSDictionary *ta = @{
+			NSFontAttributeName : font(16, NSFontWeightMedium),
+			NSForegroundColorAttributeName : ink,
+			NSParagraphStyleAttributeName : ps
+		};
+		NSDictionary *ca = @{
+			NSFontAttributeName : font(15, NSFontWeightRegular),
+			NSForegroundColorAttributeName : inkSoft,
+			NSParagraphStyleAttributeName : ps
+		};
+		// The credit is always shown in full; a long title is the part cut short.
+		NSString *tail = credit.length ? [NSString stringWithFormat:@"%@%@", picture.length ? @"  ·  " : @"", credit] : @"";
+		CGFloat room = kW - kPad - textX;
+		CGFloat tailW = MIN(ceil([tail sizeWithAttributes:ca].width), room * 0.6);
+		CGFloat titleW = MIN(ceil([picture sizeWithAttributes:ta].width), room - tailW);
+
+		// The tab hugs its contents, with a soft blurred shadow so it lifts off the picture.
+		NSRect tabRect = NSMakeRect(x - 10, y - 5, MIN(textX + titleW + tailW + 12, kW - kPad + 10) - (x - 10), 34);
+		[NSGraphicsContext saveGraphicsState];
+		NSShadow *lift = [NSShadow new];
+		lift.shadowColor = [NSColor colorWithWhite:0 alpha:light ? 0.35 : 0.55];
+		lift.shadowOffset = NSMakeSize(0, -2); // flipped view: negative is down
+		lift.shadowBlurRadius = 10;
+		[lift set];
+		[tab setFill];
+		NSBezierPath *tabPath = [NSBezierPath bezierPathWithRoundedRect:tabRect xRadius:9 yRadius:9];
+		[tabPath fill];
+		[NSGraphicsContext restoreGraphicsState];
+		if (!light) { // a shadow can't show on a dark picture, so a fine light edge lifts the black tab instead
+			[[NSColor colorWithWhite:1 alpha:0.28] setStroke];
+			NSBezierPath *edge = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(tabRect, 0.5, 0.5) xRadius:8.5 yRadius:8.5];
+			edge.lineWidth = 1;
+			[edge stroke];
+		}
+
+		if (pic)
+			[pic drawInRect:NSMakeRect(x, y + 12 - pic.size.height / 2, pic.size.width, pic.size.height)
 			       fromRect:NSZeroRect
 			      operation:NSCompositingOperationSourceOver
 			       fraction:1
 			 respectFlipped:YES
 			          hints:nil];
-			[NSGraphicsContext restoreGraphicsState];
-			x += pic.size.width + 10;
-		}
-		NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
-		ps.lineBreakMode = NSLineBreakByTruncatingTail;
-		NSMutableDictionary *ta = [attrs(font(16, NSFontWeightMedium), primary(), 0) mutableCopy];
-		ta[NSParagraphStyleAttributeName] = ps;
-		NSMutableDictionary *ca = [attrs(font(15, NSFontWeightRegular), secondary(), 0) mutableCopy];
-		ca[NSParagraphStyleAttributeName] = ps;
-		// The credit is always shown in full; a long title is the part cut short.
-		NSString *tail = credit.length ? [NSString stringWithFormat:@"%@%@", picture.length ? @"  ·  " : @"", credit] : @"";
-		CGFloat room = kW - kPad - x;
-		CGFloat tailW = MIN([tail sizeWithAttributes:ca].width, room * 0.6);
-		CGFloat titleW = MIN([picture sizeWithAttributes:ta].width, room - tailW);
-		if (picture.length)
-			drawOutlined(picture, NSMakeRect(x, y, titleW, 24), ta);
-		if (tail.length)
-			drawOutlined(tail, NSMakeRect(x + titleW, y + 1, room - titleW, 24), ca);
+		NSStringDrawingOptions o = NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine;
+		if (picture.length) [picture drawWithRect:NSMakeRect(textX, y + 2, titleW, 24) options:o attributes:ta];
+		if (tail.length) [tail drawWithRect:NSMakeRect(textX + titleW, y + 3, room - titleW, 24) options:o attributes:ca];
 	}
 
 	if (![links isEqualToArray:self.links ?: @[]]) {

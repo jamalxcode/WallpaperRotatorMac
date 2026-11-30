@@ -59,6 +59,7 @@ type infoData struct {
 	Status  string       `json:"status"`
 	Picture string       `json:"picture"` // title of the wallpaper on the desktop now
 	Credit  string       `json:"credit"`
+	File    string       `json:"pictureFile,omitempty"` // the wallpaper's file, to judge how bright it is behind the picture line
 	Updated string       `json:"updated"`
 	Markets []infoMarket `json:"markets"`
 }
@@ -101,14 +102,14 @@ func (b *infoBox) set(on bool) {
 }
 
 // setPicture shows the current wallpaper's title and credit in the box.
-func (b *infoBox) setPicture(title, credit string) {
+func (b *infoBox) setPicture(title, credit, file string) {
 	title, credit = oneLine(title), oneLine(credit)
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if title == b.data.Picture && credit == b.data.Credit {
+	if title == b.data.Picture && credit == b.data.Credit && file == b.data.File {
 		return
 	}
-	b.data.Picture, b.data.Credit = title, credit
+	b.data.Picture, b.data.Credit, b.data.File = title, credit, file
 	if b.on {
 		b.pushLocked()
 	}

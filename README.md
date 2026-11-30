@@ -82,7 +82,8 @@ General) for a panel in the middle of the main display, over every wallpaper:
   for the funds (from Yahoo Finance's public chart data, since heat keeps daily closes only);
 - a large 📺 and 📻 linking to [video.sala.company](https://video.sala.company/) and
   [radio.sala.company](https://radio.sala.company/);
-- the title and credit of the picture on your desktop.
+- the title and credit of the picture on your desktop, on a solid tab with a soft shadow: white with
+  black letters where the picture behind it is bright, black with white letters where it is dark.
 
 The panel is a light, mostly see-through shade with solid text, outlined in dark with a soft glow so it reads on bright pictures too. It sits below windows and
 desktop icons, and lets clicks through to the desktop except on its links: the time or world clocks

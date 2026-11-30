@@ -604,7 +604,7 @@ func creditLine(s Shown) string {
 func (a *App) refreshStatus(busy bool) {
 	cur := a.cur()
 	if !busy {
-		theInfoBox.setPicture(cur.Title, creditLine(cur)) // empty when there's no picture yet
+		theInfoBox.setPicture(cur.Title, creditLine(cur), cur.Path) // empty when there's no picture yet
 	}
 	if cur.ID == "" {
 		title := "No picture yet"
