@@ -77,7 +77,9 @@ General) for a panel in the middle of the main display, over every wallpaper:
 - this month in a compact grid, with today highlighted;
 - the day's moves for BTC, XAUT, SPY, QQQ, DIA, XSD and AIQ from
   [heat.sala.company](https://heat.sala.company), refreshed every 10 minutes, on alternating
-  dark and light rows so each ticker is easy to follow to its price, and whether the US market is open;
+  dark and light rows so each ticker is easy to follow to its price, and whether the US market is open.
+  Each row has a tiny chart of the day's trend: the last 24 hours for BTC and XAUT, the latest session
+  for the funds (from Yahoo Finance's public chart data, since heat keeps daily closes only);
 - a large 📺 and 📻 linking to [video.sala.company](https://video.sala.company/) and
   [radio.sala.company](https://radio.sala.company/);
 - the title and credit of the picture on your desktop.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -84,5 +85,23 @@ func TestOneLineDecodes(t *testing.T) {
 	}
 	if got := stripHTML("<a href=x>A &amp; B</a>"); got != "A & B" {
 		t.Errorf("stripHTML got %q", got)
+	}
+}
+
+func TestSparkLines(t *testing.T) {
+	var r yahooSparkReply
+	err := json.Unmarshal([]byte(`{"spark":{"result":[
+		{"symbol":"SPY","response":[{"indicators":{"quote":[{"close":[1,null,2,3]}]}}]},
+		{"symbol":"BTC-USD","response":[{"indicators":{"quote":[{"close":[5,6,7,8]}]}}]},
+		{"symbol":"DIA","response":[{"indicators":{"quote":[{"close":[null,4]}]}}]}]}}`), &r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := r.lines(3)
+	if fmt.Sprint(got["SPY"]) != "[1 2 3]" || fmt.Sprint(got["BTC-USD"]) != "[6 7 8]" {
+		t.Errorf("got %v", got)
+	}
+	if _, ok := got["DIA"]; ok {
+		t.Error("a single point is no line")
 	}
 }

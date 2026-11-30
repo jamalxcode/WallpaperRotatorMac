@@ -25,6 +25,47 @@ typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCL
 
 static void updateLinkWindows(void);
 
+// A mini chart of the day's prices: a faint box and one line, scaled to the
+// day's low and high, in the colour of the day's change. Nothing if no data.
+static void drawSpark(id spark, NSRect box, NSColor *color) {
+	if (![spark isKindOfClass:NSArray.class] || [spark count] < 2) return;
+	NSArray *pts = spark;
+	double lo = INFINITY, hi = -INFINITY;
+	for (id v in pts) {
+		if (![v isKindOfClass:NSNumber.class]) return;
+		lo = MIN(lo, [v doubleValue]);
+		hi = MAX(hi, [v doubleValue]);
+	}
+	[[NSColor colorWithWhite:0 alpha:0.25] setFill];
+	NSBezierPath *frame = [NSBezierPath bezierPathWithRoundedRect:box xRadius:3 yRadius:3];
+	[frame fill];
+	[[NSColor colorWithWhite:1 alpha:0.35] setStroke];
+	frame.lineWidth = 1;
+	[frame stroke];
+	NSRect in = NSInsetRect(box, 4, 3);
+	double span = hi - lo;
+	NSBezierPath *line = [NSBezierPath bezierPath];
+	for (NSUInteger i = 0; i < pts.count; i++) {
+		double f = span > 0 ? ([pts[i] doubleValue] - lo) / span : 0.5;
+		// flipped view: higher prices are nearer the top (smaller y)
+		NSPoint p = NSMakePoint(NSMinX(in) + in.size.width * i / (pts.count - 1), NSMaxY(in) - in.size.height * f);
+		if (i == 0) [line moveToPoint:p];
+		else [line lineToPoint:p];
+	}
+	line.lineWidth = 1.6;
+	line.lineJoinStyle = NSLineJoinStyleRound;
+	line.lineCapStyle = NSLineCapStyleRound;
+	[NSGraphicsContext saveGraphicsState];
+	NSShadow *sh = [NSShadow new]; // a dark edge so the line reads on bright pictures
+	sh.shadowColor = [NSColor colorWithWhite:0 alpha:0.8];
+	sh.shadowBlurRadius = 2;
+	sh.shadowOffset = NSZeroSize;
+	[sh set];
+	[color setStroke];
+	[line stroke];
+	[NSGraphicsContext restoreGraphicsState];
+}
+
 @implementation WCInfoView
 - (BOOL)isFlipped { return YES; }
 
@@ -246,6 +287,7 @@ static NSString *timeIn(NSTimeZone *tz, NSDate *now) {
 		}
 		double chg = [m[@"chg"] doubleValue];
 		BOOL up = chg >= 0;
+		drawSpark(m[@"spark"], NSMakeRect(mx + 66, y + 2, 62, 18), up ? upColor() : downColor());
 		NSString *pct = [NSString stringWithFormat:@"%@ %@%.2f%%", up ? @"▲" : @"▼", up ? @"+" : @"−", fabs(chg)];
 		CGFloat pctW = text(pct, mr, y, 1, attrs(font(17, NSFontWeightRegular), up ? upColor() : downColor(), 0));
 		text(str(m, @"price"), mr - MAX(112, pctW + 16), y + 1, 1, attrs(font(15, NSFontWeightRegular), secondary(), 0));

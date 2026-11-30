@@ -24,15 +24,18 @@ import (
 const heatURL = "https://heat.sala.company/"
 
 // Shown in this order. Crypto comes from heat's data.json, funds from etfs.json.
-var infoSymbols = []struct{ Sym, File string }{
-	{"BTC", "data.json"},
-	{"XAUT", "data.json"},
-	{"SPY", "etfs.json"},
-	{"QQQ", "etfs.json"},
-	{"DIA", "etfs.json"},
-	{"XSD", "etfs.json"},
-	{"AIQ", "etfs.json"},
+// Yahoo is Yahoo Finance's symbol, for the day's line (heat has daily closes only).
+var infoSymbols = []struct{ Sym, File, Yahoo string }{
+	{"BTC", "data.json", "BTC-USD"},
+	{"XAUT", "data.json", "XAUT-USD"},
+	{"SPY", "etfs.json", "SPY"},
+	{"QQQ", "etfs.json", "QQQ"},
+	{"DIA", "etfs.json", "DIA"},
+	{"XSD", "etfs.json", "XSD"},
+	{"AIQ", "etfs.json", "AIQ"},
 }
+
+const yahooSpark = "https://query1.finance.yahoo.com/v7/finance/spark?"
 
 const (
 	infoPriceEvery   = 10 * time.Minute // heat rebuilds its data every 10 minutes
@@ -40,10 +43,11 @@ const (
 )
 
 type infoMarket struct {
-	Sym   string  `json:"sym"`
-	Price string  `json:"price"`
-	Chg   float64 `json:"chg"`
-	OK    bool    `json:"ok"`
+	Sym   string    `json:"sym"`
+	Price string    `json:"price"`
+	Chg   float64   `json:"chg"`
+	OK    bool      `json:"ok"`
+	Spark []float64 `json:"spark,omitempty"` // the day's prices, oldest first, for the mini chart
 }
 
 // infoData is what the window shows, sent to it as JSON.
@@ -207,6 +211,7 @@ func (b *infoBox) refreshPrices() bool {
 		files[s.File] = &f
 	}
 	markets, ok := pickMarkets(files)
+	sparks := daySparks(ctx)
 	var built int64 // the older of the files, so the time never flatters stale data
 	for _, f := range files {
 		if f != nil && f.Generated > 0 && (built == 0 || f.Generated < built) {
@@ -224,6 +229,13 @@ func (b *infoBox) refreshPrices() bool {
 			markets[i] = b.data.Markets[i]
 		}
 	}
+	for i := range markets {
+		if sp := sparks[markets[i].Sym]; len(sp) >= 2 {
+			markets[i].Spark = sp
+		} else if i < len(b.data.Markets) {
+			markets[i].Spark = b.data.Markets[i].Spark // keep the last good line
+		}
+	}
 	b.data.Markets = markets
 	if built > 0 {
 		b.data.Updated = time.UnixMilli(built).Format("15:04")
@@ -231,6 +243,79 @@ func (b *infoBox) refreshPrices() bool {
 		b.data.Updated = time.Now().Format("15:04")
 	}
 	return ok == len(infoSymbols)
+}
+
+// daySparks fetches each symbol's prices over the last day from Yahoo Finance:
+// hourly over the last 24 hours for crypto (it trades around the clock), and
+// every 15 minutes through the latest session for funds. Missing ones are left out.
+func daySparks(ctx context.Context) map[string][]float64 {
+	out := map[string][]float64{}
+	var crypto, funds []string
+	for _, s := range infoSymbols {
+		if s.File == "data.json" {
+			crypto = append(crypto, s.Yahoo)
+		} else {
+			funds = append(funds, s.Yahoo)
+		}
+	}
+	for _, q := range []struct {
+		syms          []string
+		rng, interval string
+		keep          int // newest points kept (0 = all)
+	}{{crypto, "2d", "1h", 25}, {funds, "1d", "15m", 0}} {
+		var r yahooSparkReply
+		u := yahooSpark + url.Values{"symbols": {strings.Join(q.syms, ",")}, "range": {q.rng}, "interval": {q.interval}}.Encode()
+		if err := getJSON(ctx, u, &r); err != nil {
+			log.Print("info box day lines: ", err)
+			continue
+		}
+		for sym, line := range r.lines(q.keep) {
+			for _, s := range infoSymbols {
+				if s.Yahoo == sym {
+					out[s.Sym] = line
+				}
+			}
+		}
+	}
+	return out
+}
+
+type yahooSparkReply struct {
+	Spark struct {
+		Result []struct {
+			Symbol   string `json:"symbol"`
+			Response []struct {
+				Indicators struct {
+					Quote []struct {
+						Close []*float64 `json:"close"`
+					} `json:"quote"`
+				} `json:"indicators"`
+			} `json:"response"`
+		} `json:"result"`
+	} `json:"spark"`
+}
+
+// lines returns each symbol's closes with gaps (nulls) dropped, newest keep points.
+func (r yahooSparkReply) lines(keep int) map[string][]float64 {
+	out := map[string][]float64{}
+	for _, res := range r.Spark.Result {
+		if len(res.Response) == 0 || len(res.Response[0].Indicators.Quote) == 0 {
+			continue
+		}
+		var line []float64
+		for _, c := range res.Response[0].Indicators.Quote[0].Close {
+			if c != nil && *c > 0 {
+				line = append(line, *c)
+			}
+		}
+		if keep > 0 && len(line) > keep {
+			line = line[len(line)-keep:]
+		}
+		if len(line) >= 2 {
+			out[res.Symbol] = line
+		}
+	}
+	return out
 }
 
 func pickMarkets(files map[string]*heatFile) ([]infoMarket, int) {

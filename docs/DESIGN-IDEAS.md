@@ -38,6 +38,8 @@ library update can't break them silently.
 - **sala.company shortcuts (S–M):** choose which sites get an emoji (📺 video, 📻 radio, 🔥 heat,
   🗺 maps…), and show what's on: the station playing on radio.sala.company under 📻, or the latest video
   under 📺.
+- **Chart data from heat (S):** if heat.sala.company kept a day of prices per symbol, the mini charts
+  wouldn't depend on Yahoo's unofficial endpoint.
 - **US market holidays (S):** the list stops after 2027. Compute the rules, or read the dates from heat.
 - **Calendar click (tried, removed in v1.6.5):** opening Smart Cal's drop-down from the month didn't
   work reliably. Smart Cal answers a Finder-style "reopen" by showing its panel, but centred when it
