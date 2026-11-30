@@ -103,11 +103,13 @@ replace the app and restart. Your settings, history and saved pictures are kept.
 - **Doesn't download while you're away.** Changes are skipped while the screen is locked or the
   display is asleep, and it catches up once when you come back.
 - **Pauses on Low Power Mode, phone hotspots and Low Data Mode** (you can turn this off).
-- **Checks before downloading.** It reads the first few KB of each NASA image and only downloads the
-  whole file if it's wallpaper-shaped; other sources give sizes in their search results.
-- **Skips repeats for about 20 KB.** It remembers the last 20,000 pictures it showed or skipped, and for
-  DeviantArt, Commons and the Smithsonian it fingerprints a small preview first, so a picture shown
-  recently (even re-uploaded under another name) is skipped without downloading the full file.
+- **Checks before downloading.** NASA's search results usually give each picture's size, so wrong
+  shapes are dropped without another request; when they don't, it reads the first few KB of the file
+  first. Other sources give sizes in their search results.
+- **Judges a small preview first.** It remembers the last 20,000 pictures it showed or skipped. For
+  NASA, DeviantArt, Commons and the Smithsonian it fetches a 500 px preview (about 50 KB) and checks its
+  shape, whether it repeats a recent picture (even re-uploaded under another name), and whether people
+  fill the frame, all before downloading the full file.
 - **Light on memory.** Pictures are checked from small copies decoded by macOS, never at full size,
   and memory is handed back after each change. Each new picture is shrunk to just cover your largest
   display before it's set, because macOS keeps the wallpaper decoded in memory: a 7,000-pixel

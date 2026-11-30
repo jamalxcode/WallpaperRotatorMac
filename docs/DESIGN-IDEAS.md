@@ -16,8 +16,9 @@ and v1.9.0 shows this month and next side by side on a dotted grid.
 About a quarter of downloads were thrown away as repeats. The list of recently seen pictures held
 only 2,000 (about five days at one change a minute), so sources offered old pictures again. v1.7.0
 remembers 20,000 and fingerprints a small preview (DeviantArt, Commons, Smithsonian) before the full
-download. Commons was already filtered by size before downloading. The rest of the waste is pictures
-Apple Vision rejects (people filling the frame), which needs the picture to check.
+download. Commons was already filtered by size before downloading. v1.9.1 also runs Apple Vision's
+people check on the preview (it gives the same answer as the full picture, within a point or two) and
+drops NASA's wrong shapes using sizes from the search, which were 1,227 wasted lookups in two weeks.
 
 ### Measure v1.7.0 over a day (S)
 Memory dropped from about 507 MB to 195 MB after the update, but the screen was locked soon after, so

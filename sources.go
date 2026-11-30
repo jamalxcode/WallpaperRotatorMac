@@ -26,7 +26,7 @@ type Image struct {
 	Source  string
 	Kind    string // KindSpace, KindNature, KindPhoto or KindArt (affects safety checks)
 	Probe   bool   // check size with a partial download first (source gives no dimensions)
-	Preview string // small copy (~330px), fingerprinted before the full download; "" = none
+	Preview string // small copy (~500px), checked before the full download; "" = none
 	// urls returns download URLs in order of preference (may need a network call).
 	urls func(ctx context.Context) ([]string, error)
 }
@@ -102,6 +102,7 @@ func (NASA) Candidates(ctx context.Context) ([]Image, error) {
 						Keywords    []string `json:"keywords"`
 						Center      string   `json:"center"`
 					} `json:"data"`
+					Links []nasaLink `json:"links"`
 				} `json:"items"`
 			} `json:"collection"`
 		}
@@ -114,7 +115,7 @@ func (NASA) Candidates(ctx context.Context) ([]Image, error) {
 			}
 			d := it.Data[0]
 			kw := strings.Join(d.Keywords, " ")
-			if isBlocked(d.Title, d.Description, kw) || nasaBoring.MatchString(d.Title+" "+kw) {
+			if isBlocked(d.Title, d.Description, kw) || nasaBoring.MatchString(d.Title+" "+kw) || nasaWrongShape(it.Links) {
 				continue
 			}
 			id := d.NasaID
@@ -140,6 +141,7 @@ func (NASA) Candidates(ctx context.Context) ([]Image, error) {
 				Source:  "NASA",
 				Kind:    KindSpace,
 				Probe:   true,
+				Preview: nasaPreview(it.Links),
 				urls:    func(ctx context.Context) ([]string, error) { return nasaAssetURLs(ctx, id) },
 			})
 		}
@@ -149,6 +151,37 @@ func (NASA) Candidates(ctx context.Context) ([]Image, error) {
 		page = 1 // random page was past the end; retry first page
 	}
 	return out, nil
+}
+
+// nasaLink is one copy of a search result. The original ("canonical") usually
+// carries its size, so wrong shapes are dropped without any extra request.
+type nasaLink struct {
+	Href   string `json:"href"`
+	Rel    string `json:"rel"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+}
+
+// nasaWrongShape reports whether the search says the original is too small or
+// the wrong shape. Unknown sizes pass (the probe decides).
+func nasaWrongShape(links []nasaLink) bool {
+	for _, l := range links {
+		if l.Rel == "canonical" && l.Width > 0 && l.Height > 0 {
+			return !goodShape(l.Width, l.Height)
+		}
+	}
+	return false
+}
+
+// nasaPreview picks the search result's small copy (~thumb.jpg), so the shape,
+// repeats and the on-device check are tried before the asset lookup and download.
+func nasaPreview(links []nasaLink) string {
+	for _, l := range links {
+		if l.Rel == "preview" && strings.HasPrefix(l.Href, "http") {
+			return strings.Replace(l.Href, "http://", "https://", 1)
+		}
+	}
+	return ""
 }
 
 func nasaAssetURLs(ctx context.Context, id string) ([]string, error) {
@@ -341,7 +374,7 @@ func cleanTitle(title, desc string) string {
 	return t
 }
 
-// commonsPreview turns the 3840px thumbnail URL into a 330px one (a standard
+// commonsPreview turns the 3840px thumbnail URL into a 500px one (a standard
 // Commons size, so it's usually already made). "" if it isn't that kind of URL.
 func commonsPreview(thumb string) string {
 	if i := strings.Index(thumb, "?"); i >= 0 {
@@ -350,5 +383,5 @@ func commonsPreview(thumb string) string {
 	if !strings.Contains(thumb, "/3840px-") {
 		return ""
 	}
-	return strings.Replace(thumb, "/3840px-", "/330px-", 1)
+	return strings.Replace(thumb, "/3840px-", "/500px-", 1)
 }

@@ -218,11 +218,11 @@ func (s Smithsonian) Candidates(ctx context.Context) ([]Image, error) {
 	return out, nil
 }
 
-// smithsonianPreview asks the image server for a 330px copy of a download URL.
+// smithsonianPreview asks the image server for a 500px copy of a download URL.
 func smithsonianPreview(download string) string {
 	u, err := url.Parse(download)
 	if err != nil || u.Host != "ids.si.edu" || u.Query().Get("id") == "" {
 		return ""
 	}
-	return "https://ids.si.edu/ids/deliveryService?" + url.Values{"id": {u.Query().Get("id")}, "max": {"330"}}.Encode()
+	return "https://ids.si.edu/ids/deliveryService?" + url.Values{"id": {u.Query().Get("id")}, "max": {"500"}}.Encode()
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -11,6 +12,7 @@ import (
 	"math/bits"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -84,13 +86,13 @@ func TestHashSet(t *testing.T) {
 
 func TestPreviewURLs(t *testing.T) {
 	got := commonsPreview("https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/A_%281%29.jpg/3840px-A_%281%29.jpg?utm_source=x")
-	if got != "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/A_%281%29.jpg/330px-A_%281%29.jpg" {
+	if got != "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/A_%281%29.jpg/500px-A_%281%29.jpg" {
 		t.Errorf("commonsPreview = %q", got)
 	}
 	if commonsPreview("https://upload.wikimedia.org/wikipedia/commons/b/b2/A.jpg") != "" {
 		t.Error("an original-size URL has no preview")
 	}
-	if got := smithsonianPreview("https://ids.si.edu/ids/download?id=SAAM-1994.91.232_1.jpg"); got != "https://ids.si.edu/ids/deliveryService?id=SAAM-1994.91.232_1.jpg&max=330" {
+	if got := smithsonianPreview("https://ids.si.edu/ids/download?id=SAAM-1994.91.232_1.jpg"); got != "https://ids.si.edu/ids/deliveryService?id=SAAM-1994.91.232_1.jpg&max=500" {
 		t.Errorf("smithsonianPreview = %q", got)
 	}
 }
@@ -133,4 +135,59 @@ func texture(w, h int) image.Image {
 		}
 	}
 	return img
+}
+
+func TestJudgePreview(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, w, h int) string {
+		var buf bytes.Buffer
+		if err := jpeg.Encode(&buf, texture(w, h), nil); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, buf.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	wide, tall, square := write("wide.part", 500, 300), write("tall.part", 300, 500), write("sq.part", 400, 400)
+	f := &Fetcher{}
+	if err := f.judgePreview(wide, Image{}); err != nil {
+		t.Errorf("wide preview rejected: %v", err)
+	}
+	for _, p := range []string{tall, square} {
+		if err := f.judgePreview(p, Image{}); !errors.Is(err, errUnsuitable) {
+			t.Errorf("%s: wrong shape not caught: %v", filepath.Base(p), err)
+		}
+	}
+	// The on-device check runs on the preview; only an "unsuitable" verdict skips it.
+	f.check = func(string, Image) error { return fmt.Errorf("%w: people fill 40%% of the picture", errUnsuitable) }
+	if err := f.judgePreview(wide, Image{}); !errors.Is(err, errUnsuitable) {
+		t.Errorf("people check not applied to preview: %v", err)
+	}
+	f.check = func(string, Image) error { return errors.New("vision broke") }
+	if err := f.judgePreview(wide, Image{}); err != nil {
+		t.Errorf("a failing check should leave it to the full download: %v", err)
+	}
+}
+
+func TestNASAShapeFromSearch(t *testing.T) {
+	cases := []struct {
+		links []nasaLink
+		wrong bool
+	}{
+		{[]nasaLink{{Rel: "canonical", Width: 2800, Height: 1400}}, false},
+		{[]nasaLink{{Rel: "canonical", Width: 4096, Height: 4096}}, true},
+		{[]nasaLink{{Rel: "canonical", Width: 1000, Height: 720}}, true},
+		{[]nasaLink{{Rel: "canonical"}}, false}, // size unknown: the probe decides
+		{[]nasaLink{{Rel: "preview", Href: "https://x/a~thumb.jpg", Width: 640, Height: 640}}, false},
+	}
+	for i, c := range cases {
+		if got := nasaWrongShape(c.links); got != c.wrong {
+			t.Errorf("case %d: wrong=%v, want %v", i, got, c.wrong)
+		}
+	}
+	if got := nasaPreview([]nasaLink{{Rel: "alternate", Href: "https://x/a~small.jpg"}, {Rel: "preview", Href: "http://x/a~thumb.jpg"}}); got != "https://x/a~thumb.jpg" {
+		t.Errorf("nasaPreview = %q", got)
+	}
 }

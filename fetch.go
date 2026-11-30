@@ -211,7 +211,7 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 // skipped for ~20 KB instead of a multi-megabyte download. Only a confirmed
 // repeat is an error; if the preview can't be read, the full download decides.
 func (f *Fetcher) previewCheck(ctx context.Context, c Image) error {
-	if c.Preview == "" || f.looks == nil {
+	if c.Preview == "" {
 		return nil
 	}
 	req, err := http.NewRequestWithContext(ctx, "GET", c.Preview, nil)
@@ -237,11 +237,35 @@ func (f *Fetcher) previewCheck(ctx context.Context, c Image) error {
 	if err != nil {
 		return nil
 	}
-	h, err := fileHash(tmp.Name())
-	if err != nil || !f.looks.Near(h) {
-		return nil
+	return f.judgePreview(tmp.Name(), c)
+}
+
+// judgePreview runs the cheap checks on a downloaded preview: its shape (a
+// thumbnail keeps the picture's proportions, though not its size), whether it
+// repeats a recent picture, and the on-device check, which spots people filling
+// the frame just as well at preview size. A nil result means "download it".
+func (f *Fetcher) judgePreview(path string, c Image) error {
+	if fh, err := os.Open(path); err == nil {
+		cfg, _, err := image.DecodeConfig(fh)
+		fh.Close()
+		if err == nil && cfg.Height > 0 {
+			ar := float64(cfg.Width) / float64(cfg.Height)
+			if ar < minAspect-0.02 || ar > maxAspect+0.02 { // allow for rounding in small sizes
+				return fmt.Errorf("%w: shape %dx%d", errUnsuitable, cfg.Width, cfg.Height)
+			}
+		}
 	}
-	return fmt.Errorf("%w: same picture as one shown recently", errUnsuitable)
+	if f.looks != nil {
+		if h, err := fileHash(path); err == nil && f.looks.Near(h) {
+			return fmt.Errorf("%w: same picture as one shown recently", errUnsuitable)
+		}
+	}
+	if f.check != nil {
+		if err := f.check(path, c); errors.Is(err, errUnsuitable) {
+			return err
+		}
+	}
+	return nil
 }
 
 // isNetworkError reports whether err means "no internet" (as opposed to a bad image).
