@@ -1,7 +1,7 @@
 # How the November 2026 features were built
 
 A record of one long working session with Claude (7–30 November 2026): what was asked, what was
-built, and what was learned on the way. Releases v1.2.4 to v1.9.2 came out of it. (v1.5.0, Keep
+built, and what was learned on the way. Releases v1.2.4 to v1.10.0 came out of it. (v1.5.0, Keep
 Screen On, and the "keep settings safe across updates" change were made separately.)
 
 ## What was asked and built
@@ -29,6 +29,7 @@ Screen On, and the "keep settings safe across updates" change were made separate
 | 1.9.0 | "Have the calendar show 2 months, this month and next; show me first." Picked side by side from two mock-ups, then "add a dotted line grid, vertical and horizontal." | Two months side by side in the calendar's old space (13 pt days, 12 pt weekdays) on a faint dotted grid with a dark edge; the box stays the same size. |
 | 1.9.1 | "Critique Wallpaper Rotator; how can it be made better?" then "do 2" (stop wasted downloads). | The log showed 1,227 NASA lookups for wrong-shaped pictures and ~440 full downloads rejected for people filling the frame. NASA's search sizes now drop wrong shapes with no request, and a 500 px preview is checked for shape, repeats and people (Apple Vision) before downloading. |
 | 1.9.2 | "Make the about-picture line non-transparent: black letters on a white background, white on black, with a slight Gaussian shadow." | The title and credit sit on a solid rounded tab with a soft shadow. The app measures the wallpaper under that strip: white tab with black letters on bright pictures, black tab with white letters (and a fine light edge) on dark ones. |
+| 1.10.0 | "Add these to the ticker list, sourced from heat.sala.company/rates: US 10-year bond rate, euro area 10-year bond rate, and WTI price." | Three more market rows: US10Y and EU10Y from heat's rates.json (US Treasury and ECB AAA 10-year, daily, move in basis points, a month's line) and WTI from energy.json (with a Yahoo `CL=F` day line). The box grew 62 pt to fit ten rows. rates.json is ~220 KB, so it's fetched hourly, not every 10 minutes. |
 
 Each of v1.6.6, v1.7.0, v1.9.0 and v1.9.2 was followed by "update the README, design ideas and our conversation".
 
@@ -96,3 +97,5 @@ Each of v1.6.6, v1.7.0, v1.9.0 and v1.9.2 was followed by "update the README, de
   original's width and height, so most wrong shapes need no extra request at all.
 - **macOS reports a new wallpaper late.** Right after a change, `desktopImageURLForScreen` can still
   name the old picture, so the info box measured the wrong one. Go now passes the file it set.
+- **Check a data file's size before polling it.** heat's rates.json is ~220 KB; read every 10 minutes it
+  would cost ~32 MB a day for figures that change daily, so the box keeps it for an hour.

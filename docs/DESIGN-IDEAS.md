@@ -10,7 +10,8 @@ radio.sala.company (v1.6.6), got outlined text, a compact calendar and alternati
 picture to the display (lighter on smaller Macs), v1.8.0 added a tiny 1-day chart to each market row,
 v1.9.0 shows this month and next side by side on a dotted grid, v1.9.1 judges a small preview
 (shape, repeats, people) before downloading, and v1.9.2 puts the picture line on a solid tab that
-turns white or black to match the wallpaper behind it.
+turns white or black to match the wallpaper behind it. v1.10.0 added WTI and the US and euro area 10-year yields
+to the market rows.
 
 ## Fix first
 

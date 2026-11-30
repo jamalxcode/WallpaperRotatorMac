@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 )
@@ -85,6 +86,33 @@ func TestOneLineDecodes(t *testing.T) {
 	}
 	if got := stripHTML("<a href=x>A &amp; B</a>"); got != "A & B" {
 		t.Errorf("stripHTML got %q", got)
+	}
+}
+
+func TestPickYieldsAndOil(t *testing.T) {
+	var rates, energy heatFile
+	if err := json.Unmarshal([]byte(`{"countries":[
+		{"id":"us","y10":4.94,"series":{"y10":[4.92,4.85,4.94]}},
+		{"id":"ea","y10":3.3051,"series":{"y10":[3.3209,3.3053,3.3051]}}]}`), &rates); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(`{"markets":[{"symbol":"WTI","current_price":83.66,"price_change_percentage_24h_in_currency":0.698}]}`), &energy); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := pickMarkets(map[string]*heatFile{ratesFile: &rates, "energy.json": &energy})
+	by := map[string]infoMarket{}
+	for _, m := range got {
+		by[m.Sym] = m
+	}
+	us, eu, wti := by["US10Y"], by["EU10Y"], by["WTI"]
+	if !us.OK || !us.Yield || us.Price != "4.94%" || math.Abs(us.Chg-0.09) > 1e-9 || len(us.Spark) != 3 {
+		t.Errorf("US10Y = %+v", us)
+	}
+	if !eu.OK || eu.Price != "3.31%" || math.Abs(eu.Chg+0.0002) > 1e-9 {
+		t.Errorf("EU10Y = %+v", eu)
+	}
+	if !wti.OK || wti.Yield || wti.Price != "83.66" {
+		t.Errorf("WTI = %+v", wti)
 	}
 }
 

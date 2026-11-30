@@ -9,7 +9,10 @@
 void wcInfoBoxChecked(int on); // settings_darwin.m
 
 // Everything is drawn in this design size and scaled to the window.
-static const CGFloat kW = 740, kH = 574, kPad = 28;
+static const CGFloat kW = 740, kH = 636, kPad = 28;
+// Market rows: how many, their spacing, and where the footer starts below them.
+static const NSUInteger kRows = 10;
+static const CGFloat kRowY = 256, kRowPitch = 27, kFootRule = kRowY + kRows * kRowPitch + 14;
 // Width the scale is worked out from (the box's first, wider design), so the narrower box is also smaller on screen.
 static const CGFloat kScaleRefW = 828;
 // Share of the display's width the box takes, and the panel's opacity.
@@ -382,13 +385,13 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	text(@"MARKETS", mx, 226, -1, attrs(font(17, NSFontWeightMedium), primary(), 1));
 	text(@"DAY %", mr, 226, 1, attrs(font(17, NSFontWeightRegular), secondary(), 1));
 	NSArray *markets = [d[@"markets"] isKindOfClass:NSArray.class] ? d[@"markets"] : @[];
-	for (NSUInteger i = 0; i < markets.count && i < 7; i++) {
+	for (NSUInteger i = 0; i < markets.count && i < kRows; i++) {
 		NSDictionary *m = markets[i];
 		if (![m isKindOfClass:NSDictionary.class]) continue;
-		CGFloat y = 256 + 30 * i;
+		CGFloat y = kRowY + kRowPitch * i;
 		// Alternating row shades, so the eye follows each ticker across to its price and change.
 		[(i % 2 == 0 ? [NSColor colorWithWhite:0 alpha:0.32] : [NSColor colorWithWhite:1 alpha:0.07]) setFill];
-		[[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(mx - 8, y - 3, mr - mx + 16, 28) xRadius:6 yRadius:6] fill];
+		[[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(mx - 8, y - 2, mr - mx + 16, kRowPitch - 1) xRadius:6 yRadius:6] fill];
 		text(str(m, @"sym"), mx, y, -1, attrs(font(17, NSFontWeightMedium), primary(), 0.5));
 		if (![m[@"ok"] boolValue]) {
 			text(@"—", mr, y, 1, attrs(font(17, NSFontWeightRegular), secondary(), 0));
@@ -396,27 +399,33 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 		}
 		double chg = [m[@"chg"] doubleValue];
 		BOOL up = chg >= 0;
-		drawSpark(m[@"spark"], NSMakeRect(mx + 66, y + 2, 62, 18), up ? upColor() : downColor());
-		NSString *pct = [NSString stringWithFormat:@"%@ %@%.2f%%", up ? @"▲" : @"▼", up ? @"+" : @"−", fabs(chg)];
-		CGFloat pctW = text(pct, mr, y, 1, attrs(font(17, NSFontWeightRegular), up ? upColor() : downColor(), 0));
+		// A yield that moved less than half a basis point is shown flat: "0 bp", no arrow or colour.
+		BOOL flat = [m[@"yield"] boolValue] && round(chg * 100) == 0;
+		drawSpark(m[@"spark"], NSMakeRect(mx + 70, y + 2, 62, 18), flat ? secondary() : up ? upColor() : downColor());
+		// A yield's move is shown in basis points (0.01 of a percentage point), as bond desks quote it.
+		NSString *pct = flat ? @"0 bp"
+		                : [m[@"yield"] boolValue]
+		                    ? [NSString stringWithFormat:@"%@ %@%.0f bp", up ? @"▲" : @"▼", up ? @"+" : @"−", fabs(round(chg * 100))]
+		                    : [NSString stringWithFormat:@"%@ %@%.2f%%", up ? @"▲" : @"▼", up ? @"+" : @"−", fabs(chg)];
+		CGFloat pctW = text(pct, mr, y, 1, attrs(font(17, NSFontWeightRegular), flat ? secondary() : up ? upColor() : downColor(), 0));
 		text(str(m, @"price"), mr - MAX(112, pctW + 16), y + 1, 1, attrs(font(15, NSFontWeightRegular), secondary(), 0));
 	}
-	rule(478);
+	rule(kFootRule);
 
 	// ---- Footer
-	text(str(d, @"status"), kPad, 494, -1, attrs(font(16, NSFontWeightRegular), secondary(), 0));
+	text(str(d, @"status"), kPad, kFootRule + 16, -1, attrs(font(16, NSFontWeightRegular), secondary(), 0));
 	NSString *updated = str(d, @"updated");
 	CGFloat heatW =
 	    text(updated.length ? [NSString stringWithFormat:@"Prices %@ · heat.sala.company", updated] : @"Loading prices…", mr,
-	         494, 1, attrs(font(16, NSFontWeightRegular), secondary(), 0));
-	link(WCLinkHeat, NSMakeRect(mr - heatW, 494, heatW, 22));
+	         kFootRule + 16, 1, attrs(font(16, NSFontWeightRegular), secondary(), 0));
+	link(WCLinkHeat, NSMakeRect(mr - heatW, kFootRule + 16, heatW, 22));
 
 	// ---- The wallpaper on the desktop now: a picture icon, its title, then its credit, cut short with … to fit.
 	// It sits on a solid tab with a soft shadow: white with black letters over a bright part of the
 	// picture, black with white letters over a dark one.
 	NSString *picture = str(d, @"picture"), *credit = str(d, @"credit");
 	if (picture.length || credit.length) {
-		CGFloat y = 526, x = kPad;
+		CGFloat y = kFootRule + 48, x = kPad;
 		NSRect band = NSMakeRect(kPad - 10, y - 5, kW - 2 * kPad + 20, 34);
 		NSRect bandOnScreen = self.window ? [self.window convertRectToScreen:[self convertRect:band toView:nil]] : NSZeroRect;
 		CGFloat lum = wallpaperBrightness(str(d, @"pictureFile"), self.window.screen, bandOnScreen);

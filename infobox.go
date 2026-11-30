@@ -23,17 +23,30 @@ import (
 
 const heatURL = "https://heat.sala.company/"
 
-// Shown in this order. Crypto comes from heat's data.json, funds from etfs.json.
-// Yahoo is Yahoo Finance's symbol, for the day's line (heat has daily closes only).
-var infoSymbols = []struct{ Sym, File, Yahoo string }{
-	{"BTC", "data.json", "BTC-USD"},
-	{"XAUT", "data.json", "XAUT-USD"},
-	{"SPY", "etfs.json", "SPY"},
-	{"QQQ", "etfs.json", "QQQ"},
-	{"DIA", "etfs.json", "DIA"},
-	{"XSD", "etfs.json", "XSD"},
-	{"AIQ", "etfs.json", "AIQ"},
+// Shown in this order. Crypto comes from heat's data.json, funds from etfs.json,
+// oil from energy.json and 10-year government bond yields from rates.json (the
+// rates page; Rate is its country id). Yahoo is Yahoo Finance's symbol, for the
+// day's line (heat has daily closes only); yields draw their last month instead.
+var infoSymbols = []struct{ Sym, File, Yahoo, Rate string }{
+	{"BTC", "data.json", "BTC-USD", ""},
+	{"XAUT", "data.json", "XAUT-USD", ""},
+	{"SPY", "etfs.json", "SPY", ""},
+	{"QQQ", "etfs.json", "QQQ", ""},
+	{"DIA", "etfs.json", "DIA", ""},
+	{"XSD", "etfs.json", "XSD", ""},
+	{"AIQ", "etfs.json", "AIQ", ""},
+	{"US10Y", ratesFile, "", "us"},
+	{"EU10Y", ratesFile, "", "ea"},
+	{"WTI", "energy.json", "CL=F", ""},
 }
+
+const (
+	ratesFile  = "rates.json"
+	ratesEvery = time.Hour
+)
+
+// yieldDays is how many daily yields the mini chart shows (about a month of trading days).
+const yieldDays = 22
 
 const yahooSpark = "https://query1.finance.yahoo.com/v7/finance/spark?"
 
@@ -48,6 +61,7 @@ type infoMarket struct {
 	Chg   float64   `json:"chg"`
 	OK    bool      `json:"ok"`
 	Spark []float64 `json:"spark,omitempty"` // the day's prices, oldest first, for the mini chart
+	Yield bool      `json:"yield,omitempty"` // a bond yield: Price is a %, Chg is the day's change in points
 }
 
 // infoData is what the window shows, sent to it as JSON.
@@ -73,6 +87,9 @@ type infoBox struct {
 	lon     float64
 	located string // the city lat/lon were found for
 	sent    string // last data sent to the window (unchanged data isn't resent)
+	// rates.json is large (~220 KB) and changes once a day, so it's kept and re-read hourly.
+	rates   *heatFile
+	ratesAt time.Time
 }
 
 var theInfoBox = newInfoBox()
@@ -193,12 +210,25 @@ type heatFile struct {
 		Price  *float64 `json:"current_price"`
 		Chg    *float64 `json:"price_change_percentage_24h_in_currency"`
 	} `json:"markets"`
+	// rates.json only: each country's yield curve; the box uses the 10-year and its daily history.
+	Countries []struct {
+		ID     string   `json:"id"`
+		Y10    *float64 `json:"y10"`
+		Series struct {
+			Y10 []float64 `json:"y10"`
+		} `json:"series"`
+	} `json:"countries"`
 }
 
 func (b *infoBox) refreshPrices() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	files := map[string]*heatFile{}
+	b.mu.Lock()
+	if b.rates != nil && time.Since(b.ratesAt) < ratesEvery {
+		files[ratesFile] = b.rates
+	}
+	b.mu.Unlock()
 	for _, s := range infoSymbols {
 		if _, done := files[s.File]; done {
 			continue
@@ -210,11 +240,19 @@ func (b *infoBox) refreshPrices() bool {
 			continue
 		}
 		files[s.File] = &f
+		if s.File == ratesFile {
+			b.mu.Lock()
+			b.rates, b.ratesAt = &f, time.Now()
+			b.mu.Unlock()
+		}
 	}
 	markets, ok := pickMarkets(files)
 	sparks := daySparks(ctx)
 	var built int64 // the older of the files, so the time never flatters stale data
-	for _, f := range files {
+	for name, f := range files {
+		if name == ratesFile {
+			continue // kept for an hour, and yields are daily anyway
+		}
 		if f != nil && f.Generated > 0 && (built == 0 || f.Generated < built) {
 			built = f.Generated
 		}
@@ -231,6 +269,9 @@ func (b *infoBox) refreshPrices() bool {
 		}
 	}
 	for i := range markets {
+		if markets[i].Yield && len(markets[i].Spark) >= 2 {
+			continue // its line came with the yield
+		}
 		if sp := sparks[markets[i].Sym]; len(sp) >= 2 {
 			markets[i].Spark = sp
 		} else if i < len(b.data.Markets) {
@@ -253,7 +294,9 @@ func daySparks(ctx context.Context) map[string][]float64 {
 	out := map[string][]float64{}
 	var crypto, funds []string
 	for _, s := range infoSymbols {
-		if s.File == "data.json" {
+		if s.Yahoo == "" {
+			continue
+		} else if s.File == "data.json" {
 			crypto = append(crypto, s.Yahoo)
 		} else {
 			funds = append(funds, s.Yahoo)
@@ -328,6 +371,13 @@ func pickMarkets(files map[string]*heatFile) ([]infoMarket, int) {
 		if f == nil {
 			continue
 		}
+		if s.Rate != "" {
+			if m, good := pickYield(f, s.Sym, s.Rate); good {
+				out[i] = m
+				ok++
+			}
+			continue
+		}
 		for _, m := range f.Markets {
 			if strings.EqualFold(m.Symbol, s.Sym) && m.Price != nil && m.Chg != nil {
 				out[i] = infoMarket{Sym: s.Sym, Price: formatPrice(*m.Price), Chg: *m.Chg, OK: true}
@@ -337,6 +387,23 @@ func pickMarkets(files map[string]*heatFile) ([]infoMarket, int) {
 		}
 	}
 	return out, ok
+}
+
+// pickYield reads one country's 10-year yield from rates.json. Its change is
+// against the previous day in the history, which ends with today's figure.
+func pickYield(f *heatFile, sym, id string) (infoMarket, bool) {
+	for _, c := range f.Countries {
+		if c.ID != id || c.Y10 == nil {
+			continue
+		}
+		m := infoMarket{Sym: sym, Price: fmt.Sprintf("%.2f%%", *c.Y10), OK: true, Yield: true}
+		if h := c.Series.Y10; len(h) >= 2 {
+			m.Chg = h[len(h)-1] - h[len(h)-2]
+			m.Spark = append([]float64(nil), h[max(0, len(h)-yieldDays):]...)
+		}
+		return m, true
+	}
+	return infoMarket{}, false
 }
 
 func formatPrice(p float64) string {

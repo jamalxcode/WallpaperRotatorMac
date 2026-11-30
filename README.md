@@ -75,11 +75,14 @@ General) for a panel in the middle of the main display, over every wallpaper:
   [Open-Meteo](https://open-meteo.com)), refreshed every 30 minutes;
 - New York, London, Singapore and Tokyo times;
 - this month and next side by side on a dotted grid, with today highlighted;
-- the day's moves for BTC, XAUT, SPY, QQQ, DIA, XSD and AIQ from
-  [heat.sala.company](https://heat.sala.company), refreshed every 10 minutes, on alternating
-  dark and light rows so each ticker is easy to follow to its price, and whether the US market is open.
-  Each row has a tiny chart of the day's trend: the last 24 hours for BTC and XAUT, the latest session
-  for the funds (from Yahoo Finance's public chart data, since heat keeps daily closes only);
+- the day's moves for BTC, XAUT, SPY, QQQ, DIA, XSD, AIQ and WTI crude oil from
+  [heat.sala.company](https://heat.sala.company), refreshed every 10 minutes, plus the US and euro area
+  10-year government bond yields from its [rates page](https://heat.sala.company/rates/) (US Treasury
+  and ECB figures, daily; the move is shown in basis points). Rows alternate dark and light so each
+  ticker is easy to follow to its price, and a line says whether the US market is open.
+  Each row has a tiny chart: the last 24 hours for BTC and XAUT, the latest session for the funds and
+  oil (from Yahoo Finance's public chart data, since heat keeps daily closes only), and the last month
+  for the yields;
 - a large 📺 and 📻 linking to [video.sala.company](https://video.sala.company/) and
   [radio.sala.company](https://radio.sala.company/);
 - the title and credit of the picture on your desktop, on a solid tab with a soft shadow: white with
