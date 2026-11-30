@@ -6,7 +6,9 @@ rough size: **S** (an afternoon), **M** (a day or two), **L** (more).
 Already done from that review: the current picture's title and credit in the info box, and the
 reorganised menu-bar menu (v1.6.2–v1.6.3). Since then the box also links to video.sala.company and
 radio.sala.company (v1.6.6), got outlined text, a compact calendar and alternating market rows
-(v1.6.7–v1.6.9), and v1.7.0 stopped most wasted downloads and cut memory use.
+(v1.6.7–v1.6.9). v1.7.0 stopped most wasted downloads and cut memory use, v1.7.1 shrinks each new
+picture to the display (lighter on smaller Macs), v1.8.0 added a tiny 1-day chart to each market row,
+and v1.9.0 shows this month and next side by side on a dotted grid.
 
 ## Fix first
 
