@@ -1,7 +1,7 @@
 # How the November 2026 features were built
 
-A record of one long working session with Claude (7–29 November 2026): what was asked, what was
-built, and what was learned on the way. Releases v1.2.4 to v1.9.0 came out of it. (v1.5.0, Keep
+A record of one long working session with Claude (7–30 November 2026): what was asked, what was
+built, and what was learned on the way. Releases v1.2.4 to v1.9.2 came out of it. (v1.5.0, Keep
 Screen On, and the "keep settings safe across updates" change were made separately.)
 
 ## What was asked and built
@@ -27,8 +27,10 @@ Screen On, and the "keep settings safe across updates" change were made separate
 | 1.7.1 | "It runs on a MacBook Neo; can we make performance better there?" | New pictures are shrunk to just cover the largest display before being set. macOS's wallpaper process held ~490 MB of decoded pictures on the owner's Mac; oversized pictures were the cause. |
 | 1.8.0 | "A mini chart for 1 day for each ticker, extremely simple, just a box and line." | A 62×18 box with the day's line in each market row, coloured like the day's change. Data from Yahoo Finance's spark endpoint (one request for crypto over 24 h, one for funds over the session), refreshed with the prices. |
 | 1.9.0 | "Have the calendar show 2 months, this month and next; show me first." Picked side by side from two mock-ups, then "add a dotted line grid, vertical and horizontal." | Two months side by side in the calendar's old space (13 pt days, 12 pt weekdays) on a faint dotted grid with a dark edge; the box stays the same size. |
+| 1.9.1 | "Critique Wallpaper Rotator; how can it be made better?" then "do 2" (stop wasted downloads). | The log showed 1,227 NASA lookups for wrong-shaped pictures and ~440 full downloads rejected for people filling the frame. NASA's search sizes now drop wrong shapes with no request, and a 500 px preview is checked for shape, repeats and people (Apple Vision) before downloading. |
+| 1.9.2 | "Make the about-picture line non-transparent: black letters on a white background, white on black, with a slight Gaussian shadow." | The title and credit sit on a solid rounded tab with a soft shadow. The app measures the wallpaper under that strip: white tab with black letters on bright pictures, black tab with white letters (and a fine light edge) on dark ones. |
 
-Each of v1.6.6 and v1.7.0 was followed by "update the README, design ideas and our conversation".
+Each of v1.6.6, v1.7.0, v1.9.0 and v1.9.2 was followed by "update the README, design ideas and our conversation".
 
 ## Decisions
 
@@ -41,6 +43,9 @@ Each of v1.6.6 and v1.7.0 was followed by "update the README, design ideas and o
 - **Off by default for new users,** on for the owner; a checkbox in Settings → General and a menu toggle.
 - **Efficiency without changing behaviour.** v1.7.0 kept the one-minute interval (the biggest cost,
   1–5 GB a day) because that's the owner's choice; the fixes only remove waste.
+- **Critique from the log, not the code.** The 30 November review counted what the app actually did
+  (sources shown, skip reasons) before suggesting anything; the biggest problems, one source winning
+  and wasted lookups, only showed up there.
 - **Work goes straight to `main`,** and a release is a tag, published only after an explicit OK.
 
 ## Lessons
@@ -85,3 +90,9 @@ Each of v1.6.6 and v1.7.0 was followed by "update the README, design ideas and o
   by side vs stacked) settled the choice before any code changed.
 - **Release check:** after each tag, download the published zip, read its version with PlistBuddy and
   run `codesign --verify --deep`.
+- **Vision gives the same answer on a 500 px preview.** Four pictures rejected at full size for people
+  scored 89/40/23/22% on their previews against 88/39/24/21% full size; pictures that passed stayed at 0%.
+- **NASA's search already has the sizes.** Each result's "canonical" link usually carries the
+  original's width and height, so most wrong shapes need no extra request at all.
+- **macOS reports a new wallpaper late.** Right after a change, `desktopImageURLForScreen` can still
+  name the old picture, so the info box measured the wrong one. Go now passes the file it set.

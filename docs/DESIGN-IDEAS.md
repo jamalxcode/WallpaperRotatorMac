@@ -8,7 +8,9 @@ reorganised menu-bar menu (v1.6.2–v1.6.3). Since then the box also links to vi
 radio.sala.company (v1.6.6), got outlined text, a compact calendar and alternating market rows
 (v1.6.7–v1.6.9). v1.7.0 stopped most wasted downloads and cut memory use, v1.7.1 shrinks each new
 picture to the display (lighter on smaller Macs), v1.8.0 added a tiny 1-day chart to each market row,
-and v1.9.0 shows this month and next side by side on a dotted grid.
+v1.9.0 shows this month and next side by side on a dotted grid, v1.9.1 judges a small preview
+(shape, repeats, people) before downloading, and v1.9.2 puts the picture line on a solid tab that
+turns white or black to match the wallpaper behind it.
 
 ## Fix first
 
@@ -24,6 +26,16 @@ drops NASA's wrong shapes using sizes from the search, which were 1,227 wasted l
 Memory dropped from about 507 MB to 195 MB after the update, but the screen was locked soon after, so
 it hasn't been measured over a full day of changes. Check memory, and how many downloads are still
 thrown away (`skip` lines in the log), after a normal day.
+
+### More variety between sources (S–M)
+A critique of the log on 30 November found 94% of one day's pictures came from Commons (693 of 740),
+with runs of one subject: 88 different "Ruby-throated hummingbird" photos in two days, 25 of one lynx
+project. Each counts as a new picture, so the repeat check can't help. Take turns between sources so
+one can't win every time, and cap how many pictures may share a subject or photo series per hour.
+
+### Slower default interval (S)
+One change a minute is ~1,400 pictures a day, so none stays long enough to notice. A 10–15 minute
+default, with a heart to keep a favourite up longer, would make each picture count.
 
 ### Guard the systray internals (S)
 The Recent grid and the menu-bar on/off switch read private fields of fyne.io/systray (`statusItem`,
@@ -43,6 +55,10 @@ library update can't break them silently.
   under 📺.
 - **Chart data from heat (S):** if heat.sala.company kept a day of prices per symbol, the mini charts
   wouldn't depend on Yahoo's unofficial endpoint.
+- **See the white picture tab on screen (S):** v1.9.2's black tab was checked over seven dark
+  wallpapers; the white one (about 1 picture in 5) was only checked by measurement.
+- **About this picture (S–M):** click the title for a short description, where it was taken and a link
+  to the original.
 - **US market holidays (S):** the list stops after 2027. Compute the rules, or read the dates from heat.
 - **Calendar click (tried, removed in v1.6.5):** opening Smart Cal's drop-down from the month didn't
   work reliably. Smart Cal answers a Finder-style "reopen" by showing its panel, but centred when it
@@ -58,10 +74,12 @@ library update can't break them silently.
 - **Topics (M–L):** themes like space, oceans, mountains, Islamic art or calligraphy, across all sources.
 - **New sources (S each):** Unsplash (free key), Rijksmuseum, NASA Astronomy Picture of the Day, Bing's
   daily image, Earth View.
+- **Your own pictures (M):** a Photos album or a folder as a source, next to the online ones.
 
 ## Desktop and displays
 
-- **A different picture per display (M).**
+- **A different picture per display (M),** optionally from one theme.
+- **Screensaver slideshow (M):** today's favourites as a screensaver.
 - **Lock screen (M):** use the current picture there too, where macOS allows it.
 - **Global shortcuts (S):** for example ⌃⌥→ Next, ⌃⌥← Previous, ⌃⌥⌫ Never Show Again.
 
