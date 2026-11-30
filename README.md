@@ -74,7 +74,7 @@ General) for a panel in the middle of the main display, over every wallpaper:
 - the time, date and weather where you are (the city comes from your Mac's time zone; weather from
   [Open-Meteo](https://open-meteo.com)), refreshed every 30 minutes;
 - New York, London, Singapore and Tokyo times;
-- this month in a compact grid, with today highlighted;
+- this month and next side by side on a dotted grid, with today highlighted;
 - the day's moves for BTC, XAUT, SPY, QQQ, DIA, XSD and AIQ from
   [heat.sala.company](https://heat.sala.company), refreshed every 10 minutes, on alternating
   dark and light rows so each ticker is easy to follow to its price, and whether the US market is open.

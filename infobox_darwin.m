@@ -163,6 +163,64 @@ static NSString *timeIn(NSTimeZone *tz, NSDate *now) {
 	return [f stringFromDate:now];
 }
 
+// One month as a compact grid: name, weekday letters, then six rows of days,
+// separated by faint dotted lines. today = day to highlight (0 = none).
+static void drawMonth(NSCalendar *cal, NSDate *first, NSInteger today, CGFloat x0, CGFloat width, NSDateFormatter *df) {
+	const CGFloat top = 226, headY = 252, gridTop = 248, headH = 24, rowH = 31.5;
+	CGFloat cellW = width / 7;
+	df.dateFormat = @"MMMM yyyy";
+	text([df stringFromDate:first].uppercaseString, x0, top, -1, attrs(font(13, NSFontWeightMedium), primary(), 0.8));
+
+	// Grid: dotted lines between columns, under the weekday row (a little
+	// stronger) and between weeks. A soft dark edge keeps them visible on
+	// bright pictures.
+	CGFloat bottom = gridTop + headH + 6 * rowH;
+	NSBezierPath *grid = [NSBezierPath bezierPath];
+	for (int col = 1; col < 7; col++) {
+		[grid moveToPoint:NSMakePoint(round(x0 + col * cellW) + 0.5, gridTop)];
+		[grid lineToPoint:NSMakePoint(round(x0 + col * cellW) + 0.5, bottom)];
+	}
+	for (int row = 1; row < 6; row++) {
+		CGFloat y = round(gridTop + headH + row * rowH) + 0.5;
+		[grid moveToPoint:NSMakePoint(x0, y)];
+		[grid lineToPoint:NSMakePoint(x0 + width, y)];
+	}
+	NSBezierPath *head = [NSBezierPath bezierPath];
+	[head moveToPoint:NSMakePoint(x0, round(gridTop + headH) + 0.5)];
+	[head lineToPoint:NSMakePoint(x0 + width, round(gridTop + headH) + 0.5)];
+	CGFloat dots[] = {1, 2.5};
+	[NSGraphicsContext saveGraphicsState];
+	NSShadow *edge = [NSShadow new];
+	edge.shadowColor = [NSColor colorWithWhite:0 alpha:0.6];
+	edge.shadowBlurRadius = 1.5;
+	edge.shadowOffset = NSZeroSize;
+	[edge set];
+	for (NSBezierPath *p in @[ grid, head ]) {
+		p.lineWidth = 1;
+		[p setLineDash:dots count:2 phase:0];
+		[[NSColor colorWithWhite:1 alpha:p == head ? 0.6 : 0.38] setStroke];
+		[p stroke];
+	}
+	[NSGraphicsContext restoreGraphicsState];
+
+	NSArray *days = @[ @"S", @"M", @"T", @"W", @"T", @"F", @"S" ];
+	for (int i = 0; i < 7; i++)
+		text(days[i], x0 + cellW * (i + 0.5), headY + 2, 0, attrs(font(12, NSFontWeightRegular), secondary(), 0));
+	NSInteger offset = [cal component:NSCalendarUnitWeekday fromDate:first] - 1;
+	NSInteger count = [cal rangeOfUnit:NSCalendarUnitDay inUnit:NSCalendarUnitMonth forDate:first].length;
+	for (NSInteger day = 1; day <= count; day++) {
+		NSInteger slot = offset + day - 1, col = slot % 7, row = slot / 7;
+		CGFloat cellX = x0 + cellW * col, cellY = gridTop + headH + rowH * row;
+		BOOL isToday = day == today;
+		if (isToday) {
+			[[NSColor colorWithSRGBRed:0.30 green:0.50 blue:0.78 alpha:0.95] setFill];
+			[[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(NSMakeRect(cellX, cellY, cellW, rowH), 1.5, 2.5) xRadius:5 yRadius:5] fill];
+		}
+		text([NSString stringWithFormat:@"%ld", (long)day], cellX + cellW / 2, cellY + (rowH - 17) / 2, 0,
+		     attrs(font(13, isToday ? NSFontWeightBold : NSFontWeightRegular), primary(), 0));
+	}
+}
+
 - (void)drawRect:(NSRect)dirty {
 	NSDate *now = [NSDate date];
 	NSDictionary *d = self.data ?: @{};
@@ -245,27 +303,15 @@ static NSString *timeIn(NSTimeZone *tz, NSDate *now) {
 	NSCalendar *cal = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
 	cal.firstWeekday = 1;
 	NSDateComponents *c = [cal components:NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay fromDate:now];
-	df.dateFormat = @"MMMM yyyy";
-	text([df stringFromDate:now].uppercaseString, kPad, 226, -1, attrs(font(17, NSFontWeightMedium), primary(), 1));
-	CGFloat calW = 7 * 46, cellW = 46, rowH = 27.5; // compact: 46 pt per day
-	NSArray *days = @[ @"S", @"M", @"T", @"W", @"T", @"F", @"S" ];
-	for (int i = 0; i < 7; i++)
-		text(days[i], kPad + cellW * (i + 0.5), 255, 0, attrs(font(15, NSFontWeightRegular), secondary(), 0));
+	// This month and next, side by side, on a dotted grid.
+	CGFloat calW = 7 * 46; // the calendar column's width (the markets start after it)
 	NSDateComponents *first = [c copy];
 	first.day = 1;
-	NSDate *firstDate = [cal dateFromComponents:first];
-	NSInteger offset = [cal component:NSCalendarUnitWeekday fromDate:firstDate] - 1;
-	NSInteger count = [cal rangeOfUnit:NSCalendarUnitDay inUnit:NSCalendarUnitMonth forDate:now].length;
-	for (NSInteger day = 1; day <= count; day++) {
-		NSInteger slot = offset + day - 1, col = slot % 7, row = slot / 7;
-		CGFloat cx = kPad + cellW * (col + 0.5), y = 283 + rowH * row;
-		BOOL today = day == c.day;
-		if (today) {
-			[[NSColor colorWithSRGBRed:0.30 green:0.50 blue:0.78 alpha:0.95] setFill];
-			[[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(cx - cellW / 2 + 2, y - 4, cellW - 4, 28) xRadius:7 yRadius:7] fill];
-		}
-		text([NSString stringWithFormat:@"%ld", (long)day], cx, y, 0,
-		     attrs(font(16, today ? NSFontWeightBold : NSFontWeightRegular), primary(), 0));
+	NSDate *thisMonth = [cal dateFromComponents:first];
+	NSDate *nextMonth = [cal dateByAddingUnit:NSCalendarUnitMonth value:1 toDate:thisMonth options:0];
+	CGFloat monthGap = 14, monthW = (calW - monthGap) / 2;
+	for (int m = 0; m < 2; m++) {
+		drawMonth(cal, m == 0 ? thisMonth : nextMonth, m == 0 ? c.day : 0, kPad + m * (monthW + monthGap), monthW, df);
 	}
 
 	// ---- Markets (from heat.sala.company)
