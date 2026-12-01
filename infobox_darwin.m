@@ -452,12 +452,18 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 		};
 		// The credit is always shown in full; a long title is the part cut short.
 		NSString *tail = credit.length ? [NSString stringWithFormat:@"%@%@", picture.length ? @"  ·  " : @"", credit] : @"";
-		CGFloat room = kW - kPad - textX;
+		CGFloat room = kW - kPad - textX; // measured from the left; the tab is centred afterwards
 		CGFloat tailW = MIN(ceil([tail sizeWithAttributes:ca].width), room * 0.6);
 		CGFloat titleW = MIN(ceil([picture sizeWithAttributes:ta].width), room - tailW);
 
-		// The tab hugs its contents, with a soft blurred shadow so it lifts off the picture.
-		NSRect tabRect = NSMakeRect(x - 10, y - 5, MIN(textX + titleW + tailW + 12, kW - kPad + 10) - (x - 10), 34);
+		// The tab hugs its contents and is centred in the box; everything inside moves with it.
+		CGFloat tabW = MIN(textX + titleW + tailW + 12, kW - kPad + 10) - (x - 10);
+		CGFloat shift = floor((kW - tabW) / 2) - (x - 10);
+		x += shift, textX += shift;
+		NSRect tabRect = NSMakeRect(x - 10, y - 5, tabW, 34);
+		NSBezierPath *tabPath = [NSBezierPath bezierPathWithRoundedRect:tabRect xRadius:9 yRadius:9];
+		// A soft dark shadow lifts it, then a Gaussian halo in the tab's own colour feathers the border
+		// into the picture instead of a hard edge.
 		[NSGraphicsContext saveGraphicsState];
 		NSShadow *lift = [NSShadow new];
 		lift.shadowColor = [NSColor colorWithWhite:0 alpha:light ? 0.35 : 0.55];
@@ -465,15 +471,17 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 		lift.shadowBlurRadius = 10;
 		[lift set];
 		[tab setFill];
-		NSBezierPath *tabPath = [NSBezierPath bezierPathWithRoundedRect:tabRect xRadius:9 yRadius:9];
 		[tabPath fill];
 		[NSGraphicsContext restoreGraphicsState];
-		if (!light) { // a shadow can't show on a dark picture, so a fine light edge lifts the black tab instead
-			[[NSColor colorWithWhite:1 alpha:0.28] setStroke];
-			NSBezierPath *edge = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(tabRect, 0.5, 0.5) xRadius:8.5 yRadius:8.5];
-			edge.lineWidth = 1;
-			[edge stroke];
-		}
+		[NSGraphicsContext saveGraphicsState];
+		NSShadow *halo = [NSShadow new];
+		halo.shadowColor = tab;
+		halo.shadowOffset = NSZeroSize;
+		halo.shadowBlurRadius = 18;
+		[halo set];
+		[tab setFill];
+		for (int i = 0; i < 3; i++) [tabPath fill]; // stacked, so the halo is dense at the edge before it fades
+		[NSGraphicsContext restoreGraphicsState];
 
 		if (pic)
 			[pic drawInRect:NSMakeRect(x, y + 12 - pic.size.height / 2, pic.size.width, pic.size.height)
@@ -484,7 +492,7 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 			          hints:nil];
 		NSStringDrawingOptions o = NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine;
 		if (picture.length) [picture drawWithRect:NSMakeRect(textX, y + 2, titleW, 24) options:o attributes:ta];
-		if (tail.length) [tail drawWithRect:NSMakeRect(textX + titleW, y + 3, room - titleW, 24) options:o attributes:ca];
+		if (tail.length) [tail drawWithRect:NSMakeRect(textX + titleW, y + 3, tailW, 24) options:o attributes:ca];
 	}
 
 	if (![links isEqualToArray:self.links ?: @[]]) {
