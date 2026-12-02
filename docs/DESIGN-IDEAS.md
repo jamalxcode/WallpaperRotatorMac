@@ -13,7 +13,28 @@ v1.9.0 shows this month and next side by side on a dotted grid, v1.9.1 judges a 
 turns white or black to match the wallpaper behind it. v1.10.0 added WTI and the US and euro area 10-year yields
 to the market rows. December 2026 (v1.11.0–v1.12.0) added the Windows version, five sources (The Met,
 Art Institute of Chicago, APOD, Live Earth, Openverse), a picture folder setting, and two code reviews'
-worth of stability fixes; see [the Windows critique](#windows-critique-december-2026) below.
+worth of stability fixes; see [the Windows critique](#windows-critique-december-2026) below. v1.10.1
+centred the picture tab and feathered its border, and v1.14.0 brought four Windows features to the
+Mac: picture descriptions, source health, the pause mark and region formats.
+
+## Windows features the Mac doesn't have yet
+
+Compared on 2 December 2026 by looking for the Mac's empty stand-ins (`os_darwin.go`) where Windows
+does something. Four were brought over in v1.14.0; these are left:
+
+- **Global shortcuts (S–M):** next and previous from anywhere (Carbon `RegisterEventHotKey`), with
+  `--next` / `--previous` telling the running copy. Windows uses Win+Alt+arrows with fallbacks.
+- **Info box position and height (S–M):** the settings (`info_box_shift`, `info_box_shift_y`) are
+  already shared; the Mac needs the window code (`infoBoxShiftChanged`) and sliders in Settings → General.
+- **`--snapshot` (M):** draw each Settings tab, light and dark, to PNG files, so Mac layout changes can
+  be checked without screen captures and kept as CI artifacts like the Windows ones.
+- **Redraw only the clock strip (M):** Windows measured a full redraw at ~0.1 s a minute, so this is
+  small; the Mac box redraws everything each minute too.
+
+Not worth bringing over: the fallback when no picture viewer is installed (the Mac has Preview), the
+45-second wait after sign-in (macOS already starts login items late), Uninstall from the Apps list
+(drag to the Bin), and restart after a crash (on the Mac that's a launchd agent, which is persistence
+the owner hasn't asked for).
 
 ## Windows critique (December 2026)
 
@@ -113,7 +134,8 @@ never fetched; photos of damage, wreckage and aftermath filtered; a quiet update
 (alerts only when there's an update); the info box's clock, date order and temperature unit follow
 Windows' region settings; a pause mark on the tray icon; a 45-second wait after sign-in; and an
 "about this picture" line on Now Showing from sources that describe their pictures, with a
-double-click on the picture to open it full size. Still open from that list: per-monitor pictures and
+double-click on the picture to open it full size. The Mac got the description, the pause mark and
+the region formats in v1.14.0 (it already checked for updates on its own). Still open from that list: per-monitor pictures and
 a "more like this" button.
 
 ### More variety between sources — partly done in v1.13.2
@@ -150,9 +172,10 @@ library update can't break them silently.
 - **Chart data from heat (S):** if heat.sala.company kept a day of prices per symbol, the mini charts
   wouldn't depend on Yahoo's unofficial endpoint.
 - **See the white picture tab on screen (S):** v1.9.2's black tab was checked over seven dark
-  wallpapers; the white one (about 1 picture in 5) was only checked by measurement.
-- **About this picture (S–M):** click the title for a short description, where it was taken and a link
-  to the original.
+  wallpapers; the white one (about 1 picture in 5) was only checked by measurement. v1.10.1's feathered
+  border has also only been seen on the black tab.
+- **About this picture (S):** the description now shows on Now Showing (v1.13.3 Windows, v1.14.0
+  Mac). Still open: click the title in the box to see it, where it was taken and a link to the original.
 - **US market holidays (S):** the list stops after 2027. Compute the rules, or read the dates from heat.
 - **Calendar click (tried, removed in v1.6.5):** opening Smart Cal's drop-down from the month didn't
   work reliably. Smart Cal answers a Finder-style "reopen" by showing its panel, but centred when it

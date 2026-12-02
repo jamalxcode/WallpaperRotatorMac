@@ -70,14 +70,8 @@ only the parts that talk to the system are Windows-specific.
   script.
 - **Info box position:** Position and Height sliders on the General tab move it left or right and up
   or down, clear of desktop widgets.
-- **Source problems are shown:** the Sources tab lists any source that's resting after an error (an
-  API that changed, the Smithsonian's daily demo-key limit) and until when.
-- **About this picture:** Now Showing shows a few lines about the picture when the source has them
-  (NASA, APOD, Commons, the Met, Cleveland, Smithsonian, Art Institute). Double-click the picture to
-  open it full size.
-- **Follows your region:** the info box uses Windows' 12- or 24-hour clock, date order and °F or °C
-  (Settings → Time & language → Language & region → Regional format).
-- **Paused at a glance:** the tray icon gets a small pause mark while changes are paused.
+- **Double-click the picture** on Now Showing to open it full size.
+- **Region settings** come from Settings → Time & language → Language & region → Regional format.
 - **Easy on sign-in:** when started at sign-in it waits 45 seconds before downloading, and it checks
   for updates once a week on its own, saying something only when there's a new version.
 - **The window** has the Mac's tabs plus **Recent**, a 3×3 grid of the last nine pictures (click to see one full size,
@@ -100,9 +94,11 @@ only the parts that talk to the system are Windows-specific.
 The app's window opens whenever you start the app yourself (Finder, Launchpad, Spotlight) or click
 its Dock icon, and stays hidden when macOS starts it at login. It has four tabs:
 
-- **Now Showing**: the current picture, Previous / Next, Never Show This Again, Open Image Page,
-  Save to Pictures and Pause.
-- **Sources**: how often to change and how often each source appears.
+- **Now Showing**: the current picture, a few lines about it when the source describes its pictures
+  (NASA, APOD, Commons, the Met, Cleveland, Smithsonian, Art Institute, Live Earth), Previous / Next,
+  Never Show This Again, Open Image Page, Save to Pictures and Pause.
+- **Sources**: how often to change and how often each source appears, plus any source that's resting
+  after an error (an API that changed, the Smithsonian's daily demo-key limit) and until when.
 - **DeviantArt**: your keys.
 - **General**: Start at login, Low Power Mode, **Show in menu bar** / **Show in Dock** (one of the
   two always stays on; without the Dock icon the app is also left out of ⌘-Tab and Force Quit), and
@@ -127,6 +123,9 @@ Grouped by what each part is for:
    **Start at Login**.
 6. **The app:** **Show Wallpaper Rotator**, **Settings…**, **Check for Updates…**, then **Quit**.
 
+While changes are paused (by hand, or automatically while the screen is locked, on Low Power Mode or
+a hotspot) the menu-bar icon gets a small pause mark in its corner.
+
 **Keep Screen On** stops the display and the Mac from sleeping (it runs macOS's `caffeinate`). A ☕
 shows next to the menu-bar icon while it's on, and it's remembered across restarts and updates.
 
@@ -135,7 +134,9 @@ Turn on **Show Info Box** in the menu-bar menu (or **Show the info box on the de
 General) for a panel in the middle of the main display, over every wallpaper:
 
 - the time, date and weather where you are (the city comes from your Mac's time zone; weather from
-  [Open-Meteo](https://open-meteo.com)), refreshed every 30 minutes;
+  [Open-Meteo](https://open-meteo.com)), refreshed every 30 minutes. The clocks and date follow your
+  region settings: 12- or 24-hour time (System Settings → General → Date & Time), the order of day,
+  month and year, and °C or °F (General → Language & Region);
 - New York, London, Singapore and Tokyo times;
 - this month and next side by side on a dotted grid, with today highlighted;
 - the day's moves for BTC, XAUT, SPY, QQQ, DIA, XSD, AIQ and WTI crude oil from
@@ -148,8 +149,9 @@ General) for a panel in the middle of the main display, over every wallpaper:
   for the yields;
 - a large 📺 and 📻 linking to [video.sala.company](https://video.sala.company/) and
   [radio.sala.company](https://radio.sala.company/);
-- the title and credit of the picture on your desktop, on a solid tab with a soft shadow: white with
-  black letters where the picture behind it is bright, black with white letters where it is dark.
+- the title and credit of the picture on your desktop, on a solid tab centred under the box, with a
+  soft shadow and a border that fades into the picture: white with black letters where the picture
+  behind it is bright, black with white letters where it is dark.
 
 The panel is a light, mostly see-through shade with solid text, outlined in dark with a soft glow so it reads on bright pictures too. It sits below windows and
 desktop icons, and lets clicks through to the desktop except on its links: the time or world clocks

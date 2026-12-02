@@ -1,8 +1,46 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. [December 2026](#december-2026-the-windows-version) added the Windows version;
-[November 2026](#november-2026-the-mac-features) built most of the Mac features.
+learned. [December 2026](#december-2026-the-windows-version) added the Windows version, and
+[a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
+back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: Windows features on the Mac
+
+The Mac session that ran on from November, picked up on 1–2 December after the Windows version was
+merged. Releases v1.10.1 and v1.14.0.
+
+### What was asked and built
+
+| Version | Request | What changed |
+|---|---|---|
+| 1.10.1 | "Center the bottom line about the wallpaper, and give it a Gaussian blur around the border." | The picture tab is centred under the box (it still fits its text), and a halo in the tab's own colour, blurred 18 pt, fades its edge into the picture. The fine light edge on the black tab went, since a hard line fought the soft one. |
+| — | "I created a PC version… is there anything useful the Mac version can use from the Windows version?" | Most of it was already on the Mac: shared code, and this Mac had updated itself to 1.13.4. The rest was found by looking for the Mac's empty stand-ins in `os_darwin.go` where Windows does something. |
+| 1.14.0 | "Yes, do the four." | Now Showing shows up to four lines of the source's description; the Sources tab lists sources resting after errors and until when; the menu-bar icon gets the pause mark (its drawing moved to `icon.go`, shared); the info box follows the Mac's 12/24-hour, date order and °C/°F settings, and the prices time follows the clock setting on both systems. |
+| — | "Update repo, design, convo, readme." | This section, the README and the design ideas. |
+
+### Decisions
+
+- **Bring over what's missing, not what's different.** Windows-only features whose Mac counterpart
+  already exists (Preview as the viewer, macOS starting login items late, dragging an app to the Bin)
+  were left out, and so was restart-after-crash, which on the Mac means a launchd agent: persistence
+  the owner hasn't asked for.
+- **Take only the order of the date from the region.** The box's names stay English; the region's
+  own punctuation and characters (年, ،) would clash with them, so only day/month/year order is used.
+- **Ask the system for the temperature unit.** Formatting 0 °C with `NSMeasurementFormatter` for the
+  current locale comes out in °F when that's the Mac's setting, which covers the locale default and
+  the separate Temperature choice in one check.
+
+### Lessons
+
+- **Testing region formats without touching the Mac's settings:** write `AppleLocale` and
+  `AppleICUForce24HourTime` into the app's own preferences domain (`defaults write
+  com.jamalxcode.wallpaperrotator …`), restart, check, then delete them. Passing `-AppleLocale` on the
+  command line doesn't work here: Go's flag parser rejects it and the app exits before starting.
+- **The repo has a gofmt check in CI.** A file left with a trailing blank line failed the Mac job;
+  run `gofmt -l .` before committing.
+- **A wrapping label set to truncate the tail stays on one line.** For a multi-line description, use
+  word wrapping with `truncatesLastVisibleLine`.
 
 ## December 2026: the Windows version
 
@@ -96,8 +134,9 @@ built here), the old PowerShell task was disabled, and the app was installed to
 
 ## November 2026: the Mac features
 
-A record of one long working session with Claude (7–30 November 2026): what was asked, what was
-built, and what was learned on the way. Releases v1.2.4 to v1.10.0 came out of it. (v1.5.0, Keep
+A record of one long working session with Claude (7 November–1 December 2026): what was asked, what
+was built, and what was learned on the way. Releases v1.2.4 to v1.10.0 came out of it (it continues
+in [Windows features on the Mac](#december-2026-windows-features-on-the-mac)). (v1.5.0, Keep
 Screen On, and the "keep settings safe across updates" change were made separately.)
 
 ### What was asked and built
