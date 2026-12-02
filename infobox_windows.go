@@ -14,9 +14,8 @@ import (
 )
 
 // The desktop info box on Windows: a see-through window in the middle of the
-// main display. It's placed inside the desktop's wallpaper window (behind the
-// icons, like on the Mac), or just above the desktop if that isn't possible.
-// Each link gets a small invisible window above the icons that catches clicks.
+// main display, kept just above the desktop and below every other window, and
+// click-through. Each link gets a small invisible window that catches clicks.
 
 const (
 	infoClass = "WallpaperRotatorInfoBox"
@@ -24,12 +23,13 @@ const (
 )
 
 type infoBoxWindow struct {
-	mu        sync.Mutex
-	on        bool
-	data      infoData
-	screenOff bool
-	gen       int // render generation; stale renders are dropped
-	timer     *time.Timer
+	mu         sync.Mutex
+	on         bool
+	data       infoData
+	screenOff  bool
+	gen        int // render generation; stale renders are dropped
+	lastRedraw time.Time
+	timer      *time.Timer
 
 	// UI thread only
 	hwnd     windows.HWND
@@ -91,7 +91,12 @@ func (b *infoBoxWindow) scheduleTick() {
 		if !on {
 			return
 		}
-		if !off {
+		// The data loop often pushed a change (the US market line) a moment ago,
+		// which already redrew this minute's clocks.
+		b.mu.Lock()
+		recent := time.Since(b.lastRedraw) < 20*time.Second
+		b.mu.Unlock()
+		if !off && !recent {
 			b.redraw()
 		}
 		b.scheduleTick()
@@ -117,9 +122,54 @@ func placement() (RECT, float64) {
 	scale := math.Min(1, logicalW*ibScreenShare/ibScaleRefW)
 	s := scale * k
 	w, h := int32(math.Round(ibW*s)), int32(math.Round(ibH*s))
-	x := f.Left + (f.W()-w)/2
+	x := f.Left + (f.W()-w)/2 + int32(infoBoxShift()*float64(f.W()))
+	x = min(max(x, f.Left), f.Right-w) // stay on the display
 	y := f.Top + (f.H()-h)/2
 	return RECT{x, y, x + w, y + h}, s
+}
+
+var infoShift struct {
+	sync.Mutex
+	v float64
+}
+
+// infoBoxShift is how far the box sits left (<0) or right (>0) of centre, as a
+// share of the display's width (Settings → General → Info box position).
+func infoBoxShift() float64 {
+	infoShift.Lock()
+	defer infoShift.Unlock()
+	return infoShift.v
+}
+
+// infoBoxShiftChanged moves the box (called by App.SetInfoBoxShift).
+func infoBoxShiftChanged(v float64) {
+	infoShift.Lock()
+	infoShift.v = v
+	infoShift.Unlock()
+	theInfoBoxWin.redraw()
+}
+
+// ownByDesktop makes the desktop window h's owner. Windows keeps an owned window
+// above its owner, so the box stays just above the desktop (also after "show
+// desktop") and below every app, with no z-order fights (Rainmeter does the same).
+func ownByDesktop(h windows.HWND) {
+	if d := desktopIconsWindow(); d != 0 {
+		const gwlpHwndParent = ^uintptr(8 - 1) // -8
+		pSetWindowLongPtrW.Call(uintptr(h), gwlpHwndParent, uintptr(d))
+	}
+}
+
+// ours reports whether h is the box or one of its click areas.
+func (b *infoBoxWindow) ours(h uintptr) bool {
+	if windows.HWND(h) == b.hwnd {
+		return true
+	}
+	for _, l := range b.linkWins {
+		if windows.HWND(h) == l.hwnd {
+			return true
+		}
+	}
+	return false
 }
 
 var pGetDpiForMonitor = windows.NewLazySystemDLL("shcore.dll").NewProc("GetDpiForMonitor")
@@ -142,9 +192,16 @@ func (b *infoBoxWindow) redraw() {
 		return
 	}
 	b.gen++
+	b.lastRedraw = time.Now()
 	gen, d := b.gen, b.data
 	b.mu.Unlock()
 	go func() {
+		// Redraws queue on renderMu; skip the work if a newer one is waiting.
+		renderMu.Lock()
+		defer renderMu.Unlock()
+		if b.stale(gen) {
+			return
+		}
 		rect, s := placement()
 		mon := monitorInfo(primaryMonitor()).Monitor
 		bright := func(x, y, w, h float64) float64 {
@@ -154,15 +211,45 @@ func (b *infoBoxWindow) redraw() {
 			on := RECT{rect.Left + int32(x*s), rect.Top + int32(y*s), rect.Left + int32((x+w)*s), rect.Top + int32((y+h)*s)}
 			return wallpaperBrightness(d.File, mon, on)
 		}
-		img, links := renderInfoBox(d, s, time.Now(), bright)
-		b.mu.Lock()
-		stale := gen != b.gen || !b.on
-		b.mu.Unlock()
-		if stale {
-			return
-		}
-		uiDo(func() { b.show(img, links, rect, s) })
+		img, links := renderInfoBoxLocked(d, s, time.Now().In(localLocation()), bright)
+		uiDo(func() {
+			if !b.stale(gen) { // checked here, so a box turned off meanwhile stays off
+				b.show(img, links, rect, s)
+			}
+		})
 	}()
+}
+
+func (b *infoBoxWindow) stale(gen int) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return gen != b.gen || !b.on
+}
+
+var localLoc struct {
+	sync.Mutex
+	name string
+	loc  *time.Location
+}
+
+// localLocation is the PC's time zone as it is now. Go reads time.Local once at
+// start, so after a time zone change (travel, automatic time zone) the clock and
+// calendar would keep the old one while the city and weather follow the new one.
+func localLocation() *time.Location {
+	name := localTZ()
+	localLoc.Lock()
+	defer localLoc.Unlock()
+	if name == "" {
+		return time.Local
+	}
+	if name != localLoc.name {
+		if l, err := time.LoadLocation(name); err == nil {
+			localLoc.name, localLoc.loc = name, l
+		} else {
+			return time.Local
+		}
+	}
+	return localLoc.loc
 }
 
 func (b *infoBoxWindow) place() { b.redraw() }
@@ -172,6 +259,9 @@ func (b *infoBoxWindow) reattach() {
 	if b.hwnd != 0 {
 		pDestroyWindow.Call(uintptr(b.hwnd))
 		b.hwnd, b.parent = 0, 0
+	}
+	for _, l := range b.linkWins {
+		ownByDesktop(l.hwnd) // the desktop window is new
 	}
 	b.redraw()
 }
@@ -197,24 +287,20 @@ func (b *infoBoxWindow) registerClasses() {
 func (b *infoBoxWindow) show(img *image.RGBA, links []linkRect, rect RECT, s float64) {
 	b.registerClasses()
 	if b.hwnd == 0 {
+		// A click-through window kept just above the desktop and below every other
+		// window. (Putting it inside Explorer's wallpaper window, behind the icons,
+		// varies between Windows versions and didn't show on Windows 11 25H2.)
 		b.hwnd = createWindow(WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE, infoClass, "Info Box", WS_POPUP, 0, 0, 0, 0, 0, 0)
-		if p := desktopWallpaperWindow(); p != 0 {
-			const gwlStyle = ^uintptr(16 - 1)
-			pSetWindowLongPtrW.Call(uintptr(b.hwnd), gwlStyle, WS_CHILD)
-			pSetParent.Call(uintptr(b.hwnd), uintptr(p))
-			if got, _, _ := pGetParent.Call(uintptr(b.hwnd)); windows.HWND(got) == p {
-				b.parent = p
-				log.Print("info box: inside the desktop, behind the icons")
-			} else {
-				pDestroyWindow.Call(uintptr(b.hwnd))
-				b.hwnd = createWindow(WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE, infoClass, "Info Box", WS_POPUP, 0, 0, 0, 0, 0, 0)
-			}
-		}
-		if b.parent == 0 {
-			log.Print("info box: just above the desktop")
-		}
+		ownByDesktop(b.hwnd)
+		log.Print("info box: shown just above the desktop")
 	}
 	b.rect, b.scale = rect, s
+	// Desktop ownership is set when a window is made; if the desktop wasn't ready
+	// then (sign-in) or Explorer restarted, set it again.
+	reown(b.hwnd)
+	for _, l := range b.linkWins {
+		reown(l.hwnd)
+	}
 
 	// position: in the parent's client coordinates when inside the desktop
 	pos := POINT{rect.Left, rect.Top}
@@ -279,33 +365,6 @@ func updateLayered(h windows.HWND, img *image.RGBA, topLevel bool, rect RECT) {
 
 // ---- the desktop's windows
 
-// desktopWallpaperWindow returns the window Explorer draws the wallpaper in
-// (behind the icons), asking Explorer to create it if needed.
-func desktopWallpaperWindow() windows.HWND {
-	progman, _, _ := pFindWindowW.Call(uintptr(unsafe.Pointer(u16("Progman"))), 0)
-	if progman == 0 {
-		return 0
-	}
-	var res uintptr
-	const smtoNormal = 0
-	pSendMessageTimeoutW.Call(progman, 0x052C, 0xD, 0x1, smtoNormal, 1000, uintptr(unsafe.Pointer(&res)))
-	pSendMessageTimeoutW.Call(progman, 0x052C, 0, 0, smtoNormal, 1000, uintptr(unsafe.Pointer(&res)))
-	// Windows 11 24H2 and later: a WorkerW inside Progman, below the icons.
-	if w, _, _ := pFindWindowExW.Call(progman, 0, uintptr(unsafe.Pointer(u16("WorkerW"))), 0); w != 0 {
-		return windows.HWND(w)
-	}
-	// Earlier: the top-level WorkerW right after the one that holds the icons.
-	var worker uintptr
-	cb := windowsCallback(func(h, _ uintptr) uintptr {
-		if dv, _, _ := pFindWindowExW.Call(h, 0, uintptr(unsafe.Pointer(u16("SHELLDLL_DefView"))), 0); dv != 0 {
-			worker, _, _ = pFindWindowExW.Call(0, h, uintptr(unsafe.Pointer(u16("WorkerW"))), 0)
-		}
-		return 1
-	})
-	pEnumWindows.Call(cb, 0)
-	return windows.HWND(worker)
-}
-
 var enumCB struct {
 	once sync.Once
 	ptr  uintptr
@@ -342,6 +401,9 @@ func aboveDesktop() uintptr {
 		return 1 // HWND_BOTTOM
 	}
 	prev, _, _ := pGetWindow.Call(uintptr(d), GW_HWNDPREV)
+	for prev != 0 && theInfoBoxWin.ours(prev) { // skip our own windows already there
+		prev, _, _ = pGetWindow.Call(prev, GW_HWNDPREV)
+	}
 	if prev == 0 {
 		return 0 // HWND_TOP
 	}
@@ -407,6 +469,7 @@ type linkWindow struct {
 	kind           infoLink
 	hover, pressed bool
 	tracking       bool
+	shape          [3]int32 // width, height and corner radius of its region
 }
 
 var linkWins = map[windows.HWND]*linkWindow{}
@@ -414,6 +477,7 @@ var linkWins = map[windows.HWND]*linkWindow{}
 func newLinkWindow() *linkWindow {
 	l := &linkWindow{}
 	l.hwnd = createWindow(WS_EX_LAYERED|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE, linkClass, "", WS_POPUP, 0, 0, 0, 0, 0, 0)
+	ownByDesktop(l.hwnd)
 	linkWins[l.hwnd] = l
 	l.paint()
 	return l
@@ -425,8 +489,25 @@ var pSetWindowRgn = user32.NewProc("SetWindowRgn")
 
 func (l *linkWindow) place(r RECT, radius int32) {
 	pSetWindowPos.Call(uintptr(l.hwnd), aboveDesktop(), uintptr(r.Left), uintptr(r.Top), uintptr(r.W()), uintptr(r.H()), SWP_NOACTIVATE|SWP_SHOWWINDOW)
+	shape := [3]int32{r.W(), r.H(), radius}
+	if shape == l.shape {
+		return // same rounded shape as before
+	}
 	rgn, _, _ := pCreateRoundRectRgn.Call(0, 0, uintptr(r.W()+1), uintptr(r.H()+1), uintptr(2*radius), uintptr(2*radius))
-	pSetWindowRgn.Call(uintptr(l.hwnd), rgn, 1)
+	if ok, _, _ := pSetWindowRgn.Call(uintptr(l.hwnd), rgn, 1); ok == 0 {
+		pDeleteObject.Call(rgn) // Windows owns it only when SetWindowRgn succeeds
+		return
+	}
+	l.shape = shape
+}
+
+// reown makes the desktop h's owner again if it isn't (see ownByDesktop).
+func reown(h windows.HWND) {
+	const gwOwner = 4
+	d := desktopIconsWindow()
+	if cur, _, _ := pGetWindow.Call(uintptr(h), gwOwner); d != 0 && windows.HWND(cur) != d {
+		ownByDesktop(h)
+	}
 }
 
 // paint: nearly clear (it must have some paint to catch clicks), lighter on hover.

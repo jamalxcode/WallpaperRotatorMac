@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	xdraw "golang.org/x/image/draw"
@@ -69,6 +70,9 @@ const (
 	idFolderChange
 	idFolderDefault
 	idSep3
+	idInfoPosLabel
+	idInfoPos
+	idInfoPosHint
 )
 
 const (
@@ -116,6 +120,7 @@ type settingsState struct {
 	daHasSecret, daSkipAI     bool
 	folder                    string // where pictures are kept now
 	customFolder              bool
+	infoShift                 float64
 }
 
 type thumbBitmap struct {
@@ -144,7 +149,9 @@ type settingsWindow struct {
 	recentTitle []string
 	recent      [recentCount]thumbBitmap
 	recentCache map[string]image.Image
+	recentGen   int // newest loadRecent call; older ones are dropped
 	sentWeights map[int]int
+	shown       atomic.Uintptr // hwnd, readable from any goroutine (alert's owner)
 }
 
 var settingsWin = &settingsWindow{
@@ -165,7 +172,7 @@ func (sw *settingsWindow) init(sourceLabels, intervalLabels []string) {
 }
 
 func (sw *settingsWindow) visibleHandle() windows.HWND {
-	h := sw.hwnd
+	h := windows.HWND(sw.shown.Load())
 	if h == 0 {
 		return 0
 	}
@@ -206,6 +213,7 @@ func (sw *settingsWindow) build() {
 		log.Print("couldn't create the window")
 		return
 	}
+	sw.shown.Store(uintptr(sw.hwnd))
 	sw.dpi = dpiFor(sw.hwnd)
 
 	tab := sw.add(-1, "SysTabControl32", "", WS_TABSTOP|WS_CLIPSIBLINGS, 0, idTab, 10, 8, winW-20, 30)
@@ -267,21 +275,27 @@ func (sw *settingsWindow) build() {
 	sw.button(paneDeviant, idDARemove, "Remove Keys…", L, 226, 130, 30)
 
 	// ---- General
-	sw.add(paneGeneral, "BUTTON", "Start Wallpaper Rotator when I sign in", BS_AUTO3STATE|WS_TABSTOP, 0, idLogin, L, 54, inner, 22)
+	// Not automatic: the app decides the next state (off → on; on or blocked → see SetLogin).
+	sw.add(paneGeneral, "BUTTON", "Start Wallpaper Rotator when I sign in", 0x5 /*BS_3STATE*/ |WS_TABSTOP, 0, idLogin, L, 54, inner, 22)
 	sw.checkbox(paneGeneral, idKeepRunning, "Keep changing on energy saver and metered connections", L, 82, inner, 22)
 	sw.checkbox(paneGeneral, idKeepAwake, "Keep the screen on (don't let the display or the PC sleep)", L, 110, inner, 22)
 	sw.add(paneGeneral, "STATIC", "", SS_ETCHEDHORZ, 0, idSep1, L, 144, inner, 2)
 	sw.checkbox(paneGeneral, idInfoBox, "Show the info box on the desktop", L, 156, inner, 22)
 	sw.label(paneGeneral, idInfoHelp, "A clock, weather, world times, the month and market moves from heat.sala.company, "+
-		"in the middle of the main display over every wallpaper. Windows and desktop icons stay on top.", L, 182, inner, 54).gray = true
-	sw.add(paneGeneral, "STATIC", "", SS_ETCHEDHORZ, 0, idSep2, L, 244, inner, 2)
-	sw.label(paneGeneral, idFolderLabel, "", L, 256, inner, 36)
-	sw.button(paneGeneral, idFolderChange, "Change…", L, 294, 110, 30)
-	sw.button(paneGeneral, idFolderDefault, "Use Default", L+116, 294, 110, 30)
-	sw.add(paneGeneral, "STATIC", "", SS_ETCHEDHORZ, 0, idSep3, L, 336, inner, 2)
-	sw.button(paneGeneral, idUpdates, "Check for Updates…", L, 350, 150, 30)
-	sw.button(paneGeneral, idOpenLog, "Open Log", L+156, 350, 100, 30)
-	sw.label(paneGeneral, idVersion, "Wallpaper Rotator "+appVersion(), L, 390, inner, 22).gray = true
+		"on the main display over every wallpaper. Other windows stay on top.", L, 182, inner, 40).gray = true
+	sw.label(paneGeneral, idInfoPosLabel, "Position", L, 230, 70, 22)
+	pos := sw.add(paneGeneral, "msctls_trackbar32", "", TBS_AUTOTICKS|WS_TABSTOP, 0, idInfoPos, L+70, 226, 250, 30)
+	sendMessage(pos.hwnd, TBM_SETRANGE, 1, uintptr(12<<16)) // -0.30 … +0.30 in steps of 0.05
+	sendMessage(pos.hwnd, TBM_SETPAGESIZE, 0, 1)
+	sw.label(paneGeneral, idInfoPosHint, "left ← centre → right", L+326, 230, 120, 22).gray = true
+	sw.add(paneGeneral, "STATIC", "", SS_ETCHEDHORZ, 0, idSep2, L, 266, inner, 2)
+	sw.label(paneGeneral, idFolderLabel, "", L, 278, inner, 36)
+	sw.button(paneGeneral, idFolderChange, "Change…", L, 316, 110, 30)
+	sw.button(paneGeneral, idFolderDefault, "Use Default", L+116, 316, 110, 30)
+	sw.add(paneGeneral, "STATIC", "", SS_ETCHEDHORZ, 0, idSep3, L, 358, inner, 2)
+	sw.button(paneGeneral, idUpdates, "Check for Updates…", L, 372, 150, 30)
+	sw.button(paneGeneral, idOpenLog, "Open Log", L+156, 372, 100, 30)
+	sw.label(paneGeneral, idVersion, "Wallpaper Rotator "+appVersion(), L, 412, inner, 22).gray = true
 
 	sw.layout()
 	sw.selectPane(paneNow)
@@ -471,6 +485,7 @@ func (sw *settingsWindow) apply() {
 		sw.set(idFolderLabel, "Pictures are kept in the app's folder: "+s.folder)
 	}
 	sw.enable(idFolderDefault, s.customFolder)
+	sendMessage(sw.byID[idInfoPos].hwnd, TBM_SETPOS, 1, uintptr(int(math.Round(s.infoShift/0.05))+6))
 	pInvalidateRect.Call(uintptr(sw.byID[idThumb].hwnd), 0, 0)
 }
 
@@ -509,6 +524,10 @@ func (sw *settingsWindow) loadThumb(path string) {
 func (sw *settingsWindow) loadRecent(paths, titles []string) {
 	paths = append([]string(nil), paths...)
 	titles = append([]string(nil), titles...)
+	sw.mu.Lock()
+	sw.recentGen++
+	gen := sw.recentGen
+	sw.mu.Unlock()
 	go func() {
 		imgs := make([]image.Image, len(paths))
 		for i, p := range paths {
@@ -524,6 +543,10 @@ func (sw *settingsWindow) loadRecent(paths, titles []string) {
 			imgs[i] = img
 		}
 		sw.mu.Lock() // forget pictures no longer in the list
+		if gen != sw.recentGen {
+			sw.mu.Unlock()
+			return // a newer list is on its way
+		}
 		keep := map[string]bool{}
 		for _, p := range paths {
 			keep[p] = true
@@ -535,6 +558,12 @@ func (sw *settingsWindow) loadRecent(paths, titles []string) {
 		}
 		sw.mu.Unlock()
 		uiDo(func() {
+			sw.mu.Lock()
+			stale := gen != sw.recentGen
+			sw.mu.Unlock()
+			if stale {
+				return
+			}
 			sw.recentPaths, sw.recentTitle = paths, titles
 			for i := range sw.recent {
 				var img image.Image
@@ -644,6 +673,9 @@ func dibFromRGBA(img *image.RGBA, alpha bool) windows.Handle {
 	var bits unsafe.Pointer
 	hb, _, _ := pCreateDIBSection.Call(0, uintptr(unsafe.Pointer(&bmi)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
 	if hb == 0 || bits == nil {
+		if hb != 0 {
+			pDeleteObject.Call(hb)
+		}
 		return 0
 	}
 	dst := unsafe.Slice((*byte)(bits), w*h*4)
@@ -721,6 +753,15 @@ func (sw *settingsWindow) proc(h windows.HWND, msg uint32, w, l uintptr) uintptr
 		}
 		return 0
 	case WM_HSCROLL:
+		if c := sw.ctlByHandle(windows.HWND(l)); c != nil && c.id == idInfoPos {
+			const tbEndTrack = 8
+			if loword(w) == tbEndTrack {
+				v := float64(int(sendMessage(c.hwnd, TBM_GETPOS, 0, 0))-6) * 0.05
+				sw.state.infoShift = v
+				act(func(a *App) { a.SetInfoBoxShift(v) })
+			}
+			return 0
+		}
 		if c := sw.ctlByHandle(windows.HWND(l)); c != nil && c.id >= idSrcSlider0 && c.id < idSrcSlider0+len(sw.sourceLabels) {
 			i := c.id - idSrcSlider0
 			v := int(sendMessage(c.hwnd, TBM_GETPOS, 0, 0))
@@ -835,8 +876,9 @@ func (sw *settingsWindow) command(id int, code uint32, h windows.HWND) {
 	case idDARemove:
 		act((*App).RemoveDeviantKeys)
 	case idLogin:
-		// the "needs attention" state cycles on; anything but off counts as on
-		on := sendMessage(sw.byID[idLogin].hwnd, BM_GETCHECK, 0, 0) != 0
+		// Off → on. On → off. Turned off in Startup apps (shown half-checked) → on,
+		// which opens Startup apps so it can be allowed again.
+		on := sw.state.login != LoginOn
 		act(func(a *App) { a.SetLogin(on) })
 	case idKeepRunning:
 		on := sw.isChecked(idKeepRunning)
@@ -850,7 +892,7 @@ func (sw *settingsWindow) command(id int, code uint32, h windows.HWND) {
 	case idUpdates:
 		act((*App).CheckForUpdates)
 	case idOpenLog:
-		revealFile(logPath)
+		go revealFile(logPath) // Explorer can take a while; don't block the window
 	case idFolderChange:
 		if dir := pickFolder(sw.hwnd, "Choose where Wallpaper Rotator keeps its pictures"); dir != "" {
 			act(func(a *App) { a.SetImageFolder(dir) })

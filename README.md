@@ -63,7 +63,7 @@ only the parts that talk to the system are Windows-specific.
 - **Pauses** while the screen is locked or the display is off, on **energy saver / battery saver**, and on
   **metered connections** (instead of Low Power Mode and hotspots).
 - **Keep Screen On** uses a Windows power request instead of `caffeinate`.
-- **The info box** sits inside the desktop, behind the icons, on the main display. Its weather icons are
+- **The info box** sits just above the desktop and below every other window, on the main display, and clicks pass through it. Its weather icons are
   emoji, and the clock and weather links open the Clock and Weather apps.
 - **No on-device image check:** Apple's Vision framework has no Windows counterpart here, so the safe
   searches and word filters (below) do the work, plus **Never Show This Again**.

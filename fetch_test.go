@@ -107,13 +107,13 @@ func TestProbe(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if err := probe(context.Background(), srv.URL+"/wide.jpg"); err != nil {
+	if err := probe(context.Background(), srv.URL+"/wide.jpg", nil); err != nil {
 		t.Errorf("wide image: %v", err)
 	}
 	if !sawRange {
 		t.Error("probe should send a Range header")
 	}
-	if err := probe(context.Background(), srv.URL+"/square.jpg"); !errors.Is(err, errUnsuitable) {
+	if err := probe(context.Background(), srv.URL+"/square.jpg", nil); !errors.Is(err, errUnsuitable) {
 		t.Errorf("square image: got %v, want errUnsuitable", err)
 	}
 }

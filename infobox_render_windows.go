@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"math"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -70,7 +71,18 @@ func timeIn(zone string, now time.Time) string {
 	return now.In(loc).Format("15:04")
 }
 
+// renderMu lets one drawing run at a time: the cached font faces reuse their
+// glyph buffers and aren't safe to share between goroutines.
+var renderMu sync.Mutex
+
 func renderInfoBox(d infoData, s float64, now time.Time, brightness func(x, y, w, h float64) float64) (*image.RGBA, []linkRect) {
+	renderMu.Lock()
+	defer renderMu.Unlock()
+	return renderInfoBoxLocked(d, s, now, brightness)
+}
+
+// renderInfoBoxLocked is renderInfoBox for callers already holding renderMu.
+func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x, y, w, h float64) float64) (*image.RGBA, []linkRect) {
 	W, H := int(math.Round(ibW*s)), int(math.Round(ibH*s))
 	c := newCanvas(W, H, s)
 	var links []linkRect
@@ -332,31 +344,35 @@ func (c *canvas) pictureTab(out *image.RGBA, picture, credit string, brightness 
 	textX += shift
 
 	// soft dark lift, then a halo in the tab's own colour, then the tab
-	shape := image.NewAlpha(out.Bounds())
-	fillPolys(shape, [][]pt{c.roundRect(x-10, y-5, tabW, 34, 9)}, image.Opaque)
+	// Work in a strip just around the tab (with room for the blur), not the whole box.
+	poly := c.roundRect(x-10, y-5, tabW, 34, 9)
+	margin := int(math.Ceil(30 * c.s))
+	area := polyBounds(poly).Inset(-margin).Intersect(out.Bounds())
+	shape := image.NewAlpha(area)
+	fillPolys(shape, [][]pt{poly}, image.Opaque)
+	aw, ah := area.Dx(), area.Dy()
 	liftA := 0.55
 	if light {
 		liftA = 0.35
 	}
-	paintMask(out, blur(shape, 5*c.s), c.w, c.h, 0, int(math.Round(2*c.s)), white(0, liftA))
+	paintMaskAt(out, blur(shape, 5*c.s), aw, ah, area.Min.Add(image.Pt(0, int(math.Round(2*c.s)))), white(0, liftA))
 	halo := blur(shape, 9*c.s)
 	for i := range halo {
 		halo[i] = float32(math.Min(1, float64(halo[i])*2.2))
 	}
-	paintMask(out, halo, c.w, c.h, 0, 0, tab)
-	paintMask(out, alphaFloats(shape), c.w, c.h, 0, 0, tab)
+	paintMaskAt(out, halo, aw, ah, area.Min, tab)
+	paintMaskAt(out, alphaFloats(shape), aw, ah, area.Min, tab)
 
-	top := image.NewRGBA(out.Bounds())
-	ic := textStyle{size: 15, plain: true, target: top}
+	// the tab's text has no outline, so it's drawn straight onto the result
+	ic := textStyle{size: 15, plain: true, target: out}
 	c.drawRun(icon, x, y+2, iconW+2, ic)
-	ta.target, ca.target = top, top
+	ta.target, ca.target = out, out
 	if picture != "" {
 		c.drawRun(picture, textX, y+2, titleW, ta)
 	}
 	if tail != "" {
 		c.drawRun(tail, textX+titleW, y+3, tailW, ca)
 	}
-	over(out, top)
 }
 
 // alphaAsRGBA lets RGBA drawing code paint into an alpha mask.

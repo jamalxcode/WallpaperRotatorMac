@@ -201,15 +201,28 @@ func (c *canvas) fillRoundRect(dst draw.Image, x, y, w, h, rad float64, col colo
 func (c *canvas) strokeRoundRect(dst draw.Image, x, y, w, h, rad, lw float64, col color.Color) {
 	outer := c.roundRect(x-lw/2, y-lw/2, w+lw, h+lw, rad+lw/2)
 	inner := c.roundRect(x+lw/2, y+lw/2, w-lw, h-lw, math.Max(rad-lw/2, 0))
-	// even-odd by hand: draw the ring as outer minus inner via a mask
-	m := image.NewAlpha(dst.Bounds())
+	// even-odd by hand: the ring is outer minus inner, in masks just its size
+	r := polyBounds(outer).Intersect(dst.Bounds())
+	if r.Empty() {
+		return
+	}
+	m := image.NewAlpha(r)
 	fillPolys(m, [][]pt{outer}, image.Opaque)
-	hole := image.NewAlpha(dst.Bounds())
+	hole := image.NewAlpha(r)
 	fillPolys(hole, [][]pt{inner}, image.Opaque)
 	for i := range m.Pix {
 		m.Pix[i] = uint8(int(m.Pix[i]) * (255 - int(hole.Pix[i])) / 255)
 	}
-	draw.DrawMask(dst, dst.Bounds(), image.NewUniform(col), image.Point{}, m, image.Point{}, draw.Over)
+	draw.DrawMask(dst, r, image.NewUniform(col), image.Point{}, m, r.Min, draw.Over)
+}
+
+// polyBounds is the pixel rectangle around a polygon.
+func polyBounds(p []pt) image.Rectangle {
+	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, q := range p {
+		minX, minY, maxX, maxY = math.Min(minX, q.x), math.Min(minY, q.y), math.Max(maxX, q.x), math.Max(maxY, q.y)
+	}
+	return image.Rect(int(math.Floor(minX)), int(math.Floor(minY)), int(math.Ceil(maxX))+1, int(math.Ceil(maxY))+1)
 }
 
 func (c *canvas) fillRect(dst draw.Image, x, y, w, h float64, col color.Color) {
@@ -321,11 +334,18 @@ func (c *canvas) drawRun(s string, left, top, maxW float64, st textStyle) {
 		return
 	}
 	if c.measure(s, st) > maxW {
+		// the longest start of s that fits with "…" (binary search: titles can be long)
 		rs := []rune(s)
-		for len(rs) > 0 && c.measure(string(rs)+"…", st) > maxW {
-			rs = rs[:len(rs)-1]
+		lo, hi := 0, len(rs)
+		for lo < hi {
+			mid := (lo + hi + 1) / 2
+			if c.measure(string(rs[:mid])+"…", st) <= maxW {
+				lo = mid
+			} else {
+				hi = mid - 1
+			}
 		}
-		s = string(rs) + "…"
+		s = string(rs[:lo]) + "…"
 	}
 	baseline := (top + st.size*0.95) * c.s // SF's ascender; keeps the Mac layout's spacing
 	dot := fixed.Point26_6{X: fixed.Int26_6(left * c.s * 64), Y: fixed.Int26_6(baseline * 64)}
@@ -387,7 +407,7 @@ func parseCOLR(b []byte) *colrFont {
 	}
 	colr, cpal := tables["COLR"], tables["CPAL"]
 	cf := &colrFont{f: f, base: map[uint16][2]uint16{}}
-	if len(colr) >= 14 && len(cpal) >= 12 {
+	if len(colr) >= 14 && len(cpal) >= 14 {
 		nb := int(binary.BigEndian.Uint16(colr[2:]))
 		bo := int(binary.BigEndian.Uint32(colr[4:]))
 		lo := int(binary.BigEndian.Uint32(colr[8:]))
@@ -622,6 +642,36 @@ func dilate(m *image.Alpha, r float64) *image.Alpha {
 }
 
 // paintMask composites col through mask (0..1 floats) shifted by (dx, dy) pixels.
+// paintMaskAt composites col through a w×h mask whose top-left pixel lands at at.
+func paintMaskAt(dst *image.RGBA, mask []float32, w, h int, at image.Point, col color.RGBA) {
+	b := dst.Bounds()
+	for yy := 0; yy < h; yy++ {
+		y := at.Y + yy
+		if y < b.Min.Y || y >= b.Max.Y {
+			continue
+		}
+		for xx := 0; xx < w; xx++ {
+			x := at.X + xx
+			if x < b.Min.X || x >= b.Max.X {
+				continue
+			}
+			a := mask[yy*w+xx]
+			if a <= 0.002 {
+				continue
+			}
+			if a > 1 {
+				a = 1
+			}
+			o := dst.PixOffset(x, y)
+			inv := 1 - float32(col.A)*a/255
+			dst.Pix[o] = uint8(float32(col.R)*a + float32(dst.Pix[o])*inv)
+			dst.Pix[o+1] = uint8(float32(col.G)*a + float32(dst.Pix[o+1])*inv)
+			dst.Pix[o+2] = uint8(float32(col.B)*a + float32(dst.Pix[o+2])*inv)
+			dst.Pix[o+3] = uint8(float32(col.A)*a + float32(dst.Pix[o+3])*inv)
+		}
+	}
+}
+
 func paintMask(dst *image.RGBA, mask []float32, w, h, dx, dy int, col color.RGBA) {
 	for y := 0; y < h; y++ {
 		sy := y - dy

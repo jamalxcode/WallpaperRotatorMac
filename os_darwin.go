@@ -49,8 +49,18 @@ func migrateLegacy() {
 // acquireSingleInstance takes the app lock; false if another copy holds it.
 func acquireSingleInstance() bool {
 	lock, err := os.OpenFile(filepath.Join(supportDir, "app.lock"), os.O_CREATE|os.O_RDWR, 0o644)
-	return err != nil || syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
+	if err != nil {
+		return true
+	}
+	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		lock.Close()
+		return false
+	}
+	instanceLock = lock // kept open: closing the file (or the GC finalising it) drops the lock
+	return true
 }
+
+var instanceLock *os.File
 
 func openURL(u string)       { _ = exec.Command("open", u).Start() }
 func revealFile(path string) { _ = exec.Command("open", "-R", path).Start() }
@@ -85,4 +95,7 @@ func localTZ() string {
 func trayIcon() []byte { return menuIcon() }
 
 // savedDirLabel is where Save to Pictures copies to, with ~ for the home folder.
-func savedDirLabel() string { return strings.Replace(savedDir, home, "~", 1) }
+func savedDirLabel() string { return strings.Replace(savedPicturesDir(), home, "~", 1) }
+
+// infoBoxShiftChanged: the Mac's info box stays centred (the setting is Windows-only).
+func infoBoxShiftChanged(float64) {}

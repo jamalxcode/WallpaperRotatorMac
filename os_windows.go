@@ -31,7 +31,7 @@ const (
 )
 
 // savedDirLabel is where Save to Pictures copies to.
-func savedDirLabel() string { return savedDir }
+func savedDirLabel() string { return savedPicturesDir() }
 
 // version is set at build time: go build -ldflags "-X main.version=1.10.0".
 var version = ""

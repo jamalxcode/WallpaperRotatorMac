@@ -97,17 +97,18 @@ func (ArtInstitute) Candidates(ctx context.Context) ([]Image, error) {
 		"q": {subject},
 		"query[bool][must][0][term][is_public_domain]": {"true"},
 		"query[bool][must][1][term][artwork_type_id]":  {"1"}, // paintings
-		"fields": {"id,title,image_id,artist_title,thumbnail"},
+		"fields": {"id,title,image_id,artist_title,thumbnail,is_public_domain"},
 		"limit":  {"100"},
 		"page":   {fmt.Sprint(1 + rand.IntN(3))},
 	}
 	var r struct {
 		Data []struct {
-			ID          int    `json:"id"`
-			Title       string `json:"title"`
-			ImageID     string `json:"image_id"`
-			ArtistTitle string `json:"artist_title"`
-			Thumbnail   *struct {
+			ID           int    `json:"id"`
+			Title        string `json:"title"`
+			ImageID      string `json:"image_id"`
+			ArtistTitle  string `json:"artist_title"`
+			PublicDomain bool   `json:"is_public_domain"`
+			Thumbnail    *struct {
 				Width   int    `json:"width"`
 				Height  int    `json:"height"`
 				AltText string `json:"alt_text"`
@@ -119,7 +120,7 @@ func (ArtInstitute) Candidates(ctx context.Context) ([]Image, error) {
 	}
 	var out []Image
 	for _, a := range r.Data {
-		if a.ImageID == "" || a.Thumbnail == nil || !goodShape(a.Thumbnail.Width, a.Thumbnail.Height) {
+		if !a.PublicDomain || a.ImageID == "" || a.Thumbnail == nil || !goodShape(a.Thumbnail.Width, a.Thumbnail.Height) {
 			continue
 		}
 		if !artOK(a.Title, a.Thumbnail.AltText) {
@@ -174,9 +175,12 @@ func (APOD) Name() string { return "APOD" }
 var (
 	// The original upload on NASA's asset server (links to apod.nasa.gov/apod/image/
 	// now redirect to the front page). Resized copies hang off it under /jcr:content/.
-	apodImage  = regexp.MustCompile(`(?i)https://assets\.science\.nasa\.gov/content/dam/science/cds/apod/[^"'?\s]+?\.(?:jpe?g|png)`)
-	apodTitle  = regexp.MustCompile(`<title>APOD: [^<]*? - (.+?) - NASA Science</title>`)
-	apodCredit = regexp.MustCompile(`(?s)>Credit</th>(.*?)(?:Authors|</tr>)`)
+	apodImage = regexp.MustCompile(`(?i)https://assets\.science\.nasa\.gov/content/dam/science/cds/apod/[^"'?\s]+?\.(?:jpe?g|png)`)
+	apodTitle = regexp.MustCompile(`<title>APOD: [^<]*? - (.+?) - NASA Science</title>`)
+	// The credit row, header included: its header can itself say "Credit & Copyright".
+	apodCredit = regexp.MustCompile(`(?s)>(?:Image )?Credit[^<]*</th>(.*?)(?:Authors|</tr>)`)
+	// Any of these in the credit row means the picture isn't public domain.
+	apodNotPD = regexp.MustCompile(`(?i)copyright|licen[cs]e|©|&copy;`)
 )
 
 func (APOD) Candidates(ctx context.Context) ([]Image, error) {
@@ -187,9 +191,14 @@ func (APOD) Candidates(ctx context.Context) ([]Image, error) {
 	for try := 0; try < 6 && len(out) < 2; try++ {
 		d := first.AddDate(0, 0, rand.IntN(days))
 		page := "https://apod.nasa.gov/apod/ap" + d.Format("060102") + ".html"
-		body, err := getText(ctx, page, 2<<20)
+		body, final, err := getText(ctx, page, 2<<20)
 		if err != nil {
 			lastErr = err
+			continue
+		}
+		// Days not yet moved to the new site redirect to the front page, which
+		// shows today's picture, not this day's: skip them.
+		if u, err := url.Parse(final); err != nil || strings.TrimSuffix(u.Path, "/") == "/apod" {
 			continue
 		}
 		img := apodImage.FindString(body)
@@ -199,17 +208,14 @@ func (APOD) Candidates(ctx context.Context) ([]Image, error) {
 		if i := strings.Index(img, "/jcr:"); i > 0 {
 			img = img[:i]
 		}
-		credit := ""
-		if m := apodCredit.FindStringSubmatch(body); m != nil {
-			credit = stripHTML(m[1])
+		// Fail closed: without a readable credit and title, don't assume public domain.
+		cm := apodCredit.FindStringSubmatch(body)
+		tm := apodTitle.FindStringSubmatch(body)
+		if cm == nil || tm == nil || apodNotPD.MatchString(cm[0]) {
+			continue // belongs to the photographer (or can't tell)
 		}
-		if strings.Contains(strings.ToLower(credit), "copyright") {
-			continue // belongs to the photographer, not public domain
-		}
-		title := "Astronomy Picture of the Day"
-		if m := apodTitle.FindStringSubmatch(body); m != nil {
-			title = stripHTML(m[1])
-		}
+		credit := stripHTML(cm[1])
+		title := stripHTML(tm[1])
 		if isBlocked(title) {
 			continue
 		}
@@ -362,22 +368,23 @@ func (Openverse) Candidates(ctx context.Context) ([]Image, error) {
 
 // ---------------------------------------------------------------- helpers
 
-func getText(ctx context.Context, u string, limit int64) (string, error) {
+// getText fetches a page; it also returns the URL it ended up at after redirects.
+func getText(ctx context.Context, u string, limit int64) (string, string, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	req.Header.Set("User-Agent", userAgent)
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("GET %s: %s", u, resp.Status)
+		return "", "", fmt.Errorf("GET %s: %s", u, resp.Status)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit))
-	return string(b), err
+	return string(b), resp.Request.URL.String(), err
 }
 
 func decodeJSON(r io.Reader, v any) error { return json.NewDecoder(r).Decode(v) }

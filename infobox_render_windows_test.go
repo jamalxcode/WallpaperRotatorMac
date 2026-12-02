@@ -33,3 +33,26 @@ func TestRenderInfoBox(t *testing.T) {
 		_ = png.Encode(f, bg)
 	}
 }
+
+// TestRenderInfoBoxConcurrently: the app may start a redraw while another runs.
+func TestRenderInfoBoxConcurrently(t *testing.T) {
+	d := infoData{City: "KUWAIT", Temp: "21°C", Picture: "A picture", Credit: "Someone"}
+	done := make(chan bool)
+	for i := 0; i < 6; i++ {
+		go func() {
+			renderInfoBox(d, 1, time.Now(), nil)
+			done <- true
+		}()
+	}
+	for i := 0; i < 6; i++ {
+		<-done
+	}
+}
+
+func TestWorldClockZones(t *testing.T) {
+	for _, z := range []string{"America/New_York", "Europe/London", "Asia/Singapore", "Asia/Tokyo"} {
+		if timeIn(z, time.Now()) == "--:--" {
+			t.Errorf("no time zone data for %s", z)
+		}
+	}
+}

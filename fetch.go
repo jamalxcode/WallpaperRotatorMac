@@ -87,6 +87,11 @@ func (f *Fetcher) next(ctx context.Context, src Source) (Image, bool, error) {
 		}
 		cands, err := src.Candidates(ctx)
 		refilled = true
+		if err == nil && len(cands) == 0 {
+			// Nothing usable (all filtered out, or a source swallowing its own
+			// errors): rest it like a failure instead of asking again every change.
+			err = errors.New("no usable pictures in its results")
+		}
 		if err != nil {
 			wait := errorBackoff
 			if strings.Contains(err.Error(), "429") {
@@ -166,7 +171,7 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 			}
 			for _, u := range urls {
 				if c.Probe && !c.Letterbox {
-					if err := probe(ctx, u); errors.Is(err, errUnsuitable) {
+					if err := probe(ctx, u, c.Headers); errors.Is(err, errUnsuitable) {
 						lastErr = err
 						log.Printf("skip %s: %v (probed)", c.ID, err)
 						break
@@ -178,7 +183,9 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 					path, err = letterbox(path)
 				}
 				var look uint64
-				if err == nil && f.looks != nil {
+				// Letterboxed Earth views are mostly black border, so frames from
+				// different times look alike to the fingerprint; their IDs keep them apart.
+				if err == nil && f.looks != nil && !c.Letterbox {
 					look, err = duplicateCheck(f.looks, path)
 				}
 				if err == nil && f.check != nil {
@@ -233,7 +240,7 @@ func (f *Fetcher) previewCheck(ctx context.Context, c Image) error {
 	if resp.StatusCode != 200 {
 		return nil
 	}
-	tmp, err := os.CreateTemp(cacheDir, "preview-*.part")
+	tmp, err := os.CreateTemp(imagesDir(), "preview-*.part")
 	if err != nil {
 		return nil
 	}
@@ -284,12 +291,15 @@ func isNetworkError(err error) bool {
 
 // probe reads just the start of an image to check its size before a full
 // download. A nil result means "looks fine or couldn't tell"; download anyway.
-func probe(ctx context.Context, u string) error {
+func probe(ctx context.Context, u string, headers map[string]string) error {
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("User-Agent", userAgent)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", probeBytes-1))
 	resp, err := httpClient.Do(req)
 	if err != nil {
@@ -352,7 +362,7 @@ func download(ctx context.Context, u string, c Image) (string, error) {
 	if len(name) > 120 {
 		name = name[:120]
 	}
-	path := filepath.Join(cacheDir, name+ext)
+	path := filepath.Join(imagesDir(), name+ext)
 	tmp := path + ".part"
 	fh, err := os.Create(tmp)
 	if err != nil {

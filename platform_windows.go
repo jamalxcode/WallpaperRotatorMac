@@ -64,13 +64,21 @@ func setWallpaper(path string) error {
 		if len(ids) == 0 {
 			ids = []*uint16{nil}
 		}
+		// A display that's listed but gone (a laptop just undocked) may fail; that's
+		// fine as long as one display took it.
+		ok := 0
 		for _, id := range ids {
 			if hr := dw.call(3, uintptr(unsafe.Pointer(id)), uintptr(unsafe.Pointer(u16(abs)))); int32(hr) < 0 {
 				werr = fmt.Errorf("setting the wallpaper failed (0x%08X)", uint32(hr))
+			} else {
+				ok++
 			}
 			if id != nil {
 				pCoTaskMemFree.Call(uintptr(unsafe.Pointer(id)))
 			}
+		}
+		if ok > 0 {
+			werr = nil
 		}
 		dw.call(10, dwposFill) // SetPosition
 	})
@@ -128,11 +136,13 @@ func updateSystemState(change func(*SystemState)) {
 	old := sysState.st
 	change(&sysState.st)
 	st, f, started := sysState.st, sysState.f, sysState.started
+	// Inside the lock, so the box hears about lock/unlock in the order they happened
+	// (the network watcher updates the state from another goroutine).
+	theInfoBoxWin.screenChanged(st.Locked || st.ScreensAsleep)
 	sysState.Unlock()
 	if started && f != nil && st != old {
 		go f(st)
 	}
-	theInfoBoxWin.screenChanged(st.Locked || st.ScreensAsleep)
 }
 
 func currentSystemState() SystemState {

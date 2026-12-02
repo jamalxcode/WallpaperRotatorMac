@@ -398,11 +398,16 @@ func u16(s string) *uint16 {
 func loword(v uintptr) uint32 { return uint32(v) & 0xffff }
 func hiword(v uintptr) uint32 { return (uint32(v) >> 16) & 0xffff }
 
+// uintptrescapes keeps memory passed as uintptr(unsafe.Pointer(...)) alive and in
+// place for the call (needed for any wrapper around a syscall).
+//
+//go:uintptrescapes
 func sendMessage(h windows.HWND, msg uint32, w, l uintptr) uintptr {
 	r, _, _ := pSendMessageW.Call(uintptr(h), uintptr(msg), w, l)
 	return r
 }
 
+//go:uintptrescapes
 func postMessage(h windows.HWND, msg uint32, w, l uintptr) {
 	pPostMessageW.Call(uintptr(h), uintptr(msg), w, l)
 }
@@ -558,6 +563,11 @@ func mustGUID(s string) GUID {
 // comObject is a COM interface pointer; method n is the n-th vtable slot.
 type comObject uintptr
 
+// Out-parameters are passed as uintptr(unsafe.Pointer(&x)); uintptrescapes moves
+// them to the heap so a stack move during the call can't leave Windows writing
+// into freed memory.
+//
+//go:uintptrescapes
 func (o comObject) call(n int, args ...uintptr) uintptr {
 	vtbl := *(*uintptr)(unsafe.Pointer(o))
 	fn := *(*uintptr)(unsafe.Pointer(vtbl + uintptr(n)*unsafe.Sizeof(uintptr(0))))

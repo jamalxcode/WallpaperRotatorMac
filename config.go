@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"sync"
 	"time"
@@ -72,6 +73,9 @@ type Config struct {
 	// ImageFolder, if set, holds the pictures instead of the app's own folder:
 	// downloads in <folder>/images and saved favourites in <folder>/Saved.
 	ImageFolder string `json:"image_folder,omitempty"`
+	// InfoBoxShift moves the info box left (<0) or right (>0) of centre, as a share
+	// of the display's width (Windows; -0.3 to 0.3).
+	InfoBoxShift float64 `json:"info_box_shift,omitempty"`
 	// Settings window opens automatically on the very first launch.
 	WelcomeShown bool `json:"welcome_shown"`
 
@@ -82,22 +86,48 @@ type Config struct {
 
 func loadConfig() Config { return loadConfigFrom(configPath) }
 
-var defaultCacheDir, defaultSavedDir = cacheDir, savedDir
+// The picture folders in use: cacheDir and savedDir unless image_folder says
+// otherwise. Read with imagesDir / savedPicturesDir (they can change while running).
+var pictureFolders struct {
+	sync.RWMutex
+	images, saved string
+}
+
+// imagesDir is where downloads are kept now.
+func imagesDir() string {
+	pictureFolders.RLock()
+	defer pictureFolders.RUnlock()
+	if pictureFolders.images != "" {
+		return pictureFolders.images
+	}
+	return cacheDir
+}
+
+// savedPicturesDir is where Save to Pictures copies to now.
+func savedPicturesDir() string {
+	pictureFolders.RLock()
+	defer pictureFolders.RUnlock()
+	if pictureFolders.saved != "" {
+		return pictureFolders.saved
+	}
+	return savedDir
+}
 
 // useImageFolder points downloads and saved pictures at dir ("" = the defaults).
 // If dir can't be used (a drive that isn't there), the defaults stay.
 func useImageFolder(dir string) error {
-	if dir == "" {
-		cacheDir, savedDir = defaultCacheDir, defaultSavedDir
-		return nil
+	images, saved := "", ""
+	var err error
+	if dir != "" {
+		images, saved = filepath.Join(dir, "images"), filepath.Join(dir, "Saved")
+		if err = os.MkdirAll(images, 0o755); err != nil {
+			images, saved = "", ""
+		}
 	}
-	images := filepath.Join(dir, "images")
-	if err := os.MkdirAll(images, 0o755); err != nil {
-		cacheDir, savedDir = defaultCacheDir, defaultSavedDir
-		return err
-	}
-	cacheDir, savedDir = images, filepath.Join(dir, "Saved")
-	return nil
+	pictureFolders.Lock()
+	pictureFolders.images, pictureFolders.saved = images, saved
+	pictureFolders.Unlock()
+	return err
 }
 
 // loadConfigFrom reads the settings. If config.json is missing or unreadable
@@ -398,17 +428,28 @@ func (h *History) saveLocked() {
 
 // pruneCache keeps the newest `keep` images (names start with a timestamp).
 func pruneCache(keep int) {
-	entries, err := os.ReadDir(cacheDir)
+	dir := imagesDir()
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() > entries[j].Name() })
-	for i, e := range entries {
+	// Only the app's own downloads ("<nanoseconds>-<id>.jpg"): a picture folder the
+	// user chose may hold their own files too.
+	var ours []os.DirEntry
+	for _, e := range entries {
+		if !e.IsDir() && ownDownload.MatchString(e.Name()) {
+			ours = append(ours, e)
+		}
+	}
+	sort.Slice(ours, func(i, j int) bool { return ours[i].Name() > ours[j].Name() })
+	for i, e := range ours {
 		if i >= keep {
-			_ = os.Remove(filepath.Join(cacheDir, e.Name()))
+			_ = os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}
 }
+
+var ownDownload = regexp.MustCompile(`^\d{15,}-.*\.(jpe?g|png|part|box|fit)$`)
 
 // rotateLog keeps the log under ~2 MB, with one previous file.
 func rotateLog(path string, max int64) {

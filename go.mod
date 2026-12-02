@@ -1,6 +1,6 @@
 module github.com/jamalxcode/WallpaperRotatorMac
 
-go 1.22
+go 1.23
 
 require (
 	fyne.io/systray v1.12.2

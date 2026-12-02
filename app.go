@@ -264,7 +264,7 @@ func (a *App) change() {
 	if err != nil && (!online || isNetworkError(err)) {
 		// No internet: rotate through pictures already on disk.
 		var ok bool
-		shown, ok = offlinePick(a.history.All(), savedDir, a.cur().Path, rand.New(rand.NewPCG(rand.Uint64(), 1)))
+		shown, ok = offlinePick(a.history.All(), savedPicturesDir(), a.cur().Path, rand.New(rand.NewPCG(rand.Uint64(), 1)))
 		if ok {
 			err, offline = nil, true
 		}
@@ -333,7 +333,7 @@ func (a *App) Ban() {
 		a.fetcher.looks.Add(h) // also skips re-uploads of the same picture
 	}
 	a.history.Remove(cur.ID)
-	if strings.HasPrefix(cur.Path, cacheDir) {
+	if strings.HasPrefix(cur.Path, imagesDir()) {
 		_ = os.Remove(cur.Path)
 	}
 	log.Printf("banned: %s (%s)", cur.Title, cur.ID)
@@ -351,12 +351,12 @@ func (a *App) SaveCurrent() {
 	if cur.Path == "" {
 		return
 	}
-	_ = os.MkdirAll(savedDir, 0o755)
+	_ = os.MkdirAll(savedPicturesDir(), 0o755)
 	name := strings.Trim(unsafeChars.ReplaceAllString(trunc(cur.Title, 80), "_"), "_")
 	if name == "" {
 		name = "wallpaper"
 	}
-	dst, saved := saveTarget(savedDir, name, filepath.Ext(cur.Path), cur.Path)
+	dst, saved := saveTarget(savedPicturesDir(), name, filepath.Ext(cur.Path), cur.Path)
 	if !saved {
 		if err := copyFile(cur.Path, dst); err != nil {
 			log.Print("save: ", err)
@@ -433,6 +433,13 @@ func (a *App) SetKeepAwake(on bool) {
 
 func (a *App) SetKeepRunning(on bool) { a.update(func(c *Config) { c.KeepRunning = on }) }
 
+// SetInfoBoxShift moves the info box left or right of centre.
+func (a *App) SetInfoBoxShift(v float64) {
+	v = min(max(v, -0.3), 0.3)
+	a.update(func(c *Config) { c.InfoBoxShift = v })
+	infoBoxShiftChanged(v)
+}
+
 // SetImageFolder keeps new and saved pictures in dir ("" = the app's own folder).
 func (a *App) SetImageFolder(dir string) {
 	if err := useImageFolder(dir); err != nil {
@@ -440,7 +447,7 @@ func (a *App) SetImageFolder(dir string) {
 		return
 	}
 	a.update(func(c *Config) { c.ImageFolder = dir })
-	log.Printf("pictures now go to %s (saved: %s)", cacheDir, savedDir)
+	log.Printf("pictures now go to %s (saved: %s)", imagesDir(), savedPicturesDir())
 }
 
 // SetInfoBox shows or hides the clock, weather and markets panel on the desktop.

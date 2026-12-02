@@ -10,6 +10,8 @@ import (
 	"io"
 	"log"
 	"os"
+	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"fyne.io/systray"
@@ -25,21 +27,29 @@ func main() {
 	flag.Parse()
 
 	migrateLegacy()
-	if *imageFolder != "" {
-		c := loadConfig()
-		c.ImageFolder = *imageFolder
-		if *imageFolder == "default" {
-			c.ImageFolder = ""
+	// --image-folder: an absolute path (the app may later start in another folder),
+	// saved once this copy knows it's the only one running (below).
+	newFolder := ""
+	if *imageFolder != "" && *imageFolder != "default" {
+		if abs, err := filepath.Abs(*imageFolder); err == nil {
+			newFolder = abs
 		}
-		c.save()
 	}
-	folderErr := useImageFolder(loadConfig().ImageFolder)
-	_ = os.MkdirAll(cacheDir, 0o755)
+	folder := loadConfig().ImageFolder
+	if *imageFolder != "" {
+		folder = newFolder
+	}
+	folderErr := useImageFolder(folder)
+	_ = os.MkdirAll(imagesDir(), 0o755)
 	rotateLog(logPath, 2<<20)
 	if lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		// The file first: a GUI build on Windows has no stderr, and MultiWriter
 		// stops at the first writer that fails.
 		log.SetOutput(io.MultiWriter(lf, quietWriter{os.Stderr}))
+	}
+	// A crash's error and stack go to crash.log (a GUI program has no console to show them).
+	if cf, err := os.OpenFile(filepath.Join(supportDir, "crash.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		_ = debug.SetCrashOutput(cf, debug.CrashOptions{})
 	}
 	if folderErr != nil {
 		log.Print("picture folder unavailable, using the default: ", folderErr)
@@ -62,9 +72,20 @@ func main() {
 
 	// single instance: if already running, ask that copy to show its Settings window
 	if !acquireSingleInstance() {
-		log.Print("already running; asking it to show its window")
+		if *imageFolder != "" {
+			// The running copy would overwrite config.json with its own setting.
+			log.Print("already running; quit it first to change the picture folder with --image-folder")
+		} else {
+			log.Print("already running; asking it to show its window")
+		}
 		askRunningInstanceToShowSettings()
 		return
+	}
+	if *imageFolder != "" {
+		a.mu.Lock()
+		a.cfg.ImageFolder = newFolder
+		a.cfg.save()
+		a.mu.Unlock()
 	}
 
 	theApp = a

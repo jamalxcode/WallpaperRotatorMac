@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"unsafe"
@@ -22,6 +23,7 @@ var theApp *App
 const (
 	controlClass = "WallpaperRotatorControl"
 	wmRun        = WM_APP + 1 // run queued functions
+	wmTimeChange = 0x001E
 )
 
 var ui struct {
@@ -73,6 +75,7 @@ func uiThread() {
 	// A real (never shown) top-level window, so it hears about sign-out and shutdown too.
 	ui.control = createWindow(WS_EX_TOOLWINDOW, controlClass, appName, WS_POPUP, 0, 0, 0, 0, 0, 0)
 	registerPowerNotifications(ui.control)
+
 	close(ui.ready)
 
 	var m MSG
@@ -119,7 +122,10 @@ func controlProc(h windows.HWND, msg uint32, w, l uintptr) uintptr {
 	case WM_WTSSESSION_CHANGE:
 		sessionChanged(w)
 		return 0
-	case WM_DISPLAYCHANGE, WM_SETTINGCHANGE:
+	case wmTimeChange: // the clock was set, or the time zone changed
+		theInfoBoxWin.redraw()
+		return 0
+	case WM_DISPLAYCHANGE:
 		theInfoBoxWin.place()
 		return 0
 	case WM_QUERYENDSESSION:
@@ -148,6 +154,14 @@ func controlProc(h windows.HWND, msg uint32, w, l uintptr) uintptr {
 func settingsInit(sourceLabels, intervalLabels []string) {
 	_ = os.Remove(exePath() + ".old") // left by an update
 	keepLoginPathCurrent()
+	if a := theApp; a != nil {
+		a.mu.Lock()
+		shift := a.cfg.InfoBoxShift
+		a.mu.Unlock()
+		infoShift.Lock()
+		infoShift.v = shift
+		infoShift.Unlock()
+	}
 	uiCall(func() { settingsWin.init(sourceLabels, intervalLabels) })
 	systray.SetOnTapped(func() { showPane(paneNow) })
 	if launchedAtLogin {
@@ -180,18 +194,18 @@ func settingsSetStatus(title, credit, imagePath string, hasImage, busy, canGoBac
 
 func settingsSetState(intervalIndex int, weights []int, paused bool, login LoginStatus, keepRunning bool, note string) {
 	w := append([]int(nil), weights...)
-	keepAwake, infoBox, custom := false, false, false
+	keepAwake, infoBox, custom, shift := false, false, false, 0.0
 	if a := theApp; a != nil {
 		a.mu.Lock()
-		keepAwake, infoBox, custom = a.cfg.KeepAwake, a.cfg.InfoBox, a.cfg.ImageFolder != ""
+		keepAwake, infoBox, custom, shift = a.cfg.KeepAwake, a.cfg.InfoBox, a.cfg.ImageFolder != "", a.cfg.InfoBoxShift
 		a.mu.Unlock()
 	}
-	folder := filepath.Dir(cacheDir)
+	folder := filepath.Dir(imagesDir())
 	uiDo(func() {
 		s := &settingsWin.state
 		s.interval, s.weights, s.paused, s.login, s.keepRunning, s.note = intervalIndex, w, paused, login, keepRunning, note
 		s.keepAwake, s.infoBox = keepAwake, infoBox
-		s.folder, s.customFolder = folder, custom
+		s.folder, s.customFolder, s.infoShift = folder, custom, shift
 		settingsWin.apply()
 	})
 }
@@ -317,10 +331,12 @@ func taskDialog(owner windows.HWND, title, message string, buttons []string) (in
 	put32(72, 100) // default: the first button
 	var pressed int32
 	hr, _, _ := pTaskDialogIndirect.Call(uintptr(unsafe.Pointer(&cfg[0])), uintptr(unsafe.Pointer(&pressed)), 0, 0)
-	_ = texts
-	_ = appTitle
-	_ = main
-	_ = content
+	// cfg and btns hold these only as integers, so keep them alive through the call.
+	runtime.KeepAlive(texts)
+	runtime.KeepAlive(btns)
+	runtime.KeepAlive(appTitle)
+	runtime.KeepAlive(main)
+	runtime.KeepAlive(content)
 	if int32(hr) < 0 {
 		return 0, false
 	}
