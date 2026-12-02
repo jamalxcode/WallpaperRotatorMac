@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +36,8 @@ func TestConfigMigratesSourcesToWeights(t *testing.T) {
 
 	c.LegacySecret = ""
 	c.saveTo(path)
-	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
+	// Windows has no Unix modes; the folder is per-user there.
+	if fi, _ := os.Stat(path); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("config permissions = %v, want 0600", fi.Mode().Perm())
 	}
 	b, _ := os.ReadFile(path)
@@ -120,9 +122,9 @@ func TestAutoPauseReason(t *testing.T) {
 		{Config{Paused: true}, SystemState{}, "Paused"},
 		{Config{}, SystemState{Locked: true}, "Paused while the screen is locked"},
 		{Config{}, SystemState{ScreensAsleep: true}, "Paused while the display is asleep"},
-		{Config{}, SystemState{LowPower: true}, "Paused: Low Power Mode is on"},
+		{Config{}, SystemState{LowPower: true}, lowPowerPauseText},
 		{Config{KeepRunning: true}, SystemState{LowPower: true, Expensive: true}, ""},
-		{Config{}, SystemState{Expensive: true}, "Paused: on a phone hotspot or Low Data Mode"},
+		{Config{}, SystemState{Expensive: true}, expensivePauseText},
 	}
 	for _, c := range cases {
 		a := &App{cfg: c.cfg, sys: c.sys}

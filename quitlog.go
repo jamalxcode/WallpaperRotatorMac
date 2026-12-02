@@ -59,7 +59,7 @@ func logQuit(detail string) {
 func markRunning() {
 	if b, err := os.ReadFile(runningMarker); err == nil {
 		log.Printf("the previous run (started %s) ended without quitting normally: "+
-			"Force Quit, a crash, or the Mac lost power", string(b))
+			"Force Quit, a crash, or the computer lost power", string(b))
 	}
 	_ = os.WriteFile(runningMarker, []byte(time.Now().Format("2006-01-02 15:04:05")), 0o644)
 }

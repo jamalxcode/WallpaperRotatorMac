@@ -96,3 +96,12 @@ func TestAIWords(t *testing.T) {
 		}
 	}
 }
+
+func TestWikimediaReject(t *testing.T) {
+	if !wikimediaReject("(Map of the complete island of Cuba). LOC 2003623399") {
+		t.Error("an old map should be skipped")
+	}
+	if wikimediaReject("Sunset over the Dolomites", "Category:Featured pictures of mountains") {
+		t.Error("a mountain photo should pass")
+	}
+}

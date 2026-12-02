@@ -1,8 +1,6 @@
 package main
 
 import (
-	"os/exec"
-
 	"fyne.io/systray"
 )
 
@@ -21,7 +19,7 @@ func quitApp() { systray.Quit() }
 const recentMenuTitle = "Recent Wallpapers"
 
 func buildMenu(a *App) *Menu {
-	icon := menuIcon()
+	icon := trayIcon()
 	systray.SetIcon(icon)
 	systray.SetTooltip(appName)
 
@@ -37,7 +35,7 @@ func buildMenu(a *App) *Menu {
 	m.credit = systray.AddMenuItem("", "")
 	m.credit.Disable()
 	m.open = systray.AddMenuItem("Open Image Page", "See the source and license")
-	m.save = systray.AddMenuItem("Save to Pictures", "Copy to ~/Pictures/Wallpapers")
+	m.save = systray.AddMenuItem("Save to Pictures", "Copy to "+savedDirLabel())
 	systray.AddSeparator()
 
 	// Moving through pictures.
@@ -48,8 +46,8 @@ func buildMenu(a *App) *Menu {
 	systray.AddSeparator()
 
 	// The picture grid is inserted right below this label (recentMenuTitle).
-	recentLabel := systray.AddMenuItem(recentMenuTitle, "Click to open in Preview, ⌥-click to use as wallpaper")
-	recentLabel.Disable()
+	recentLabel := systray.AddMenuItem(recentMenuTitle, recentMenuTip)
+	setupRecentMenu(a, recentLabel)
 	systray.AddSeparator()
 
 	// What gets picked and how often.
@@ -65,7 +63,7 @@ func buildMenu(a *App) *Menu {
 
 	// On/off options (a checkmark shows which are on).
 	m.infoBox = systray.AddMenuItemCheckbox("Show Info Box", "Clock, weather and markets in the middle of the desktop", false)
-	m.awake = systray.AddMenuItemCheckbox("Keep Screen On", "Don't let the display or the Mac sleep (caffeinate)", false)
+	m.awake = systray.AddMenuItemCheckbox("Keep Screen On", keepAwakeTip, false)
 	m.login = systray.AddMenuItemCheckbox("Start at Login", "", false)
 	systray.AddSeparator()
 
@@ -106,7 +104,7 @@ func buildMenu(a *App) *Menu {
 			case <-title.ClickedCh:
 				showSettings()
 			case <-site.ClickedCh:
-				_ = exec.Command("open", siteURL).Start()
+				openURL(siteURL)
 			case <-m.next.ClickedCh:
 				a.Next()
 			case <-m.prev.ClickedCh:
@@ -141,7 +139,7 @@ func buildMenu(a *App) *Menu {
 			case <-updates.ClickedCh:
 				go a.CheckForUpdates()
 			case <-quit.ClickedCh:
-				a.Quit("Quit chosen from the menu-bar icon")
+				a.Quit("Quit chosen from the " + trayName + " icon")
 				return
 			}
 		}
@@ -175,11 +173,7 @@ func (m *Menu) sync(cfg Config, sources []Source, login LoginStatus, pauseReason
 	check(m.login, login == LoginOn)
 	check(m.awake, cfg.KeepAwake)
 	check(m.infoBox, cfg.InfoBox)
-	if cfg.KeepAwake {
-		systray.SetTitle("☕") // shown next to the icon while the screen is kept on
-	} else {
-		systray.SetTitle("")
-	}
+	showKeepAwake(cfg.KeepAwake)
 	if cfg.Paused {
 		m.pause.SetTitle("Resume")
 	} else {

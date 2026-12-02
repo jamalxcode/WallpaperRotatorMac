@@ -8,7 +8,6 @@ import (
 	"log"
 	"math"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -431,16 +430,6 @@ func commas(s string) string {
 		b.WriteString("." + frac)
 	}
 	return b.String()
-}
-
-// localTZ is the Mac's time zone name, e.g. "Asia/Kuwait".
-func localTZ() string {
-	if p, err := os.Readlink("/etc/localtime"); err == nil {
-		if _, after, ok := strings.Cut(p, "zoneinfo/"); ok {
-			return after
-		}
-	}
-	return ""
 }
 
 // hasWeatherCity is false for zones like Etc/UTC that aren't a place.

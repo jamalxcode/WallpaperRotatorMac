@@ -123,10 +123,10 @@ func TestCheckImageFile(t *testing.T) {
 	good, bad := filepath.Join(dir, "good.jpg"), filepath.Join(dir, "bad.jpg")
 	os.WriteFile(good, jpegBytes(t, 1920, 1080), 0o644)
 	os.WriteFile(bad, []byte("not an image"), 0o644)
-	if err := checkImageFile(good); err != nil {
+	if err := checkImageFile(good, false); err != nil {
 		t.Errorf("good image: %v", err)
 	}
-	if err := checkImageFile(bad); !errors.Is(err, errUnsuitable) {
+	if err := checkImageFile(bad, false); !errors.Is(err, errUnsuitable) {
 		t.Errorf("garbage file: got %v, want errUnsuitable", err)
 	}
 }

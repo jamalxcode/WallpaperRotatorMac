@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  mac:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,3 +21,20 @@ jobs:
         run: make test
       - name: Build universal app
         run: make universal
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # Win32 calls turn uintptr message parameters into pointers, which vet's unsafeptr check flags.
+      - name: Vet and test
+        shell: bash
+        run: |
+          go vet -unsafeptr=false ./...
+          go test ./...
+      - name: Build
+        shell: bash
+        run: go build -trimpath -ldflags "-H windowsgui" -o build/WallpaperRotator.exe .

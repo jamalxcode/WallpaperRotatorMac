@@ -1,0 +1,88 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"fyne.io/systray"
+)
+
+// macOS versions of the small OS-specific pieces the shared code uses
+// (os_windows.go has the Windows ones).
+
+const (
+	thisDevice = "Mac"
+	trayName   = "menu-bar"
+
+	recentMenuTip     = "Click to open in Preview, ⌥-click to use as wallpaper"
+	keepAwakeTip      = "Don't let the display or the Mac sleep (caffeinate)"
+	loginApprovalNote = "To start at login, allow Wallpaper Rotator in System Settings → General → Login Items."
+
+	lowPowerPauseText  = "Paused: Low Power Mode is on"
+	expensivePauseText = "Paused: on a phone hotspot or Low Data Mode"
+)
+
+func appSupportDir() string {
+	return filepath.Join(home, "Library", "Application Support", "WallpaperRotator")
+}
+func appLogPath() string  { return filepath.Join(home, "Library", "Logs", "WallpaperRotator.log") }
+func picturesDir() string { return filepath.Join(home, "Pictures") }
+
+func platformFlags() {}
+
+// migrateLegacy moves data from the old "Wallpaper Changer" install, once.
+func migrateLegacy() {
+	old := filepath.Join(home, "Library", "Application Support", legacyDirName)
+	if _, err := os.Stat(supportDir); os.IsNotExist(err) {
+		if _, err := os.Stat(old); err == nil {
+			_ = os.Rename(old, supportDir)
+		}
+	}
+	_ = os.Remove(filepath.Join(home, "Library", "Logs", "WallpaperChanger.log"))
+	// The old app could write a LaunchAgent; login is now handled by SMAppService.
+	_ = os.Remove(filepath.Join(home, "Library", "LaunchAgents", legacyBundleID+".plist"))
+}
+
+// acquireSingleInstance takes the app lock; false if another copy holds it.
+func acquireSingleInstance() bool {
+	lock, err := os.OpenFile(filepath.Join(supportDir, "app.lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	return err != nil || syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
+}
+
+func openURL(u string)       { _ = exec.Command("open", u).Start() }
+func revealFile(path string) { _ = exec.Command("open", "-R", path).Start() }
+
+// openImages opens the pictures in Preview, the first one shown.
+func openImages(paths []string) error {
+	return exec.Command("/usr/bin/open", append([]string{"-a", "Preview"}, paths...)...).Run()
+}
+
+// setupRecentMenu: the grid of pictures is drawn by settings_darwin.m below this label.
+func setupRecentMenu(_ *App, label *systray.MenuItem) { label.Disable() }
+
+func showKeepAwake(on bool) {
+	if on {
+		systray.SetTitle("☕") // shown next to the icon while the screen is kept on
+	} else {
+		systray.SetTitle("")
+	}
+}
+
+// localTZ is the Mac's time zone name, e.g. "Asia/Kuwait".
+func localTZ() string {
+	if p, err := os.Readlink("/etc/localtime"); err == nil {
+		if _, after, ok := strings.Cut(p, "zoneinfo/"); ok {
+			return after
+		}
+	}
+	return ""
+}
+
+// trayIcon is the menu-bar icon (PNG on macOS).
+func trayIcon() []byte { return menuIcon() }
+
+// savedDirLabel is where Save to Pictures copies to, with ~ for the home folder.
+func savedDirLabel() string { return strings.Replace(savedDir, home, "~", 1) }

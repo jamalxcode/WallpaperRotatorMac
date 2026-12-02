@@ -9,7 +9,6 @@ import (
 	"log"
 	"math/rand/v2"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime/debug"
 	"strings"
@@ -21,12 +20,17 @@ import (
 var intervals = []int{1, 4, 10, 30, 60}
 
 var sourceLabels = map[string]string{
-	"NASA":        "NASA (space & Earth)",
-	"Wildlife":    "Wildlife & Nature (US parks, NOAA)",
-	"Wikimedia":   "Wikimedia Commons (featured)",
-	"Cleveland":   "Cleveland Museum of Art",
-	"Smithsonian": "Smithsonian American Art",
-	"DeviantArt":  "DeviantArt (needs your keys)",
+	"NASA":         "NASA (space & Earth)",
+	"Wildlife":     "Wildlife & Nature (US parks, NOAA)",
+	"Wikimedia":    "Wikimedia Commons (featured)",
+	"Cleveland":    "Cleveland Museum of Art",
+	"Smithsonian":  "Smithsonian American Art",
+	"DeviantArt":   "DeviantArt (needs your keys)",
+	"Met":          "The Met (paintings)",
+	"ArtInstitute": "Art Institute of Chicago",
+	"APOD":         "NASA Astronomy Picture of the Day",
+	"LiveEarth":    "Live Earth (satellite views)",
+	"Openverse":    "Openverse (CC0 photos)",
 }
 
 const daKeychainAccount = "deviantart-client-secret"
@@ -72,7 +76,8 @@ func NewApp() *App {
 		return visionVerdict(img.Kind, r)
 	}
 	a.sources = []Source{
-		NASA{}, Wildlife{}, Wikimedia{}, ClevelandArt{}, Smithsonian{Key: a.cfg.SmithsonianKey},
+		NASA{}, APOD{}, LiveEarth{}, Wildlife{}, Wikimedia{}, Openverse{},
+		ClevelandArt{}, Smithsonian{Key: a.cfg.SmithsonianKey}, MetMuseum{}, ArtInstitute{},
 		DeviantArt{creds: a.deviantCreds},
 	}
 	if items := a.history.All(); len(items) > 0 {
@@ -146,9 +151,9 @@ func (a *App) autoPauseReason() string {
 	case a.sys.ScreensAsleep:
 		return "Paused while the display is asleep"
 	case a.sys.LowPower && !a.cfg.KeepRunning:
-		return "Paused: Low Power Mode is on"
+		return lowPowerPauseText
 	case a.sys.Expensive && !a.cfg.KeepRunning:
-		return "Paused: on a phone hotspot or Low Data Mode"
+		return expensivePauseText
 	}
 	return ""
 }
@@ -229,7 +234,7 @@ func (a *App) change() {
 	}
 	defer a.busy.Store(false)
 	// A change briefly needs memory for downloads and image checks; hand it back
-	// to macOS afterwards instead of keeping it reserved until the next one.
+	// to the OS afterwards instead of keeping it reserved until the next one.
 	defer debug.FreeOSMemory()
 	a.refreshStatusText("Finding a new picture…", "", true)
 
@@ -247,7 +252,7 @@ func (a *App) change() {
 		cancel()
 		if err == nil {
 			if strings.HasSuffix(path, ".jpg") {
-				fitToScreens(path) // only our own downloads, never pictures in ~/Pictures
+				fitToScreens(path) // only our own downloads, never saved pictures
 			}
 			shown = Shown{ID: img.ID, Title: img.Title, Credit: img.Credit, PageURL: img.PageURL, Source: img.Source, Path: path}
 		}
@@ -337,7 +342,7 @@ func (a *App) Ban() {
 
 func (a *App) OpenPage() {
 	if u := a.cur().PageURL; u != "" {
-		_ = exec.Command("open", u).Start()
+		openURL(u)
 	}
 }
 
@@ -358,7 +363,7 @@ func (a *App) SaveCurrent() {
 			return
 		}
 	}
-	_ = exec.Command("open", "-R", dst).Start()
+	revealFile(dst)
 }
 
 // saveTarget picks where to save src in dir without overwriting a different
@@ -428,6 +433,16 @@ func (a *App) SetKeepAwake(on bool) {
 
 func (a *App) SetKeepRunning(on bool) { a.update(func(c *Config) { c.KeepRunning = on }) }
 
+// SetImageFolder keeps new and saved pictures in dir ("" = the app's own folder).
+func (a *App) SetImageFolder(dir string) {
+	if err := useImageFolder(dir); err != nil {
+		alert("Can't use that folder", err.Error(), "OK")
+		return
+	}
+	a.update(func(c *Config) { c.ImageFolder = dir })
+	log.Printf("pictures now go to %s (saved: %s)", cacheDir, savedDir)
+}
+
 // SetInfoBox shows or hides the clock, weather and markets panel on the desktop.
 func (a *App) SetInfoBox(on bool) {
 	a.update(func(c *Config) { c.InfoBox = on })
@@ -455,7 +470,7 @@ func (a *App) Quit(reason string) {
 	quitApp()
 }
 
-// SetDeviantKeys checks DeviantArt credentials, saves them on this Mac, and
+// SetDeviantKeys checks DeviantArt credentials, saves them on this computer, and
 // turns the source on. An empty secret keeps the saved one. It never removes
 // saved keys; that is RemoveDeviantKeys, which asks first.
 func (a *App) SetDeviantKeys(id, secret string) {
@@ -496,7 +511,7 @@ func (a *App) SetDeviantKeys(id, secret string) {
 		}
 	})
 	log.Printf("DeviantArt keys saved (client ID %s, secret in %s)", id, daSecretPath)
-	a.refreshDeviant("✅ Connected. Your keys are saved on this Mac.")
+	a.refreshDeviant("✅ Connected. Your keys are saved on this " + thisDevice + ".")
 }
 
 // RemoveDeviantKeys deletes the saved DeviantArt keys after asking, and turns
@@ -555,11 +570,11 @@ func (a *App) note() string {
 	}
 	a.mu.Lock()
 	if a.offline || !a.sys.Online {
-		notes = append(notes, "No internet: showing pictures already on this Mac.")
+		notes = append(notes, "No internet: showing pictures already on this "+thisDevice+".")
 	}
 	a.mu.Unlock()
 	if loginStatus() == LoginNeedsApproval {
-		notes = append(notes, "To start at login, allow Wallpaper Rotator in System Settings → General → Login Items.")
+		notes = append(notes, loginApprovalNote)
 	}
 	return strings.Join(notes, " ")
 }
