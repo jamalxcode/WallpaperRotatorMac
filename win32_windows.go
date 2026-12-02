@@ -612,3 +612,7 @@ func withCOM(apartment uintptr, f func()) {
 	}()
 	<-done
 }
+
+func syscallNRaw(p uintptr, args ...uintptr) (uintptr, uintptr, syscall.Errno) {
+	return syscall.SyscallN(p, args...)
+}

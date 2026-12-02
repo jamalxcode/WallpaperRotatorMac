@@ -139,3 +139,90 @@ func promoteTrayIcon(exe string) bool {
 	}
 	return false
 }
+
+// ---- Settings → Apps entry and uninstall
+
+const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\WallpaperRotator`
+
+// registerUninstallEntry lists the app in Settings → Apps → Installed apps (and
+// Control Panel's Programs), with an Uninstall that runs this program.
+func registerUninstallEntry() {
+	exe := exePath()
+	if runningFromTemp() {
+		return
+	}
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, uninstallKey, registry.SET_VALUE)
+	if err != nil {
+		return
+	}
+	defer k.Close()
+	_ = k.SetStringValue("DisplayName", appName)
+	_ = k.SetStringValue("DisplayIcon", exe+",0")
+	_ = k.SetStringValue("DisplayVersion", appVersion())
+	_ = k.SetStringValue("Publisher", "jamalxcode")
+	_ = k.SetStringValue("InstallLocation", filepath.Dir(exe))
+	_ = k.SetStringValue("UninstallString", `"`+exe+`" --uninstall`)
+	_ = k.SetStringValue("URLInfoAbout", "https://github.com/jamalxcode/WallpaperRotatorMac")
+	_ = k.SetDWordValue("NoModify", 1)
+	_ = k.SetDWordValue("NoRepair", 1)
+	if fi, err := os.Stat(exe); err == nil {
+		_ = k.SetDWordValue("EstimatedSize", uint32(fi.Size()/1024))
+	}
+}
+
+var uninstall bool
+
+// runUninstall removes the app after asking: quits a running copy, removes the
+// sign-in start, Start menu shortcut and Apps entry, optionally the settings and
+// downloaded pictures (saved favourites are always kept), then the program.
+func runUninstall() {
+	choice := alert("Uninstall Wallpaper Rotator?",
+		"This removes the program, its Start menu shortcut and starting at sign-in.\n\n"+
+			"Pictures you saved with Save to Pictures are kept either way.",
+		"Uninstall", "Uninstall and Delete Settings and Downloads", "Cancel")
+	if choice != 1 && choice != 2 {
+		return
+	}
+	// ask a running copy to quit, and wait (up to 10 s) for it to go
+	if h, _, _ := pFindWindowW.Call(uintptr(unsafe.Pointer(u16(controlClass))), 0); h != 0 {
+		postMessage(windows.HWND(h), registerMessage("WallpaperRotator.Quit"), 0, 0)
+		for i := 0; i < 50; i++ {
+			if h2, _, _ := pFindWindowW.Call(uintptr(unsafe.Pointer(u16(controlClass))), 0); h2 == 0 {
+				break
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+	_ = setLoginItem(false)
+	_ = os.Remove(filepath.Join(startMenuFolder(), appName+".lnk"))
+	_ = registry.DeleteKey(registry.CURRENT_USER, uninstallKey)
+	if choice == 2 {
+		if folder := loadConfig().ImageFolder; folder != "" {
+			_ = os.RemoveAll(filepath.Join(folder, "images")) // downloads only; Saved stays
+		}
+		_ = os.RemoveAll(supportDir)
+	}
+	// The program can't delete itself while running: a hidden command does it a
+	// moment after this exits (and removes its folder if that's then empty).
+	exe := exePath()
+	cmd := `ping 127.0.0.1 -n 3 > nul & del /f /q "` + exe + `" & rmdir "` + filepath.Dir(exe) + `"`
+	if err := startHidden("cmd.exe", "/c "+cmd); err != nil {
+		log.Print("uninstall: ", err)
+	}
+	alert("Wallpaper Rotator was removed", "Thanks for using it.", "OK")
+}
+
+// startHidden starts a program with no window and doesn't wait for it.
+func startHidden(program, args string) error {
+	var si windows.StartupInfo
+	si.Cb = uint32(unsafe.Sizeof(si))
+	var pi windows.ProcessInformation
+	cmdline, _ := windows.UTF16PtrFromString(`"` + program + `" ` + args)
+	const createNoWindow, detached = 0x08000000, 0x00000008
+	err := windows.CreateProcess(nil, cmdline, nil, nil, false, createNoWindow|detached, nil, nil, &si, &pi)
+	if err == nil {
+		windows.CloseHandle(pi.Process)
+		windows.CloseHandle(pi.Thread)
+	}
+	return err
+}

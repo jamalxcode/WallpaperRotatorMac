@@ -53,8 +53,17 @@ go build -trimpath -ldflags "-H windowsgui" -o build\WallpaperRotator.exe .
 It's the same program (the pictures, sources, filters, history, info box and updates are shared code);
 only the parts that talk to the system are Windows-specific.
 
-- **The tray icon** replaces the menu-bar icon. Left-click it to open the window, right-click for the
-  menu. **Recent Wallpapers** is a submenu: click to open in Photos, Shift-click to use as wallpaper.
+- **The tray icon** replaces the menu-bar icon, and sits in the taskbar corner rather than under "^".
+  Left-click it to open the window, right-click for the menu (**Open Wallpaper Rotator** … **Exit**).
+  **Recent Wallpapers** is a submenu: click to open in Photos, Shift-click to use as wallpaper.
+- **Looks like Windows:** the window follows light or dark mode, high contrast and your accent colour
+  (and switches when you change them), with Windows 11's Mica title bar. Ctrl+Tab switches tabs, Alt
+  shows each button's shortcut key, and the window reopens where you left it.
+- **Start menu and Settings → Apps:** the first start adds Wallpaper Rotator to the Start menu
+  (right-click it there → **Pin to Start**) and to **Settings → Apps → Installed apps**, whose
+  **Uninstall** removes the program, its shortcut and sign-in start (and, if you choose, its settings
+  and downloads; pictures you saved are kept).
+- **Stays running:** it starts at sign-in, and Windows restarts it if it ever crashes or hangs.
 - **The window** has the Mac's tabs plus **Recent**, a 3×3 grid of the last nine pictures (click to open,
   right-click to put one back). There's no Dock, so the "Show in menu bar / Dock" options aren't there;
   open the program again to bring up its window.

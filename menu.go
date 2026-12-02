@@ -22,7 +22,7 @@ func buildMenu(a *App) *Menu {
 	systray.SetTooltip(appName)
 
 	m := &Menu{intervals: map[int]*systray.MenuItem{}, sources: map[string]*systray.MenuItem{}}
-	title := systray.AddMenuItem("WallpaperRotate", "Open the Settings window")
+	title := systray.AddMenuItem(menuHeader, "Open the window")
 	title.SetIcon(icon)
 	site := systray.AddMenuItem("from go.sala.company", "Open "+siteURL)
 	systray.AddSeparator()
@@ -67,10 +67,13 @@ func buildMenu(a *App) *Menu {
 
 	// The app itself.
 	show := systray.AddMenuItem("Show Wallpaper Rotator", "Open the window with the current picture")
+	if !menuShowItem {
+		show.Hide() // Windows: "Open Wallpaper Rotator" is the first item already
+	}
 	settings := systray.AddMenuItem("Settings…", "Sources, DeviantArt and general options")
 	updates := systray.AddMenuItem("Check for Updates…", "See if a newer version is on GitHub")
 	systray.AddSeparator()
-	quit := systray.AddMenuItem("Quit Wallpaper Rotator", "")
+	quit := systray.AddMenuItem(menuQuit, "")
 
 	m.prev.Disable()
 	m.ban.Disable()
@@ -100,7 +103,7 @@ func buildMenu(a *App) *Menu {
 		for {
 			select {
 			case <-title.ClickedCh:
-				showSettings()
+				menuHeaderAction()
 			case <-site.ClickedCh:
 				openURL(siteURL)
 			case <-m.next.ClickedCh:

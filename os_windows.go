@@ -26,6 +26,11 @@ const (
 	keepAwakeTip      = "Don't let the display or the PC sleep"
 	loginApprovalNote = "Start at login is turned off in Task Manager → Startup apps (or Settings → Apps → Startup). Turn Wallpaper Rotator on there."
 
+	// Windows tray menus start with "Open <app>" and end with "Exit".
+	menuHeader   = "Open Wallpaper Rotator"
+	menuQuit     = "Exit"
+	menuShowItem = false
+
 	lowPowerPauseText  = "Paused: energy saver is on"
 	expensivePauseText = "Paused: on a metered connection"
 )
@@ -44,6 +49,8 @@ var (
 func platformFlags() {
 	flag.BoolVar(&launchedAtLogin, "login", false, "started by Windows at sign-in (keeps the window hidden)")
 	flag.BoolVar(&afterUpdate, "updated", false, "started by the updater (wait for the old copy to quit)")
+	flag.StringVar(&snapshotDir, "snapshot", "", "developer: save pictures of the window's tabs to this folder and exit")
+	flag.BoolVar(&uninstall, "uninstall", false, "remove Wallpaper Rotator (Settings → Apps runs this)")
 }
 
 func lockThread()   { runtime.LockOSThread() }
@@ -303,3 +310,6 @@ func userRegion() string {
 }
 
 func quitApp() { systray.Quit() }
+
+// menuHeaderAction: "Open Wallpaper Rotator" opens the window on the current picture.
+func menuHeaderAction() { showMain() }

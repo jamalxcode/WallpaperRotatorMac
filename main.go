@@ -25,6 +25,9 @@ func main() {
 	imageFolder := flag.String("image-folder", "", `keep pictures in this folder from now on ("default" for the app's own)`)
 	platformFlags()
 	flag.Parse()
+	if runPlatformTool() { // developer tools (Windows: --snapshot)
+		return
+	}
 
 	migrateLegacy()
 	// --image-folder: an absolute path (the app may later start in another folder),

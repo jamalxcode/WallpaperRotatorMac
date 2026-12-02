@@ -11,10 +11,14 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"flag"
 	"image"
 	"image/png"
 	"log"
 	"os"
+	"strconv"
+	"strings"
+	"unicode/utf16"
 
 	xdraw "golang.org/x/image/draw"
 )
@@ -23,6 +27,7 @@ const (
 	rtIcon      = 3
 	rtGroupIcon = 14
 	rtManifest  = 24
+	rtVersion   = 16
 	langEnUS    = 0x409
 )
 
@@ -32,6 +37,8 @@ type resource struct {
 }
 
 func main() {
+	ver := flag.String("version", "0.0.0", "version to stamp into the program's details (e.g. 1.12.0)")
+	flag.Parse()
 	f, err := os.Open("assets/icon.png")
 	if err != nil {
 		log.Fatal(err)
@@ -73,7 +80,8 @@ func main() {
 		le(uint16(i + 1))
 		res = append(res, resource{rtIcon, uint32(i + 1), b.Bytes()})
 	}
-	res = append(res, resource{rtGroupIcon, 1, group.Bytes()}, resource{rtManifest, 1, manifest})
+	res = append(res, resource{rtGroupIcon, 1, group.Bytes()}, resource{rtManifest, 1, manifest},
+		resource{rtVersion, 1, versionInfo(*ver)})
 
 	for _, t := range []struct {
 		file    string
@@ -207,4 +215,65 @@ func sortU32(a []uint32) {
 			a[j], a[j-1] = a[j-1], a[j]
 		}
 	}
+}
+
+// versionInfo builds a VS_VERSIONINFO resource: what Explorer shows under
+// Properties → Details (description, version, product name).
+func versionInfo(ver string) []byte {
+	var n [4]uint16
+	for i, p := range strings.SplitN(strings.TrimPrefix(ver, "v"), ".", 4) {
+		v, _ := strconv.Atoi(strings.SplitN(p, "-", 2)[0])
+		n[i] = uint16(v)
+	}
+	ms, ls := uint32(n[0])<<16|uint32(n[1]), uint32(n[2])<<16|uint32(n[3])
+	fixed := new(bytes.Buffer)
+	for _, v := range []uint32{0xFEEF04BD, 0x00010000, ms, ls, ms, ls, 0x3F, 0, 0x40004 /*NT*/, 1 /*app*/, 0, 0, 0} {
+		_ = binary.Write(fixed, binary.LittleEndian, v)
+	}
+	str := func(key, val string) []byte {
+		w := utf16.Encode([]rune(val + "\x00"))
+		b := new(bytes.Buffer)
+		_ = binary.Write(b, binary.LittleEndian, w)
+		return block(key, 1, b.Bytes(), uint16(len(w)), nil)
+	}
+	shortVer := strings.TrimPrefix(ver, "v")
+	table := block("040904B0", 1, nil, 0, [][]byte{
+		str("CompanyName", "jamalxcode"),
+		str("FileDescription", "Wallpaper Rotator"),
+		str("FileVersion", shortVer),
+		str("InternalName", "WallpaperRotator"),
+		str("LegalCopyright", "MIT licence"),
+		str("OriginalFilename", "WallpaperRotator.exe"),
+		str("ProductName", "Wallpaper Rotator"),
+		str("ProductVersion", shortVer),
+		str("Comments", "com.jamalxcode.wallpaperrotator"),
+	})
+	trans := new(bytes.Buffer)
+	_ = binary.Write(trans, binary.LittleEndian, uint32(0x04B00409)) // US English, Unicode
+	return block("VS_VERSION_INFO", 0, fixed.Bytes(), uint16(fixed.Len()), [][]byte{
+		block("StringFileInfo", 1, nil, 0, [][]byte{table}),
+		block("VarFileInfo", 1, nil, 0, [][]byte{block("Translation", 0, trans.Bytes(), uint16(trans.Len()), nil)}),
+	})
+}
+
+// block is one node of a version resource: length, value length, type, key,
+// value and children, each part aligned to 4 bytes.
+func block(key string, typ uint16, value []byte, valueLen uint16, children [][]byte) []byte {
+	b := new(bytes.Buffer)
+	_ = binary.Write(b, binary.LittleEndian, [3]uint16{0, valueLen, typ})
+	_ = binary.Write(b, binary.LittleEndian, utf16.Encode([]rune(key+"\x00")))
+	pad := func() {
+		for b.Len()%4 != 0 {
+			b.WriteByte(0)
+		}
+	}
+	pad()
+	b.Write(value)
+	for _, c := range children {
+		pad()
+		b.Write(c)
+	}
+	out := b.Bytes()
+	binary.LittleEndian.PutUint16(out, uint16(len(out)))
+	return out
 }

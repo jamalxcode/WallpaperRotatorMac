@@ -28,6 +28,9 @@ const (
 
 var paneNames = []string{"Now Showing", "Recent", "Sources", "DeviantArt", "General"}
 
+// pivotWidths are the tabs' widths in DIPs.
+var pivotWidths = []int{104, 70, 76, 90, 76}
+
 var weightNames = []string{"Off", "Rarely", "Sometimes", "Normal", "Often", "Very often"}
 
 const settingsClass = "WallpaperRotatorWindow"
@@ -77,6 +80,7 @@ const (
 
 const (
 	idRecent0      = 200 // 9 thumbnails
+	idPivot0       = 300 // the tabs
 	idRecentLabel0 = 220 // 9 captions
 	idSrcName0     = 240
 	idSrcSlider0   = 260
@@ -100,6 +104,7 @@ const (
 // ctl is one child control and where it goes, in DIPs.
 type ctl struct {
 	hwnd       windows.HWND
+	class      string
 	id         int
 	pane       int // -1 = every pane
 	x, y, w, h int
@@ -143,6 +148,7 @@ type settingsWindow struct {
 	dpi                          int
 	fonts                        [3]windows.Handle
 	bgBrush                      windows.Handle
+	theme                        uiTheme
 	state                        settingsState
 
 	thumbPath   string
@@ -155,6 +161,7 @@ type settingsWindow struct {
 	sentWeights map[int]int
 	shown       atomic.Uintptr // hwnd, readable from any goroutine (alert's owner)
 	dpiNow      atomic.Int32   // the window's DPI, for scaling thumbnails off the UI thread
+	tileCols    atomic.Uint64  // theme tile and background colours, for thumbnails made off the UI thread
 }
 
 var settingsWin = &settingsWindow{
@@ -188,7 +195,7 @@ func (sw *settingsWindow) visibleHandle() windows.HWND {
 // ---- building
 
 func (sw *settingsWindow) add(pane int, class, text string, style uint32, exStyle uint32, id, x, y, w, h int) *ctl {
-	c := &ctl{id: id, pane: pane, x: x, y: y, w: w, h: h}
+	c := &ctl{id: id, class: class, pane: pane, x: x, y: y, w: w, h: h}
 	c.hwnd = createWindow(exStyle, class, text, WS_CHILD|style, 0, 0, 0, 0, sw.hwnd, uintptr(id))
 	sw.ctls = append(sw.ctls, c)
 	sw.byID[id] = c
@@ -203,8 +210,20 @@ func (sw *settingsWindow) button(pane, id int, text string, x, y, w, h int) *ctl
 	return sw.add(pane, "BUTTON", text, BS_PUSHBUTTON|WS_TABSTOP, 0, id, x, y, w, h)
 }
 
+// checkLabel is added to a checkbox's ID for its text label.
+const checkLabel = 1000
+
+// checkbox is a box plus a separate clickable label: a themed checkbox draws its
+// own text in black even in dark mode, so the text is a label we can colour.
+// The box keeps the text as its accessible name (screen readers announce it).
 func (sw *settingsWindow) checkbox(pane, id int, text string, x, y, w, h int) *ctl {
-	return sw.add(pane, "BUTTON", text, BS_AUTOCHECKBOX|WS_TABSTOP, 0, id, x, y, w, h)
+	return sw.checkboxStyle(pane, id, text, BS_AUTOCHECKBOX, x, y, w, h)
+}
+
+func (sw *settingsWindow) checkboxStyle(pane, id int, text string, style uint32, x, y, w, h int) *ctl {
+	box := sw.add(pane, "BUTTON", text, style|WS_TABSTOP, 0, id, x, y+(h-20)/2, 16, 20) // just the box
+	sw.add(pane, "STATIC", text, SS_LEFT|SS_NOPREFIX|SS_NOTIFY, 0, id+checkLabel, x+22, y+(h-20)/2+1, w-22, 20)
+	return box
 }
 
 func (sw *settingsWindow) build() {
@@ -220,10 +239,13 @@ func (sw *settingsWindow) build() {
 	sw.dpi = dpiFor(sw.hwnd)
 	sw.dpiNow.Store(int32(sw.dpi))
 
-	tab := sw.add(-1, "SysTabControl32", "", WS_TABSTOP|WS_CLIPSIBLINGS, 0, idTab, 10, 8, winW-20, 30)
+	// Pivot-style tabs (as in Windows 11 Settings): text with an accent underline
+	// under the selected one. Ctrl+Tab and Ctrl+Shift+Tab switch them.
+	px := 22
 	for i, n := range paneNames {
-		item := TCITEMW{Mask: TCIF_TEXT, Text: u16(n)}
-		sendMessage(tab.hwnd, TCM_INSERTITEMW, uintptr(i), uintptr(unsafe.Pointer(&item)))
+		w := pivotWidths[i]
+		sw.add(-1, "BUTTON", n, 0xB /*BS_OWNERDRAW*/ |WS_TABSTOP, 0, idPivot0+i, px, 8, w, 34)
+		px += w + 4
 	}
 
 	const L, inner = 30, 440
@@ -232,11 +254,12 @@ func (sw *settingsWindow) build() {
 	sw.label(paneNow, idTitle, "", L, 306, inner, 42).font = fontTitle
 	c := sw.label(paneNow, idCredit, "", L, 348, inner, 20)
 	c.gray = true
-	sw.button(paneNow, idPrev, "◀  Previous", L, 376, 104, 30)
-	sw.add(paneNow, "BUTTON", "Next  ▶", BS_DEFPUSHBUTTON|WS_TABSTOP, 0, idNext, L+110, 376, 104, 30)
-	sw.button(paneNow, idBan, "Never Show This Again", L+220, 376, 170, 30)
-	sw.button(paneNow, idOpen, "Open Image Page", L, 412, 140, 30)
-	sw.button(paneNow, idSave, "Save to Pictures", L+146, 412, 140, 30)
+	// & marks each button's Alt-key shortcut (underlined while Alt is held).
+	sw.button(paneNow, idPrev, "◀  &Previous", L, 376, 104, 30)
+	sw.add(paneNow, "BUTTON", "&Next  ▶", BS_DEFPUSHBUTTON|WS_TABSTOP, 0, idNext, L+110, 376, 104, 30)
+	sw.button(paneNow, idBan, "Never &Show This Again", L+220, 376, 170, 30)
+	sw.button(paneNow, idOpen, "&Open Image Page", L, 412, 140, 30)
+	sw.button(paneNow, idSave, "Save to Pi&ctures", L+146, 412, 140, 30)
 	sw.checkbox(paneNow, idPause, "Pause automatic changes", L, 450, 300, 22)
 	sw.label(paneNow, idNote, "", L, 474, inner, 34).orange = true
 
@@ -280,31 +303,32 @@ func (sw *settingsWindow) build() {
 
 	// ---- General
 	// Not automatic: the app decides the next state (off → on; on or blocked → see SetLogin).
-	sw.add(paneGeneral, "BUTTON", "Start Wallpaper Rotator when I sign in", 0x5 /*BS_3STATE*/ |WS_TABSTOP, 0, idLogin, L, 54, inner, 22)
+	sw.checkboxStyle(paneGeneral, idLogin, "Start Wallpaper Rotator when I sign in", 0x5 /*BS_3STATE*/, L, 54, inner, 22)
 	sw.checkbox(paneGeneral, idKeepRunning, "Keep changing on energy saver and metered connections", L, 82, inner, 22)
 	sw.checkbox(paneGeneral, idKeepAwake, "Keep the screen on (don't let the display or the PC sleep)", L, 110, inner, 22)
-	sw.add(paneGeneral, "STATIC", "", SS_ETCHEDHORZ, 0, idSep1, L, 144, inner, 2)
+	sw.add(paneGeneral, "STATIC", "", SS_OWNERDRAW, 0, idSep1, L, 144, inner, 2)
 	sw.checkbox(paneGeneral, idInfoBox, "Show the info box on the desktop", L, 156, inner, 22)
 	sw.label(paneGeneral, idInfoHelp, "A clock, weather, world times, the month and market moves from heat.sala.company, "+
-		"on the main display over every wallpaper. Other windows stay on top.", L, 182, inner, 40).gray = true
+		"on the main display. Other windows stay on top.", L, 182, inner, 40).gray = true
 	sw.label(paneGeneral, idInfoPosLabel, "Position", L, 230, 70, 22)
 	pos := sw.add(paneGeneral, "msctls_trackbar32", "", TBS_AUTOTICKS|WS_TABSTOP, 0, idInfoPos, L+70, 226, 250, 30)
 	sendMessage(pos.hwnd, TBM_SETRANGE, 1, uintptr(12<<16)) // -0.30 … +0.30 in steps of 0.05
 	sendMessage(pos.hwnd, TBM_SETPAGESIZE, 0, 1)
 	sw.label(paneGeneral, idInfoPosHint, "left ← centre → right", L+326, 230, 120, 22).gray = true
-	sw.add(paneGeneral, "STATIC", "", SS_ETCHEDHORZ, 0, idSep2, L, 266, inner, 2)
+	sw.add(paneGeneral, "STATIC", "", SS_OWNERDRAW, 0, idSep2, L, 266, inner, 2)
 	sw.label(paneGeneral, idFolderLabel, "", L, 278, inner, 36)
 	sw.button(paneGeneral, idFolderChange, "Change…", L, 316, 110, 30)
 	sw.button(paneGeneral, idFolderDefault, "Use Default", L+116, 316, 110, 30)
-	sw.add(paneGeneral, "STATIC", "", SS_ETCHEDHORZ, 0, idSep3, L, 358, inner, 2)
+	sw.add(paneGeneral, "STATIC", "", SS_OWNERDRAW, 0, idSep3, L, 358, inner, 2)
 	sw.button(paneGeneral, idUpdates, "Check for Updates…", L, 372, 150, 30)
 	sw.button(paneGeneral, idOpenLog, "Open Log", L+156, 372, 100, 30)
 	sw.label(paneGeneral, idVersion, "Wallpaper Rotator "+appVersion(), L, 412, inner, 22).gray = true
 
 	sw.layout()
+	sw.applyTheme()
 	sw.selectPane(paneNow)
 	sw.apply()
-	sw.center()
+	sw.place()
 }
 
 // ---- fonts, colours and layout (DPI-aware)
@@ -366,7 +390,9 @@ func (sw *settingsWindow) selectPane(p int) {
 	if p != paneNow {
 		sw.lastSettingsPane = p
 	}
-	sendMessage(sw.byID[idTab].hwnd, TCM_SETCURSEL, uintptr(p), 0)
+	for i := range paneNames {
+		pInvalidateRect.Call(uintptr(sw.byID[idPivot0+i].hwnd), 0, 1)
+	}
 	for _, c := range sw.ctls {
 		if c.pane < 0 {
 			showWindow(c.hwnd, SW_SHOW)
@@ -405,9 +431,70 @@ func (sw *settingsWindow) show(pane int) {
 
 func (sw *settingsWindow) hide() {
 	if sw.hwnd != 0 {
+		sw.rememberPlace()
 		showWindow(sw.hwnd, SW_HIDE)
 	}
 }
+
+// place puts the window where it was last time, if that's still on a screen;
+// otherwise in the middle of the main one.
+func (sw *settingsWindow) place() {
+	if a := theApp; a != nil {
+		a.mu.Lock()
+		x, y, saved := a.cfg.WindowX, a.cfg.WindowY, a.cfg.WindowPlaced
+		a.mu.Unlock()
+		const monitorDefaultToNull = 0
+		if m, _, _ := pMonitorFromPoint.Call(uintptr(uint32(x+40))|uintptr(uint32(y+20))<<32, monitorDefaultToNull); saved && m != 0 {
+			pSetWindowPos.Call(uintptr(sw.hwnd), 0, uintptr(x), uintptr(y), 0, 0, SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE)
+			return
+		}
+	}
+	sw.center()
+}
+
+// rememberPlace saves where the window is (when it's hidden or moved).
+func (sw *settingsWindow) rememberPlace() {
+	if ic, _, _ := pIsIconic.Call(uintptr(sw.hwnd)); ic != 0 {
+		return
+	}
+	r := windowRect(sw.hwnd)
+	act(func(a *App) {
+		a.mu.Lock()
+		changed := !a.cfg.WindowPlaced || a.cfg.WindowX != r.Left || a.cfg.WindowY != r.Top
+		a.mu.Unlock()
+		if changed {
+			a.update(func(c *Config) { c.WindowX, c.WindowY, c.WindowPlaced = r.Left, r.Top, true })
+		}
+	})
+}
+
+// cyclePane moves to the next (or previous) tab: Ctrl+Tab / Ctrl+Shift+Tab.
+func (sw *settingsWindow) cyclePane(step int) {
+	sw.selectPane((sw.pane + step + len(paneNames)) % len(paneNames))
+	if c := sw.byID[idPivot0+sw.pane]; c != nil {
+		pSetFocus.Call(uintptr(c.hwnd))
+	}
+}
+
+// applyTheme sets the colours, title bar and control styles from Windows' settings.
+func (sw *settingsWindow) applyTheme() {
+	sw.theme = currentTheme()
+	sw.tileCols.Store(uint64(sw.theme.tile) | uint64(sw.theme.bg)<<32)
+	if sw.bgBrush != 0 {
+		pDeleteObject.Call(uintptr(sw.bgBrush))
+	}
+	b, _, _ := pCreateSolidBrush.Call(uintptr(sw.theme.bg))
+	sw.bgBrush = windows.Handle(b)
+	applyWindowTheme(sw.hwnd, sw.theme)
+	for _, c := range sw.ctls {
+		applyControlTheme(c.hwnd, c.class, sw.theme)
+	}
+	sw.rescaleThumbs() // tiles have the background colour in their corners
+	const rdwInvalidate, rdwErase, rdwAllChildren, rdwFrame = 0x1, 0x4, 0x80, 0x400
+	pRedrawWindow.Call(uintptr(sw.hwnd), 0, 0, rdwInvalidate|rdwErase|rdwAllChildren|rdwFrame)
+}
+
+var pRedrawWindow = user32.NewProc("RedrawWindow")
 
 // ---- state → controls
 
@@ -419,6 +506,9 @@ func (sw *settingsWindow) set(id int, text string) {
 
 func (sw *settingsWindow) enable(id int, on bool) {
 	if c := sw.byID[id]; c != nil {
+		enableWindow(c.hwnd, on)
+	}
+	if c := sw.byID[id+checkLabel]; c != nil { // a checkbox's label
 		enableWindow(c.hwnd, on)
 	}
 }
@@ -508,6 +598,7 @@ func (sw *settingsWindow) loadThumb(path string) {
 	sw.thumbPath = path
 	sw.mu.Unlock()
 	dpi := int(sw.dpiNow.Load())
+	colors := sw.tileColors()
 	go func() {
 		var img image.Image
 		var ready *image.RGBA
@@ -516,7 +607,7 @@ func (sw *settingsWindow) loadThumb(path string) {
 		}
 		if img != nil && dpi > 0 { // scale here, not on the window's thread
 			px := func(v int) int { return (v*dpi + 48) / 96 }
-			ready = thumbImage(img, px(thumbW), px(thumbH), false, int32(px(8)))
+			ready = thumbImage(img, px(thumbW), px(thumbH), false, int32(px(8)), colors)
 		}
 		uiDo(func() {
 			sw.mu.Lock()
@@ -644,14 +735,16 @@ func (sw *settingsWindow) renderThumb(t *thumbBitmap, id int, fill bool) {
 	canvas := t.ready
 	t.ready = nil
 	if canvas == nil || canvas.Bounds().Dx() != cw || canvas.Bounds().Dy() != ch {
-		canvas = thumbImage(t.src, cw, ch, fill, sw.px(8))
+		canvas = thumbImage(t.src, cw, ch, fill, sw.px(8), sw.tileColors())
 	}
 	t.bmp, t.w, t.h = dibFromRGBA(canvas, false), cw, ch
 }
 
 // thumbImage scales a picture into a cw×ch rounded tile: whole (letterboxed),
 // or filling and cropped for the grid.
-func thumbImage(src image.Image, cw, ch int, fill bool, radius int32) *image.RGBA {
+func thumbImage(src image.Image, cw, ch int, fill bool, radius int32, colors uint64) *image.RGBA {
+	tile, bg := uint32(colors), uint32(colors>>32)
+	col := func(c uint32) color.RGBA { return color.RGBA{uint8(c), uint8(c >> 8), uint8(c >> 16), 0xFF} }
 	b := src.Bounds()
 	k := min(float64(cw)/float64(b.Dx()), float64(ch)/float64(b.Dy()))
 	if fill {
@@ -659,12 +752,20 @@ func thumbImage(src image.Image, cw, ch int, fill bool, radius int32) *image.RGB
 	}
 	dw, dh := int(float64(b.Dx())*k+0.5), int(float64(b.Dy())*k+0.5)
 	canvas := image.NewRGBA(image.Rect(0, 0, cw, ch))
-	bg := image.NewUniform(color.RGBA{0xE6, 0xE6, 0xE8, 0xFF})
-	xdraw.Draw(canvas, canvas.Bounds(), bg, image.Point{}, xdraw.Src)
+	xdraw.Draw(canvas, canvas.Bounds(), image.NewUniform(col(tile)), image.Point{}, xdraw.Src)
 	r := image.Rect((cw-dw)/2, (ch-dh)/2, (cw-dw)/2+dw, (ch-dh)/2+dh)
 	xdraw.CatmullRom.Scale(canvas, r, src, b, xdraw.Over, nil)
-	roundCorners(canvas, radius, color.RGBA{0xFF, 0xFF, 0xFF, 0xFF})
+	roundCorners(canvas, radius, col(bg))
 	return canvas
+}
+
+// tileColors packs the theme's tile and background colours for thumbImage
+// (readable from any goroutine).
+func (sw *settingsWindow) tileColors() uint64 {
+	if v := sw.tileCols.Load(); v != 0 {
+		return v
+	}
+	return uint64(rgb(0xE8, 0xE8, 0xEA)) | uint64(rgb(0xF9, 0xF9, 0xF9))<<32
 }
 
 // roundCorners paints the corners outside a rounded rectangle in bg.
@@ -721,6 +822,15 @@ func dibFromRGBA(img *image.RGBA, alpha bool) windows.Handle {
 func (sw *settingsWindow) drawItem(d *DRAWITEMSTRUCT) {
 	var t *thumbBitmap
 	switch {
+	case d.CtlID >= idPivot0 && d.CtlID < idPivot0+uint32(len(paneNames)):
+		sw.drawPivot(d, int(d.CtlID-idPivot0))
+		return
+	case d.CtlID == idSep1 || d.CtlID == idSep2 || d.CtlID == idSep3:
+		r := d.RcItem
+		fillRectColor(d.HDC, &r, sw.theme.bg)
+		r.Bottom = r.Top + 1
+		fillRectColor(d.HDC, &r, sw.theme.line)
+		return
 	case d.CtlID == idThumb:
 		t = &sw.thumb
 	case d.CtlID >= idRecent0 && d.CtlID < idRecent0+recentCount:
@@ -730,9 +840,7 @@ func (sw *settingsWindow) drawItem(d *DRAWITEMSTRUCT) {
 	}
 	r := d.RcItem
 	if t.bmp == 0 {
-		br, _, _ := pCreateSolidBrush.Call(0xE8E6E6)
-		pFillRect.Call(uintptr(d.HDC), uintptr(unsafe.Pointer(&r)), br)
-		pDeleteObject.Call(br)
+		fillRectColor(d.HDC, &r, sw.theme.tile)
 		return
 	}
 	mem, _, _ := pCreateCompatibleDC.Call(uintptr(d.HDC))
@@ -754,27 +862,36 @@ func (sw *settingsWindow) proc(h windows.HWND, msg uint32, w, l uintptr) uintptr
 		pGetClientRect.Call(uintptr(h), uintptr(unsafe.Pointer(&r)))
 		pFillRect.Call(w, uintptr(unsafe.Pointer(&r)), uintptr(sw.background()))
 		return 1
-	case WM_CTLCOLORSTATIC, WM_CTLCOLORBTN:
+	case WM_CTLCOLORSTATIC, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, wmCtlColorListBox:
 		c := sw.ctlByHandle(windows.HWND(l))
 		pSetBkMode.Call(w, TRANSPARENT)
+		t := sw.theme
 		switch {
 		case c != nil && c.orange:
-			pSetTextColor.Call(w, 0x0060B0) // BGR: dark orange
+			pSetTextColor.Call(w, uintptr(t.note))
 		case c != nil && c.gray:
-			pSetTextColor.Call(w, 0x5E5E5E)
+			pSetTextColor.Call(w, uintptr(t.gray))
 		default:
-			pSetTextColor.Call(w, 0x1A1A1A)
+			pSetTextColor.Call(w, uintptr(t.text))
+		}
+		if c != nil && !isWindowEnabled(c.hwnd) {
+			pSetTextColor.Call(w, uintptr(t.gray))
+		}
+		if msg == WM_CTLCOLOREDIT || msg == wmCtlColorListBox {
+			pSetBkMode.Call(w, 2) // OPAQUE: edit fields need their background painted
+			const setBkColor = 0
+			pSetBkColor.Call(w, uintptr(t.bg))
 		}
 		return uintptr(sw.background())
 	case WM_DRAWITEM:
 		sw.drawItem((*DRAWITEMSTRUCT)(unsafe.Pointer(l)))
 		return 1
-	case WM_NOTIFY:
-		n := (*NMHDR)(unsafe.Pointer(l))
-		if n.IDFrom == idTab && n.Code == TCN_SELCHANGE {
-			p, _, _ := pSendMessageW.Call(uintptr(n.HwndFrom), TCM_GETCURSEL, 0, 0)
-			sw.selectPane(int(p))
-		}
+	case WM_SETTINGCHANGE, wmSysColorChange, wmThemeChanged:
+		// light/dark switched ("ImmersiveColorSet"), high contrast, or colours changed
+		sw.applyTheme()
+		return defWindowProc(h, msg, w, l)
+	case wmExitSizeMove:
+		sw.rememberPlace()
 		return 0
 	case WM_HSCROLL:
 		if c := sw.ctlByHandle(windows.HWND(l)); c != nil && c.id == idInfoPos {
@@ -837,6 +954,68 @@ func (sw *settingsWindow) background() windows.Handle {
 	return sw.bgBrush
 }
 
+const (
+	wmSysColorChange  = 0x0015
+	wmThemeChanged    = 0x031A
+	wmExitSizeMove    = 0x0232
+	wmCtlColorListBox = 0x0134
+)
+
+var (
+	pSetBkColor      = gdi32.NewProc("SetBkColor")
+	pIsWindowEnabled = user32.NewProc("IsWindowEnabled")
+	pGetTextExtent   = gdi32.NewProc("GetTextExtentPoint32W")
+	pSetDCBrushColor = gdi32.NewProc("SetDCBrushColor")
+	pGetAncestor     = user32.NewProc("GetAncestor")
+)
+
+func isWindowEnabled(h windows.HWND) bool {
+	r, _, _ := pIsWindowEnabled.Call(uintptr(h))
+	return r != 0
+}
+
+func fillRectColor(dc windows.Handle, r *RECT, c uint32) {
+	br, _, _ := pCreateSolidBrush.Call(uintptr(c))
+	pFillRect.Call(uintptr(dc), uintptr(unsafe.Pointer(r)), br)
+	pDeleteObject.Call(br)
+}
+
+// drawPivot draws one tab: its name (stronger when selected) with an accent bar
+// under the selected one, and a focus rectangle when it has keyboard focus.
+func (sw *settingsWindow) drawPivot(d *DRAWITEMSTRUCT, i int) {
+	t := sw.theme
+	r := d.RcItem
+	fillRectColor(d.HDC, &r, t.bg)
+	selected := i == sw.pane
+	font := sw.fonts[fontNormal]
+	col := t.gray
+	if selected {
+		font, col = sw.fonts[fontHeader], t.text
+	}
+	old, _, _ := pSelectObject.Call(uintptr(d.HDC), uintptr(font))
+	pSetBkMode.Call(uintptr(d.HDC), TRANSPARENT)
+	pSetTextColor.Call(uintptr(d.HDC), uintptr(col))
+	text := u16(paneNames[i])
+	tr := r
+	tr.Bottom -= sw.px(4)
+	const dtCenter, dtVCenter, dtSingleLine = 0x1, 0x4, 0x20
+	pDrawTextW.Call(uintptr(d.HDC), uintptr(unsafe.Pointer(text)), ^uintptr(0), uintptr(unsafe.Pointer(&tr)), dtCenter|dtVCenter|dtSingleLine|DT_NOPREFIX)
+	if selected {
+		var sz struct{ cx, cy int32 }
+		pGetTextExtent.Call(uintptr(d.HDC), uintptr(unsafe.Pointer(text)), uintptr(len(paneNames[i])), uintptr(unsafe.Pointer(&sz)))
+		bw := min(sz.cx, r.W()) * 2 / 3
+		bar := RECT{r.Left + (r.W()-bw)/2, r.Bottom - sw.px(3), r.Left + (r.W()+bw)/2, r.Bottom}
+		fillRectColor(d.HDC, &bar, t.accent)
+	}
+	pSelectObject.Call(uintptr(d.HDC), old)
+	const odsFocus = 0x10
+	if d.ItemState&odsFocus != 0 {
+		pDrawFocusRect.Call(uintptr(d.HDC), uintptr(unsafe.Pointer(&r)))
+	}
+}
+
+var pDrawFocusRect = user32.NewProc("DrawFocusRect")
+
 func (sw *settingsWindow) ctlByHandle(h windows.HWND) *ctl {
 	for _, c := range sw.ctls {
 		if c.hwnd == h {
@@ -858,6 +1037,19 @@ func (sw *settingsWindow) isChecked(id int) bool {
 }
 
 func (sw *settingsWindow) command(id int, code uint32, h windows.HWND) {
+	if id >= idPivot0 && id < idPivot0+len(paneNames) {
+		sw.selectPane(id - idPivot0)
+		return
+	}
+	if c := sw.byID[id-checkLabel]; id >= checkLabel && c != nil && code == STN_CLICKED {
+		// a checkbox's label was clicked: click the box (it reports itself)
+		const bmClick = 0x00F5
+		if isWindowEnabled(c.hwnd) {
+			pSetFocus.Call(uintptr(c.hwnd))
+			sendMessage(c.hwnd, bmClick, 0, 0)
+		}
+		return
+	}
 	switch id {
 	case 2: // IDCANCEL (Esc)
 		sw.hide()

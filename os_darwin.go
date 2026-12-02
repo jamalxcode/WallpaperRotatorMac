@@ -21,6 +21,10 @@ const (
 	keepAwakeTip      = "Don't let the display or the Mac sleep (caffeinate)"
 	loginApprovalNote = "To start at login, allow Wallpaper Rotator in System Settings → General → Login Items."
 
+	menuHeader   = "WallpaperRotate"
+	menuQuit     = "Quit Wallpaper Rotator"
+	menuShowItem = true
+
 	lowPowerPauseText  = "Paused: Low Power Mode is on"
 	expensivePauseText = "Paused: on a phone hotspot or Low Data Mode"
 )
@@ -106,3 +110,8 @@ func quitApp() {
 	abortModal()
 	systray.Quit()
 }
+
+func runPlatformTool() bool { return false }
+
+// menuHeaderAction: the menu's title item opens Settings on the Mac.
+func menuHeaderAction() { showSettings() }

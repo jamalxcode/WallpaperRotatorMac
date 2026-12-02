@@ -37,6 +37,7 @@ jobs:
         run: |
           go test ./...
           V="${GITHUB_REF_NAME#v}"
+          go run ./tools/mkresources -version "$V"   # the version in the program's Properties → Details
           go build -trimpath -ldflags "-H windowsgui -X main.version=$V" -o build/WallpaperRotator.exe .
       - name: Zip
         shell: pwsh

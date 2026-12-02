@@ -34,6 +34,7 @@ var ui struct {
 	control           windows.HWND
 	msgShow           uint32 // registered: a second copy asks us to show the window
 	threadID          atomic.Uint32
+	msgQuit           uint32 // registered: the uninstaller asks us to quit
 	msgTaskbarCreated uint32
 }
 
@@ -73,6 +74,7 @@ func uiThread() {
 	pInitCommonControlsEx.Call(uintptr(unsafe.Pointer(&icc)))
 
 	ui.msgShow = registerMessage("WallpaperRotator.Show")
+	ui.msgQuit = registerMessage("WallpaperRotator.Quit")
 	ui.msgTaskbarCreated = registerMessage("TaskbarCreated")
 	if err := registerClass(controlClass, windowProc(controlProc), loadCursor(IDC_ARROW), 0); err != nil {
 		log.Print("UI: ", err)
@@ -94,6 +96,18 @@ func uiThread() {
 			return
 		}
 		if sw := settingsWin.hwnd; sw != 0 {
+			// Ctrl+Tab / Ctrl+Shift+Tab switch tabs, as in other Windows dialogs.
+			const vkTab, vkControl, vkShift, gaRoot = 0x09, 0x11, 0x10, 2
+			if m.Message == WM_KEYDOWN && m.WParam == vkTab && keyDown(vkControl) {
+				if root, _, _ := pGetAncestor.Call(uintptr(m.Hwnd), gaRoot); windows.HWND(root) == sw {
+					step := 1
+					if keyDown(vkShift) {
+						step = -1
+					}
+					settingsWin.cyclePane(step)
+					continue
+				}
+			}
 			if r, _, _ := pIsDialogMessageW.Call(uintptr(sw), uintptr(unsafe.Pointer(&m))); r != 0 {
 				continue
 			}
@@ -146,6 +160,10 @@ func controlProc(h windows.HWND, msg uint32, w, l uintptr) uintptr {
 		}
 		return 0
 	}
+	if msg == ui.msgQuit && msg != 0 { // the uninstaller
+		act(func(a *App) { a.Quit("asked to quit by the uninstaller") })
+		return 0
+	}
 	if msg == ui.msgShow && msg != 0 {
 		showPane(paneNow)
 		return 0
@@ -166,6 +184,7 @@ func settingsInit(sourceLabels, intervalLabels []string) {
 		keepLoginPathCurrent()
 	}
 	registerRestart()
+	registerUninstallEntry()
 	go ensureStartMenuShortcut()
 	if a := theApp; a != nil {
 		a.mu.Lock()
