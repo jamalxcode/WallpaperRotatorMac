@@ -381,4 +381,3 @@ func showPausedIcon(paused bool) {
 		systray.SetIcon(trayIcon())
 	}
 }
-
