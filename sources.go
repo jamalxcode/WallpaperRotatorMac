@@ -139,13 +139,11 @@ func (NASA) Candidates(ctx context.Context) ([]Image, error) {
 			}
 			id := d.NasaID
 			title := d.Title
-			if !strings.Contains(strings.TrimSpace(title), " ") { // titles like "KSC-01pp1062"
-				desc := stripHTML(d.Description)
-				if i := strings.IndexAny(desc, ".\n"); i > 0 {
-					desc = desc[:i]
-				}
-				if desc != "" {
-					title = desc
+			// Titles that are just a photo ID ("iss068e050817", "KSC-01pp1062") get a
+			// line from the description instead.
+			if !strings.Contains(strings.TrimSpace(title), " ") || photoID.MatchString(title) {
+				if t := titleFromDescription(stripHTML(d.Description)); t != "" {
+					title = t
 				}
 			}
 			credit := "NASA"
@@ -393,13 +391,8 @@ var (
 // first sentence when the title is just a code.
 func cleanTitle(title, desc string) string {
 	t := strings.TrimSpace(flickrSuffix.ReplaceAllString(title, ""))
-	if t == "" || codeTitle.MatchString(t) {
-		d := desc
-		if i := strings.IndexAny(d, ".;\n"); i > 0 {
-			d = d[:i]
-		}
-		d = strings.TrimSpace(d)
-		if len(d) > 8 && len(d) <= 140 {
+	if t == "" || codeTitle.MatchString(t) || photoID.MatchString(t) {
+		if d := titleFromDescription(desc); d != "" {
 			return d
 		}
 		if t == "" {
@@ -407,6 +400,38 @@ func cleanTitle(title, desc string) string {
 		}
 	}
 	return t
+}
+
+// photoID matches titles that are a catalogue or photo number, not a name:
+// "iss068e050817", "Anim1080", "IMG_2041", "DSC01234", "KSC-2012-1774".
+var photoID = regexp.MustCompile(`(?i)^\s*(iss\d+e\d+|anim\d+|img[_-]?\d+|dsc[_-]?\d+|ksc-[\w-]+|jsc[\w-]+|s\d{2,}-[\w-]+)\s*$`)
+
+var (
+	// "iss068e050817 (Feb. 9, 2023) --- " at the start of NASA descriptions
+	descPrefix  = regexp.MustCompile(`^\s*\S*\d\S*\s*(\([^)]{0,40}\))?\s*-{2,3}\s*`)
+	sentenceEnd = regexp.MustCompile(`[.!?](\s|$)`)
+)
+
+// titleFromDescription makes a short title from a description: the first
+// sentence (an abbreviation like "Feb." doesn't end it, since it's in the
+// skipped date), cut at a word boundary if it's long. "" if there's nothing usable.
+func titleFromDescription(desc string) string {
+	d := strings.TrimSpace(descPrefix.ReplaceAllString(desc, ""))
+	if loc := sentenceEnd.FindStringIndex(d); loc != nil && loc[0] >= 15 {
+		d = d[:loc[0]]
+	}
+	d = strings.Join(strings.Fields(d), " ")
+	if r := []rune(d); len(r) > 110 {
+		cut := string(r[:110])
+		if i := strings.LastIndex(cut, " "); i > 60 {
+			cut = cut[:i]
+		}
+		d = strings.TrimRight(cut, ",;: ") + "…"
+	}
+	if len([]rune(d)) < 8 {
+		return ""
+	}
+	return d
 }
 
 // commonsPreview turns the 3840px thumbnail URL into a 500px one (a standard

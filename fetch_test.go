@@ -170,3 +170,20 @@ func TestIsNetworkError(t *testing.T) {
 		t.Error("unsuitable image is not a network error")
 	}
 }
+
+func TestBalancedWeights(t *testing.T) {
+	f := &Fetcher{}
+	for i := 0; i < 10; i++ {
+		f.noteShown("NASA")
+	}
+	w := f.balanced(map[string]int{"NASA": 3, "Met": 2, "Off": 0})
+	if w["Off"] != 0 {
+		t.Error("an off source must stay off")
+	}
+	if w["NASA"] >= w["Met"] {
+		t.Errorf("NASA supplied 10 of the last 10, so it should now weigh less than the Met: %v", w)
+	}
+	if fresh := (&Fetcher{}).balanced(map[string]int{"NASA": 3, "Met": 2}); fresh["NASA"] != 30 || fresh["Met"] != 20 {
+		t.Errorf("with no history the weights are unchanged (x10): %v", fresh)
+	}
+}

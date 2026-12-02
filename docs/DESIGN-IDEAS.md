@@ -107,6 +107,11 @@ Memory dropped from about 507 MB to 195 MB after the update, but the screen was 
 it hasn't been measured over a full day of changes. Check memory, and how many downloads are still
 thrown away (`skip` lines in the log), after a normal day.
 
+### More variety between sources — partly done in v1.13.2
+v1.13.2 adjusts each source's weight to how many of the last 20 pictures it supplied, and keeps at
+most 20 candidates per refill so one search topic can't fill a long stretch. Still open: a cap on
+pictures of one subject or photo series per hour.
+
 ### More variety between sources (S–M)
 A critique of the log on 30 November found 94% of one day's pictures came from Commons (693 of 740),
 with runs of one subject: 88 different "Ruby-throated hummingbird" photos in two days, 25 of one lynx

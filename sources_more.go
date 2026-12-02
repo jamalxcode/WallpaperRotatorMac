@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -353,11 +354,16 @@ func (Openverse) Candidates(ctx context.Context) ([]Image, error) {
 		if !goodShape(it.Width, it.Height) || it.URL == "" {
 			continue
 		}
+		// Only pictures the app can read; and check the real size first, since the
+		// listed size is sometimes the original's while the file is a smaller copy.
+		if ext := strings.ToLower(path.Ext(strings.SplitN(it.URL, "?", 2)[0])); ext != ".jpg" && ext != ".jpeg" && ext != ".png" {
+			continue
+		}
 		var tags []string
 		for _, t := range it.Tags {
 			tags = append(tags, t.Name)
 		}
-		title := strings.TrimPrefix(it.Title, "File:")
+		title := strings.TrimPrefix(stripHTML(it.Title), "File:") // some titles carry HTML
 		title = regexp.MustCompile(`(?i)\.(jpe?g|png|tiff?)$`).ReplaceAllString(title, "")
 		title = cleanTitle(title, "")
 		if isBlocked(title, strings.Join(tags, " ")) {
@@ -371,6 +377,7 @@ func (Openverse) Candidates(ctx context.Context) ([]Image, error) {
 			PageURL: it.ForeignLandingURL,
 			Source:  "Openverse",
 			Kind:    KindPhoto,
+			Probe:   true,
 			Preview: it.Thumbnail,
 			urls:    func(context.Context) ([]string, error) { return []string{u}, nil },
 		})

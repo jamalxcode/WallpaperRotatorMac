@@ -105,3 +105,22 @@ func TestWikimediaReject(t *testing.T) {
 		t.Error("a mountain photo should pass")
 	}
 }
+
+func TestTitleFromDescription(t *testing.T) {
+	cases := map[string]string{
+		"iss068e050817 (Feb. 9, 2023) --- An agricultural development in Egypt's New Valley Governate near the Sudan border is pictured from the International Space Station as it orbited 258 miles above the eastern Sahara.": "An agricultural development in Egypt's New Valley Governate near the Sudan border is pictured from the…",
+		"A humpback whale breaches off Maui. Photo by NOAA.": "A humpback whale breaches off Maui",
+		"Short.": "",
+	}
+	for in, want := range cases {
+		if got := titleFromDescription(in); got != want {
+			t.Errorf("titleFromDescription(%.30q) = %q, want %q", in, got, want)
+		}
+	}
+	if cleanTitle("Anim1080", "Humpback whale fluke, Alaska.") != "Humpback whale fluke, Alaska" {
+		t.Errorf("Anim1080 should take the description: %q", cleanTitle("Anim1080", "Humpback whale fluke, Alaska."))
+	}
+	if !photoID.MatchString("iss067e176401") || photoID.MatchString("2014 Louisville Supercell") {
+		t.Error("photoID")
+	}
+}

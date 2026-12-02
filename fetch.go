@@ -10,6 +10,7 @@ import (
 	_ "image/png"
 	"io"
 	"log"
+	"math"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -53,6 +54,7 @@ type Fetcher struct {
 	pool    map[string][]Image
 	backoff map[string]time.Time
 	why     map[string]string // the error behind each source's rest, for the window
+	recent  []string          // sources of the last pictures shown, newest last (for balance)
 
 	seen   *IDSet   // recently shown, don't repeat
 	banned *IDSet   // "Never show this again", forever
@@ -124,6 +126,11 @@ func (f *Fetcher) next(ctx context.Context, src Source) (Image, bool, error) {
 			return Image{}, false, fmt.Errorf("%s (pausing it %v): %w", name, wait.Round(time.Minute), err)
 		}
 		rand.Shuffle(len(cands), func(i, j int) { cands[i], cands[j] = cands[j], cands[i] })
+		// At most a handful from one search, so one topic (a run of space-station
+		// photos, a photographer's series) can't fill a long stretch.
+		if len(cands) > poolMax {
+			cands = cands[:poolMax]
+		}
 		f.pool[name] = cands
 	}
 }
@@ -161,7 +168,7 @@ func weightedOrder(sources []Source, weights map[string]int, r *rand.Rand) []Sou
 
 // Fetch finds and downloads one new wallpaper.
 func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[string]int) (Image, string, error) {
-	order := weightedOrder(sources, weights, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
+	order := weightedOrder(sources, f.balanced(weights), rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 	if len(order) == 0 {
 		return Image{}, "", errNoSources
 	}
@@ -229,6 +236,7 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 				if f.looks != nil && look != 0 {
 					f.looks.Add(look)
 				}
+				f.noteShown(src.Name())
 				return c, path, nil
 			}
 			if !isNetworkError(lastErr) {
@@ -383,6 +391,11 @@ func download(ctx context.Context, u string, c Image) (string, error) {
 	if resp.ContentLength > maxDownload {
 		return "", fmt.Errorf("too large (%d bytes)", resp.ContentLength)
 	}
+	// A web page instead of a picture (an error page, a moved link): stop before
+	// downloading it.
+	if ct := resp.Header.Get("Content-Type"); strings.HasPrefix(ct, "text/") || strings.Contains(ct, "json") {
+		return "", fmt.Errorf("%w: not a picture (%s)", errUnsuitable, ct)
+	}
 	ext := ".jpg"
 	if strings.Contains(resp.Header.Get("Content-Type"), "png") || strings.HasSuffix(strings.ToLower(u), ".png") {
 		ext = ".png"
@@ -515,4 +528,49 @@ func (f *Fetcher) Health(labels map[string]string) string {
 	}
 	sort.Strings(parts)
 	return strings.Join(parts, "\n")
+}
+
+const (
+	poolMax       = 20 // candidates kept from one refill
+	balanceWindow = 20 // recent pictures looked at to keep sources in proportion
+)
+
+// noteShown remembers which source supplied a picture.
+func (f *Fetcher) noteShown(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.recent = append(f.recent, name)
+	if len(f.recent) > balanceWindow {
+		f.recent = f.recent[len(f.recent)-balanceWindow:]
+	}
+}
+
+// balanced scales the weights by how each source did lately: one that supplied
+// more than its share of the last pictures gets a lower weight for now, one
+// that supplied less a higher one. Sources that always have pictures ready
+// (NASA) would otherwise win whenever others are resting or out of new ones.
+// Weights are scaled by 10 to keep some precision; off (0) stays off.
+func (f *Fetcher) balanced(weights map[string]int) map[string]int {
+	f.mu.Lock()
+	counts := map[string]int{}
+	for _, n := range f.recent {
+		counts[n]++
+	}
+	seen := len(f.recent)
+	f.mu.Unlock()
+	total := 0
+	for _, w := range weights {
+		total += w
+	}
+	out := make(map[string]int, len(weights))
+	for name, w := range weights {
+		if w <= 0 || total == 0 {
+			out[name] = 0
+			continue
+		}
+		expected := float64(seen) * float64(w) / float64(total)
+		factor := (expected + 1) / (float64(counts[name]) + 1)
+		out[name] = max(1, int(math.Round(10*float64(w)*min(factor, 3))))
+	}
+	return out
 }
