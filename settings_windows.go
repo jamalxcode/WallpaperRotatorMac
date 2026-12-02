@@ -277,7 +277,7 @@ func (sw *settingsWindow) build() {
 	sw.label(paneNow, idNote, "", L, 524, inner, 34).orange = true
 
 	// ---- Recent
-	sw.label(paneRecent, idRecentHint, "Your last nine wallpapers, newest first. Click one to open it in Photos; right-click it to put it back on the desktop.", L, 50, inner, 36).gray = true
+	sw.label(paneRecent, idRecentHint, "Your last nine wallpapers, newest first. Click one to see it full size; right-click it to put it back on the desktop.", L, 50, inner, 36).gray = true
 	for i := 0; i < recentCount; i++ {
 		col, row := i%3, i/3
 		x, y := L+col*150, 92+row*138
@@ -467,6 +467,10 @@ func (sw *settingsWindow) place() {
 		a.mu.Unlock()
 		const monitorDefaultToNull = 0
 		if m, _, _ := pMonitorFromPoint.Call(uintptr(uint32(x+40))|uintptr(uint32(y+20))<<32, monitorDefaultToNull); saved && m != 0 {
+			// keep all of it on that screen (it may have grown, or the screen shrunk)
+			wk, wr := monitorInfo(m).Work, windowRect(sw.hwnd)
+			x = max(min(x, wk.Right-wr.W()), wk.Left)
+			y = max(min(y, wk.Bottom-wr.H()), wk.Top)
 			pSetWindowPos.Call(uintptr(sw.hwnd), 0, uintptr(x), uintptr(y), 0, 0, SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE)
 			return
 		}

@@ -155,7 +155,40 @@ func openImages(paths []string) error {
 	if len(paths) == 0 {
 		return nil
 	}
-	return shellOpen(paths[0], "")
+	p := paths[0]
+	// With no working viewer for the type (say the default app was uninstalled),
+	// Windows shows "How do you want to open this file?", which then keeps
+	// taking the foreground from our window. Use the web browser instead, and
+	// File Explorer if there's no browser either.
+	if _, ok := assocExecutable(filepath.Ext(p)); ok {
+		return shellOpen(p, "")
+	}
+	if browser, ok := assocExecutable("https"); ok {
+		log.Printf("no picture viewer for %s files; opening it in the web browser", filepath.Ext(p))
+		return shellOpen(browser, `"`+p+`"`)
+	}
+	log.Printf("no picture viewer for %s files; showing it in File Explorer", filepath.Ext(p))
+	revealFile(p)
+	return nil
+}
+
+var pAssocQueryStringW = windows.NewLazySystemDLL("shlwapi.dll").NewProc("AssocQueryStringW")
+
+// assocExecutable is the program Windows opens a file type (".jpg") or
+// protocol ("https") with; false when there's none or it's gone.
+func assocExecutable(assoc string) (string, bool) {
+	const assocStrExecutable = 2
+	buf := make([]uint16, 1024)
+	n := uint32(len(buf))
+	hr, _, _ := pAssocQueryStringW.Call(0, assocStrExecutable, uintptr(unsafe.Pointer(u16(assoc))), uintptr(unsafe.Pointer(u16("open"))), uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n)))
+	exe := windows.UTF16ToString(buf)
+	if int32(hr) < 0 || exe == "" || strings.EqualFold(filepath.Base(exe), "OpenWith.exe") {
+		return "", false
+	}
+	if _, err := os.Stat(exe); err != nil {
+		return "", false
+	}
+	return exe, true
 }
 
 // ---- tray menu pieces

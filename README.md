@@ -80,7 +80,7 @@ only the parts that talk to the system are Windows-specific.
 - **Paused at a glance:** the tray icon gets a small pause mark while changes are paused.
 - **Easy on sign-in:** when started at sign-in it waits 45 seconds before downloading, and it checks
   for updates once a week on its own, saying something only when there's a new version.
-- **The window** has the Mac's tabs plus **Recent**, a 3×3 grid of the last nine pictures (click to open,
+- **The window** has the Mac's tabs plus **Recent**, a 3×3 grid of the last nine pictures (click to see one full size,
   right-click to put one back). There's no Dock, so the "Show in menu bar / Dock" options aren't there;
   open the program again to bring up its window.
 - **Start at login** adds Wallpaper Rotator to *Startup apps* (Task Manager / Settings → Apps → Startup),
