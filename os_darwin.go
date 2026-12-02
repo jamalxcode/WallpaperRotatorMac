@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -117,17 +120,28 @@ func runPlatformTool() bool { return false }
 // menuHeaderAction: the menu's title item opens Settings on the Mac.
 func menuHeaderAction() { showSettings() }
 
-// showSourceHealth: the Mac window doesn't show source problems (yet).
-func showSourceHealth(string) {}
-
 // startupDelay: macOS starts login items when it's ready; no extra wait.
 func startupDelay() time.Duration { return 0 }
 
-// showPausedIcon: the Mac's menu-bar icon stays the same (the menu says Resume).
-func showPausedIcon(bool) {}
+var pausedIcon struct {
+	sync.Mutex
+	shown, set bool
+}
 
-// useFahrenheit: the Mac's box shows °C (its clock and calendar are drawn by AppKit).
-func useFahrenheit() bool { return false }
-
-// showDescription: the Mac window doesn't show descriptions (yet).
-func showDescription(string) {}
+// showPausedIcon puts a small pause mark on the menu-bar icon while changes are
+// on hold (paused by hand, or locked / Low Power Mode / hotspot).
+func showPausedIcon(paused bool) {
+	pausedIcon.Lock()
+	defer pausedIcon.Unlock()
+	if pausedIcon.set && pausedIcon.shown == paused {
+		return
+	}
+	pausedIcon.shown, pausedIcon.set = paused, true
+	if !paused {
+		systray.SetIcon(trayIcon())
+		return
+	}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, pausedMark(renderIcon(64)))
+	systray.SetIcon(buf.Bytes())
+}

@@ -159,11 +159,29 @@ static void rule(CGFloat y) {
 	[NSGraphicsContext restoreGraphicsState];
 }
 
+// The clocks and date follow the Mac's region settings (System Settings → General →
+// Date & Time and Language & Region): 12- or 24-hour time and the date's order. Names
+// stay in English to match the rest of the box. Read at each drawing, so a change
+// shows within a minute.
+int wpUses12Hour(void); // platform_darwin.m
+static BOOL uses12Hour(void) { return wpUses12Hour() != 0; }
+
+static NSString *datePattern(void) {
+	// Only the order of day, month and year is taken from the region (its own
+	// punctuation and characters such as 年 wouldn't fit the English names).
+	NSString *p = [NSDateFormatter dateFormatFromTemplate:@"dMMMyyyy" options:0 locale:NSLocale.autoupdatingCurrentLocale];
+	NSUInteger d = [p rangeOfString:@"d"].location, m = [p rangeOfString:@"M"].location, y = [p rangeOfString:@"y"].location;
+	if (d == NSNotFound || m == NSNotFound || y == NSNotFound) return @"EEE d MMM yyyy";
+	if (y < m && y < d) return @"EEE yyyy MMM d";
+	if (m < d) return @"EEE MMM d yyyy";
+	return @"EEE d MMM yyyy";
+}
+
 static NSString *timeIn(NSTimeZone *tz, NSDate *now) {
 	NSDateFormatter *f = [NSDateFormatter new];
-	f.locale = [NSLocale localeWithLocaleIdentifier:@"en_GB"];
+	f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
 	f.timeZone = tz;
-	f.dateFormat = @"HH:mm";
+	f.dateFormat = uses12Hour() ? @"h:mm a" : @"HH:mm";
 	return [f stringFromDate:now];
 }
 
@@ -304,7 +322,7 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	    text(timeIn(NSTimeZone.localTimeZone, now), kPad - 2, 18, -1, attrs(font(46, NSFontWeightSemibold), primary(), 0.5));
 	NSDateFormatter *df = [NSDateFormatter new];
 	df.locale = [NSLocale localeWithLocaleIdentifier:@"en_GB"];
-	df.dateFormat = @"EEE d MMM yyyy";
+	df.dateFormat = datePattern();
 	NSString *city = str(d, @"city");
 	NSString *date = [df stringFromDate:now].uppercaseString;
 	CGFloat dateW = text([NSString stringWithFormat:@"%@ · %@", city, date], kPad, 72, -1,

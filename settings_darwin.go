@@ -212,3 +212,13 @@ func bundlePath() string { return takeCString(C.wcBundlePath()) }
 
 // abortModal closes an open alert so a quit request reaches the app.
 func abortModal() { C.wcAbortModal() }
+
+// showDescription shows a few lines about the current picture (Now Showing).
+func showDescription(text string) {
+	withCString(text, func(t *C.char) { C.wcSetDescription(t) })
+}
+
+// showSourceHealth shows which sources are resting after errors (Sources tab).
+func showSourceHealth(text string) {
+	withCString(text, func(t *C.char) { C.wcSetSourceHealth(t) })
+}

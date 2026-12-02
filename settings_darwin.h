@@ -42,6 +42,10 @@ char *wcAppVersion(void);
 char *wcBundlePath(void);
 void wcSetStatus(const char *title, const char *credit, const char *imagePath, int hasImage, int busy,
                  int canGoBack);
+// A few lines about the current picture (Now Showing); empty hides them.
+void wcSetDescription(const char *text);
+// Sources resting after errors, one per line (Sources tab); empty hides it.
+void wcSetSourceHealth(const char *text);
 // weights: comma-separated 0..5 per source. login: 0 off, 1 on, 2 needs approval, 3 unavailable.
 void wcSetState(int intervalIndex, const char *weights, int paused, int login, int keepRunning,
                 const char *note);

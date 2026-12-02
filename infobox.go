@@ -279,9 +279,9 @@ func (b *infoBox) refreshPrices() bool {
 	}
 	b.data.Markets = markets
 	if built > 0 {
-		b.data.Updated = time.UnixMilli(built).Format("15:04")
+		b.data.Updated = time.UnixMilli(built).Format(clockLayout())
 	} else {
-		b.data.Updated = time.Now().Format("15:04")
+		b.data.Updated = time.Now().Format(clockLayout())
 	}
 	// Any figures at all count as a refresh (missing ones keep their last value);
 	// otherwise one delisted symbol would make it refetch every 2 minutes forever.

@@ -61,7 +61,7 @@ static NSArray<NSString *> *weightNames(void) {
 @property(strong) NSArray<NSString *> *sourceLabels, *intervalLabels;
 @property(strong) WCWindow *window;
 @property(strong) NSImageView *thumb;
-@property(strong) NSTextField *titleLabel, *creditLabel, *noteLabel;
+@property(strong) NSTextField *titleLabel, *creditLabel, *noteLabel, *descLabel, *healthLabel;
 @property(strong) NSButton *prevButton, *nextButton, *banButton, *openButton, *saveButton;
 @property(strong) NSButton *pauseBox, *keepRunningBox, *loginBox, *infoBoxBox;
 @property(strong) NSPopUpButton *intervalPopup;
@@ -76,7 +76,7 @@ static NSArray<NSString *> *weightNames(void) {
 @property NSInteger lastSettingsPane;
 @property int showMenuBar, showDock;
 // last known state, applied whenever the window is (re)built or updated
-@property(copy) NSString *statusTitle, *statusCredit, *imagePath, *shownImagePath, *note;
+@property(copy) NSString *statusTitle, *statusCredit, *imagePath, *shownImagePath, *note, *pictureDescription, *health;
 @property(copy) NSArray<NSNumber *> *weights;
 @property int hasImage, busy, canGoBack, intervalIndex, paused, login, keepRunning;
 @property(copy) NSString *daID, *daStatus;
@@ -147,6 +147,13 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 	self.titleLabel.preferredMaxLayoutWidth = inner;
 	self.creditLabel = label(@"", 12, NO, NSColor.secondaryLabelColor);
 	self.creditLabel.preferredMaxLayoutWidth = inner;
+	// A few lines from the source about the picture, when it gave any.
+	self.descLabel = label(@"", 12, NO, NSColor.secondaryLabelColor);
+	self.descLabel.preferredMaxLayoutWidth = inner;
+	self.descLabel.maximumNumberOfLines = 4;
+	self.descLabel.lineBreakMode = NSLineBreakByWordWrapping;
+	self.descLabel.cell.truncatesLastVisibleLine = YES;
+	self.descLabel.hidden = YES;
 
 	self.prevButton = [self button:@"◀ Previous" action:@selector(previous:)];
 	self.prevButton.accessibilityLabel = @"Previous Wallpaper";
@@ -164,13 +171,15 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 		self.thumb,
 		self.titleLabel,
 		self.creditLabel,
+		self.descLabel,
 		row(@[ self.prevButton, self.nextButton, self.banButton ]),
 		row(@[ self.openButton, self.saveButton ]),
 		self.pauseBox,
 		self.noteLabel,
 	]);
 	[nowPane setCustomSpacing:4 afterView:self.titleLabel];
-	[nowPane setCustomSpacing:12 afterView:self.creditLabel];
+	[nowPane setCustomSpacing:8 afterView:self.creditLabel];
+	[nowPane setCustomSpacing:12 afterView:self.descLabel];
 
 	// ---- Sources
 	self.intervalPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
@@ -204,6 +213,11 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 		[self.weightLabels addObject:val];
 		[sourceViews addObject:row(@[ name, s, val ])];
 	}
+	// Sources resting after errors, and until when (empty and hidden when all are fine).
+	self.healthLabel = label(@"", 11, NO, NSColor.systemOrangeColor);
+	self.healthLabel.preferredMaxLayoutWidth = inner;
+	self.healthLabel.hidden = YES;
+	[sourceViews addObject:self.healthLabel];
 	NSStackView *sourcesPane = pane(sourceViews);
 
 	// ---- DeviantArt
@@ -340,6 +354,15 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 	if (!self.window) return;
 	self.titleLabel.stringValue = self.statusTitle ?: @"Starting…";
 	self.creditLabel.stringValue = self.statusCredit ?: @"";
+	NSString *descWas = self.descLabel.stringValue, *healthWas = self.healthLabel.stringValue;
+	self.descLabel.stringValue = self.pictureDescription ?: @"";
+	self.descLabel.toolTip = self.pictureDescription.length ? self.pictureDescription : nil;
+	self.descLabel.hidden = self.pictureDescription.length == 0;
+	self.healthLabel.stringValue = self.health.length ? [@"Resting after errors:\n" stringByAppendingString:self.health] : @"";
+	self.healthLabel.hidden = self.health.length == 0;
+	// Their height changes with the text, so refit the window when it does.
+	if (![descWas isEqualToString:self.descLabel.stringValue] || ![healthWas isEqualToString:self.healthLabel.stringValue])
+		dispatch_async(dispatch_get_main_queue(), ^{ [self fitWindow]; });
 	// Decoded only while the window is on screen (show calls apply again); it used
 	// to decode every new picture on the main thread even with the window closed.
 	if (self.window.visible && ![self.shownImagePath isEqualToString:self.imagePath ?: @""]) {
@@ -696,6 +719,26 @@ void wcSetStatus(const char *title, const char *credit, const char *imagePath, i
 		gController.hasImage = hasImage;
 		gController.busy = busy;
 		gController.canGoBack = canGoBack;
+		[gController apply];
+	});
+	}
+}
+
+void wcSetDescription(const char *text) {
+	@autoreleasepool {
+	NSString *t = str(text);
+	onMain(^{
+		gController.pictureDescription = t;
+		[gController apply];
+	});
+	}
+}
+
+void wcSetSourceHealth(const char *text) {
+	@autoreleasepool {
+	NSString *t = str(text);
+	onMain(^{
+		gController.health = t;
 		[gController apply];
 	});
 	}

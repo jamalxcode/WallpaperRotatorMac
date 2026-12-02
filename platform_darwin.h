@@ -34,3 +34,7 @@ unsigned char *wpThumbRGBA(const char *path, int maxPx, int *w, int *h);
 // as a JPEG. Pictures already about that size are left alone. Returns 1 if it
 // shrank the file, 0 if not, -1 on error.
 int wpFitToScreens(const char *path);
+// 1 when the user has chosen Fahrenheit (System Settings → General → Language & Region).
+int wpUseFahrenheit(void);
+// 1 when the clock is set to 12-hour time (System Settings → General → Date & Time).
+int wpUses12Hour(void);

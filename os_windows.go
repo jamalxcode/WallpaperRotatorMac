@@ -4,10 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"image"
-	"image/color"
 	"log"
-	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -385,31 +382,3 @@ func showPausedIcon(paused bool) {
 	}
 }
 
-// pausedMark draws a pause sign (two bars on a dark disc) in the icon's corner.
-func pausedMark(img *image.NRGBA) *image.NRGBA {
-	s := img.Bounds().Dx()
-	r := float64(s) * 0.27
-	cx, cy := float64(s)-r-0.5, float64(s)-r-0.5
-	for y := 0; y < s; y++ {
-		for x := 0; x < s; x++ {
-			dx, dy := float64(x)+0.5-cx, float64(y)+0.5-cy
-			d := math.Hypot(dx, dy)
-			if d > r+0.5 {
-				continue
-			}
-			a := math.Min(1, r+0.5-d) // soft edge
-			c := color.NRGBA{30, 30, 34, 255}
-			bw, bh, gap := r*0.28, r*1.0, r*0.22
-			if math.Abs(dy) <= bh/2 && (math.Abs(dx+gap+bw/2) <= bw/2 || math.Abs(dx-gap-bw/2) <= bw/2) {
-				c = color.NRGBA{255, 255, 255, 255}
-			}
-			o := img.PixOffset(x, y)
-			old := img.Pix[o : o+4]
-			for k, v := range []uint8{c.R, c.G, c.B} {
-				old[k] = uint8(float64(v)*a + float64(old[k])*(1-a))
-			}
-			old[3] = uint8(math.Max(float64(old[3]), 255*a))
-		}
-	}
-	return img
-}

@@ -353,3 +353,21 @@ int wpFitToScreens(const char *path) {
 		return 1;
 	}
 }
+
+// The temperature unit the user chose, read the way the system formats one:
+// 0 °C written for the current locale comes out in °F when that's the choice.
+int wpUseFahrenheit(void) {
+	@autoreleasepool {
+		NSMeasurementFormatter *f = [NSMeasurementFormatter new];
+		f.locale = NSLocale.autoupdatingCurrentLocale;
+		NSMeasurement *zero = [[NSMeasurement alloc] initWithDoubleValue:0 unit:NSUnitTemperature.celsius];
+		return [[f stringFromMeasurement:zero] containsString:@"F"];
+	}
+}
+
+int wpUses12Hour(void) {
+	@autoreleasepool {
+		NSString *p = [NSDateFormatter dateFormatFromTemplate:@"j:mm" options:0 locale:NSLocale.autoupdatingCurrentLocale];
+		return [p containsString:@"a"] || [p containsString:@"b"] || [p containsString:@"B"];
+	}
+}

@@ -147,3 +147,15 @@ func cbool(b bool) C.int {
 	}
 	return 0
 }
+
+// useFahrenheit: the info box shows °F when that's the Mac's temperature setting.
+func useFahrenheit() bool { return C.wpUseFahrenheit() != 0 }
+
+// clockLayout is the Go time layout for times the box shows from Go (the prices
+// time), following the Mac's 12- or 24-hour setting like its clocks do.
+func clockLayout() string {
+	if C.wpUses12Hour() != 0 {
+		return "3:04 PM"
+	}
+	return "15:04"
+}
