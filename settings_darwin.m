@@ -234,6 +234,7 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 
 	// ---- General
 	self.loginBox = [self checkbox:@"Start Wallpaper Rotator at login" action:@selector(login:)];
+	self.loginBox.allowsMixedState = YES; // shown half-on when macOS needs approval
 	self.keepRunningBox = [self checkbox:@"Keep changing on Low Power Mode and phone hotspots"
 	                              action:@selector(keepRunning:)];
 	self.menuBarBox = [self checkbox:@"Show in menu bar" action:@selector(presence:)];
@@ -339,7 +340,9 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 	if (!self.window) return;
 	self.titleLabel.stringValue = self.statusTitle ?: @"Starting…";
 	self.creditLabel.stringValue = self.statusCredit ?: @"";
-	if (![self.shownImagePath isEqualToString:self.imagePath ?: @""]) {
+	// Decoded only while the window is on screen (show calls apply again); it used
+	// to decode every new picture on the main thread even with the window closed.
+	if (self.window.visible && ![self.shownImagePath isEqualToString:self.imagePath ?: @""]) {
 		self.shownImagePath = self.imagePath ?: @"";
 		self.thumb.image = self.imagePath.length ? smallCopy(self.imagePath, 1200) : nil; // 2× the 440pt view
 	}
@@ -395,6 +398,7 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 	}
 	[self.window makeKeyAndOrderFront:nil];
 	[self.window orderFrontRegardless]; // menu-bar apps aren't always allowed to come forward
+	[self apply];                        // the picture isn't loaded while the window is hidden
 }
 
 - (void)next:(id)s { goSettingsAction(WCActionNext, 0, 0); }
@@ -432,8 +436,10 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 - (void)keepRunning:(NSButton *)b { goSettingsAction(WCActionKeepRunning, 0, [self on:b]); }
 - (void)infoBox:(NSButton *)b { goSettingsAction(WCActionInfoBox, 0, [self on:b]); }
 - (void)login:(NSButton *)b {
-	// a "mixed" (needs approval) box cycles to on; treat anything but off as on
-	goSettingsAction(WCActionLogin, 0, b.state != NSControlStateValueOff);
+	// Decided from the real state, not the box's own cycling: on → off; off or
+	// "needs approval" → on (which opens Login Items for approval).
+	goSettingsAction(WCActionLogin, 0, self.login != 1);
+	[self apply];
 }
 - (void)skipAI:(NSButton *)b { goSettingsAction(WCActionSkipAI, 0, [self on:b]); }
 - (void)daRemove:(id)s { goSettingsAction(WCActionRemoveDeviantKeys, 0, 0); }
@@ -635,6 +641,7 @@ static void installMenus(WCController *c) {
 }
 
 void wcInit(const char *sourceLabels, const char *intervalLabels) {
+	@autoreleasepool {
 	NSArray *src = [str(sourceLabels) componentsSeparatedByString:@"\n"];
 	NSArray *iv = [str(intervalLabels) componentsSeparatedByString:@"\n"];
 	onMain(^{
@@ -646,6 +653,7 @@ void wcInit(const char *sourceLabels, const char *intervalLabels) {
 		installMenus(gController);
 		if (gShowWhenReady) dispatch_async(dispatch_get_main_queue(), ^{ [gController showPane:0]; });
 	});
+	}
 }
 
 void wcShow(int pane) {
@@ -679,6 +687,7 @@ void wcSetPresence(int menuBar, int dock) {
 
 void wcSetStatus(const char *title, const char *credit, const char *imagePath, int hasImage, int busy,
                  int canGoBack) {
+	@autoreleasepool {
 	NSString *t = str(title), *c = str(credit), *p = str(imagePath);
 	onMain(^{
 		gController.statusTitle = t;
@@ -689,10 +698,12 @@ void wcSetStatus(const char *title, const char *credit, const char *imagePath, i
 		gController.canGoBack = canGoBack;
 		[gController apply];
 	});
+	}
 }
 
 void wcSetState(int intervalIndex, const char *weights, int paused, int login, int keepRunning,
                 const char *note) {
+	@autoreleasepool {
 	NSMutableArray<NSNumber *> *ws = [NSMutableArray array];
 	for (NSString *part in [str(weights) componentsSeparatedByString:@","]) {
 		if (part.length) [ws addObject:@(part.intValue)];
@@ -707,9 +718,11 @@ void wcSetState(int intervalIndex, const char *weights, int paused, int login, i
 		gController.note = n;
 		[gController apply];
 	});
+	}
 }
 
 void wcSetDeviantArt(const char *clientID, int hasSecret, int skipAI, const char *status) {
+	@autoreleasepool {
 	NSString *i = str(clientID), *st = str(status);
 	onMain(^{
 		gController.daID = i;
@@ -718,14 +731,17 @@ void wcSetDeviantArt(const char *clientID, int hasSecret, int skipAI, const char
 		gController.daStatus = st;
 		[gController apply];
 	});
+	}
 }
 
 void wcSetDeviantStatus(const char *status) {
+	@autoreleasepool {
 	NSString *st = str(status);
 	onMain(^{
 		gController.daStatus = st;
 		[gController apply];
 	});
+	}
 }
 
 void wcInstallReopenHandlers(void) {
@@ -742,10 +758,12 @@ void wcInstallReopenHandlers(void) {
 }
 
 void wcPostShowToRunningInstance(void) {
+	@autoreleasepool {
 	[[NSDistributedNotificationCenter defaultCenter] postNotificationName:kShowNotification
 	                                                               object:nil
 	                                                             userInfo:nil
 	                                                   deliverImmediately:YES];
+	}
 }
 
 int wcAlert(const char *title, const char *message, const char *b1, const char *b2, const char *b3) {
@@ -755,7 +773,7 @@ int wcAlert(const char *title, const char *message, const char *b1, const char *
 	if (b2) [buttons addObject:str(b2)];
 	if (b3) [buttons addObject:str(b3)];
 	__block NSModalResponse r = NSAlertFirstButtonReturn;
-	dispatch_sync(dispatch_get_main_queue(), ^{
+	void (^show)(void) = ^{
 		NSAlert *a = [[NSAlert alloc] init];
 		a.messageText = t;
 		a.informativeText = m;
@@ -764,8 +782,29 @@ int wcAlert(const char *title, const char *message, const char *b1, const char *
 		if (buttons.count > 1) a.buttons.lastObject.keyEquivalent = @"\033";
 		[NSApp activateIgnoringOtherApps:YES];
 		r = [a runModal];
-	});
+	};
+	if ([NSThread isMainThread]) {
+		show();
+	} else {
+		// Not a block on the main dispatch queue: while a main-queue block runs its
+		// modal loop, the queue stalls, and with it every UI update and wallpaper
+		// change until the alert is closed. A run-loop block doesn't have that problem.
+		dispatch_semaphore_t done = dispatch_semaphore_create(0);
+		CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
+			show();
+			dispatch_semaphore_signal(done);
+		});
+		CFRunLoopWakeUp(CFRunLoopGetMain());
+		dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+	}
+	if (r < NSAlertFirstButtonReturn) return (int)buttons.count; // closed another way (quit): the last button
 	return (int)(r - NSAlertFirstButtonReturn) + 1;
+}
+
+// Ends an open alert so the app can quit (stopping the app during a modal loop
+// would only stop the alert). Safe to call from any thread.
+void wcAbortModal(void) {
+	if (NSApp.modalWindow) [NSApp abortModal];
 }
 
 char *wcAppVersion(void) {
@@ -881,6 +920,7 @@ static WCRecentGrid *gRecentGrid;
 static NSMenuItem *gRecentItem;
 
 void wcSetRecent(const char *anchor, const char *paths, const char *titles) {
+	@autoreleasepool {
 	NSString *a = str(anchor);
 	NSArray *ps = [str(paths) componentsSeparatedByString:@"\n"];
 	NSArray *ts = [str(titles) componentsSeparatedByString:@"\n"];
@@ -907,6 +947,7 @@ void wcSetRecent(const char *anchor, const char *paths, const char *titles) {
 		gRecentItem.hidden = ps.count == 0;
 		label.hidden = ps.count == 0;
 	});
+	}
 }
 
 // Keeps the General tab's info box checkbox in step (called by infobox_darwin.m on the main thread).

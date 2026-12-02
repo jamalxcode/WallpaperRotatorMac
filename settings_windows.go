@@ -84,8 +84,9 @@ const (
 )
 
 const (
-	winW = 500 // client size in DIPs
-	winH = 512
+	thumbW, thumbH = 440, 248 // the current picture, in DIPs
+	winW           = 500      // client size in DIPs
+	winH           = 512
 )
 
 type fontKind int
@@ -124,10 +125,11 @@ type settingsState struct {
 }
 
 type thumbBitmap struct {
-	src image.Image // decoded small copy, kept to redraw at a new size
-	bmp windows.Handle
-	w   int
-	h   int
+	src   image.Image // decoded small copy, kept to redraw at a new size
+	ready *image.RGBA // already scaled to the control (made off the UI thread)
+	bmp   windows.Handle
+	w     int
+	h     int
 }
 
 type settingsWindow struct {
@@ -152,6 +154,7 @@ type settingsWindow struct {
 	recentGen   int // newest loadRecent call; older ones are dropped
 	sentWeights map[int]int
 	shown       atomic.Uintptr // hwnd, readable from any goroutine (alert's owner)
+	dpiNow      atomic.Int32   // the window's DPI, for scaling thumbnails off the UI thread
 }
 
 var settingsWin = &settingsWindow{
@@ -215,6 +218,7 @@ func (sw *settingsWindow) build() {
 	}
 	sw.shown.Store(uintptr(sw.hwnd))
 	sw.dpi = dpiFor(sw.hwnd)
+	sw.dpiNow.Store(int32(sw.dpi))
 
 	tab := sw.add(-1, "SysTabControl32", "", WS_TABSTOP|WS_CLIPSIBLINGS, 0, idTab, 10, 8, winW-20, 30)
 	for i, n := range paneNames {
@@ -224,7 +228,7 @@ func (sw *settingsWindow) build() {
 
 	const L, inner = 30, 440
 	// ---- Now Showing
-	sw.add(paneNow, "STATIC", "", SS_OWNERDRAW|SS_NOTIFY, 0, idThumb, L, 50, inner, 248)
+	sw.add(paneNow, "STATIC", "", SS_OWNERDRAW|SS_NOTIFY, 0, idThumb, L, 50, thumbW, thumbH)
 	sw.label(paneNow, idTitle, "", L, 306, inner, 42).font = fontTitle
 	c := sw.label(paneNow, idCredit, "", L, 348, inner, 20)
 	c.gray = true
@@ -396,6 +400,7 @@ func (sw *settingsWindow) show(pane int) {
 	}
 	pSetForegroundWindow.Call(uintptr(sw.hwnd))
 	pBringWindowToTop.Call(uintptr(sw.hwnd))
+	sw.applyRecent() // the grid isn't drawn while the window is hidden
 }
 
 func (sw *settingsWindow) hide() {
@@ -453,7 +458,7 @@ func (sw *settingsWindow) apply() {
 		if i < len(s.weights) {
 			w = min(max(s.weights[i], 0), 5)
 		}
-		sendMessage(sw.byID[idSrcSlider0+i].hwnd, TBM_SETPOS, 1, uintptr(w))
+		setSlider(sw.byID[idSrcSlider0+i].hwnd, w)
 		sw.sentWeights[i] = w
 		sw.set(idSrcValue0+i, weightNames[w])
 	}
@@ -485,7 +490,7 @@ func (sw *settingsWindow) apply() {
 		sw.set(idFolderLabel, "Pictures are kept in the app's folder: "+s.folder)
 	}
 	sw.enable(idFolderDefault, s.customFolder)
-	sendMessage(sw.byID[idInfoPos].hwnd, TBM_SETPOS, 1, uintptr(int(math.Round(s.infoShift/0.05))+6))
+	setSlider(sw.byID[idInfoPos].hwnd, int(math.Round(s.infoShift/0.05))+6)
 	pInvalidateRect.Call(uintptr(sw.byID[idThumb].hwnd), 0, 0)
 }
 
@@ -502,10 +507,16 @@ func (sw *settingsWindow) loadThumb(path string) {
 	}
 	sw.thumbPath = path
 	sw.mu.Unlock()
+	dpi := int(sw.dpiNow.Load())
 	go func() {
 		var img image.Image
+		var ready *image.RGBA
 		if path != "" {
 			img, _ = smallImage(path, 1000)
+		}
+		if img != nil && dpi > 0 { // scale here, not on the window's thread
+			px := func(v int) int { return (v*dpi + 48) / 96 }
+			ready = thumbImage(img, px(thumbW), px(thumbH), false, int32(px(8)))
 		}
 		uiDo(func() {
 			sw.mu.Lock()
@@ -515,6 +526,7 @@ func (sw *settingsWindow) loadThumb(path string) {
 				return
 			}
 			sw.thumb.setSource(img)
+			sw.thumb.ready = ready
 			sw.renderThumb(&sw.thumb, idThumb, false)
 		})
 	}()
@@ -578,7 +590,8 @@ func (sw *settingsWindow) loadRecent(paths, titles []string) {
 }
 
 func (sw *settingsWindow) applyRecent() {
-	if sw.hwnd == 0 {
+	// Drawn only while the Recent tab is on screen (it's redrawn when opened).
+	if sw.hwnd == 0 || sw.pane != paneRecent || sw.visibleHandle() == 0 {
 		return
 	}
 	for i := range sw.recent {
@@ -611,8 +624,8 @@ func (sw *settingsWindow) rescaleThumbs() {
 	sw.renderThumb(&sw.thumb, idThumb, false)
 	for i := range sw.recent {
 		sw.recent[i].free()
-		sw.renderThumb(&sw.recent[i], idRecent0+i, true)
 	}
+	sw.applyRecent() // only if the Recent tab is showing
 }
 
 // renderThumb scales the picture into a bitmap the size of its control: whole
@@ -628,7 +641,18 @@ func (sw *settingsWindow) renderThumb(t *thumbBitmap, id int, fill bool) {
 		return
 	}
 	cw, ch := int(sw.px(c.w)), int(sw.px(c.h))
-	b := t.src.Bounds()
+	canvas := t.ready
+	t.ready = nil
+	if canvas == nil || canvas.Bounds().Dx() != cw || canvas.Bounds().Dy() != ch {
+		canvas = thumbImage(t.src, cw, ch, fill, sw.px(8))
+	}
+	t.bmp, t.w, t.h = dibFromRGBA(canvas, false), cw, ch
+}
+
+// thumbImage scales a picture into a cw×ch rounded tile: whole (letterboxed),
+// or filling and cropped for the grid.
+func thumbImage(src image.Image, cw, ch int, fill bool, radius int32) *image.RGBA {
+	b := src.Bounds()
 	k := min(float64(cw)/float64(b.Dx()), float64(ch)/float64(b.Dy()))
 	if fill {
 		k = max(float64(cw)/float64(b.Dx()), float64(ch)/float64(b.Dy()))
@@ -638,9 +662,9 @@ func (sw *settingsWindow) renderThumb(t *thumbBitmap, id int, fill bool) {
 	bg := image.NewUniform(color.RGBA{0xE6, 0xE6, 0xE8, 0xFF})
 	xdraw.Draw(canvas, canvas.Bounds(), bg, image.Point{}, xdraw.Src)
 	r := image.Rect((cw-dw)/2, (ch-dh)/2, (cw-dw)/2+dw, (ch-dh)/2+dh)
-	xdraw.CatmullRom.Scale(canvas, r, t.src, b, xdraw.Over, nil)
-	roundCorners(canvas, sw.px(8), color.RGBA{0xFF, 0xFF, 0xFF, 0xFF})
-	t.bmp, t.w, t.h = dibFromRGBA(canvas, false), cw, ch
+	xdraw.CatmullRom.Scale(canvas, r, src, b, xdraw.Over, nil)
+	roundCorners(canvas, radius, color.RGBA{0xFF, 0xFF, 0xFF, 0xFF})
+	return canvas
 }
 
 // roundCorners paints the corners outside a rounded rectangle in bg.
@@ -755,7 +779,7 @@ func (sw *settingsWindow) proc(h windows.HWND, msg uint32, w, l uintptr) uintptr
 	case WM_HSCROLL:
 		if c := sw.ctlByHandle(windows.HWND(l)); c != nil && c.id == idInfoPos {
 			const tbEndTrack = 8
-			if loword(w) == tbEndTrack {
+			if sliderCommitted(loword(w), tbEndTrack) {
 				v := float64(int(sendMessage(c.hwnd, TBM_GETPOS, 0, 0))-6) * 0.05
 				sw.state.infoShift = v
 				act(func(a *App) { a.SetInfoBoxShift(v) })
@@ -767,7 +791,7 @@ func (sw *settingsWindow) proc(h windows.HWND, msg uint32, w, l uintptr) uintptr
 			v := int(sendMessage(c.hwnd, TBM_GETPOS, 0, 0))
 			sw.set(idSrcValue0+i, weightNames[min(max(v, 0), 5)])
 			const tbEndTrack = 8
-			if loword(w) == tbEndTrack && sw.sentWeights[i] != v {
+			if sliderCommitted(loword(w), tbEndTrack) && sw.sentWeights[i] != v {
 				sw.sentWeights[i] = v
 				act(func(a *App) {
 					if i < len(a.sources) {
@@ -796,6 +820,7 @@ func (sw *settingsWindow) proc(h windows.HWND, msg uint32, w, l uintptr) uintptr
 		return 0
 	case WM_DPICHANGED:
 		sw.dpi = int(hiword(w))
+		sw.dpiNow.Store(int32(sw.dpi))
 		r := (*RECT)(unsafe.Pointer(l))
 		pSetWindowPos.Call(uintptr(h), 0, uintptr(r.Left), uintptr(r.Top), uintptr(r.W()), uintptr(r.H()), SWP_NOZORDER|SWP_NOACTIVATE)
 		sw.layout()
@@ -928,3 +953,20 @@ func (sw *settingsWindow) recentMenu(i int) {
 
 func sqrt(v float64) float64    { return math.Sqrt(v) }
 func trimSpace(s string) string { return strings.TrimSpace(s) }
+
+// sliderCommitted: a drag ends with TB_ENDTRACK, but the mouse wheel and the
+// keyboard send a single step (TB_LINEUP … TB_BOTTOM) that is the final value.
+func sliderCommitted(code uint32, endTrack uint32) bool {
+	const tbThumbTrack = 5
+	return code == endTrack || code != tbThumbTrack && code < endTrack
+}
+
+var pGetCapture = user32.NewProc("GetCapture")
+
+// setSlider moves a slider, unless the user is dragging it right now.
+func setSlider(h windows.HWND, v int) {
+	if c, _, _ := pGetCapture.Call(); windows.HWND(c) == h {
+		return
+	}
+	sendMessage(h, TBM_SETPOS, 1, uintptr(v))
+}

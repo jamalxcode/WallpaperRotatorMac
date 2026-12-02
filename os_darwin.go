@@ -99,3 +99,10 @@ func savedDirLabel() string { return strings.Replace(savedPicturesDir(), home, "
 
 // infoBoxShiftChanged: the Mac's info box stays centred (the setting is Windows-only).
 func infoBoxShiftChanged(float64) {}
+
+// quitApp ends the app. An open alert is closed first: stopping the app during
+// its modal loop would only stop the alert and leave the app running.
+func quitApp() {
+	abortModal()
+	systray.Quit()
+}

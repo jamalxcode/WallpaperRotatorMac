@@ -166,7 +166,9 @@ func releaseHighlights(body string) string {
 }
 
 func downloadTo(u, path string) error {
-	req, err := http.NewRequest("GET", u, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
 		return err
 	}

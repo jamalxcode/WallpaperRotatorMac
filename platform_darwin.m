@@ -41,6 +41,7 @@ static NSString *applyToAllScreens(NSURL *url) {
 }
 
 char *wpSetWallpaper(const char *path) {
+	@autoreleasepool {
 	__block NSString *errMsg = nil;
 	NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
 	void (^work)(void) = ^{
@@ -50,6 +51,7 @@ char *wpSetWallpaper(const char *path) {
 	if ([NSThread isMainThread]) work();
 	else dispatch_sync(dispatch_get_main_queue(), work);
 	return errMsg ? strdup(errMsg.UTF8String) : NULL;
+	}
 }
 
 void wpStartSpaceWatcher(void) {
@@ -129,6 +131,7 @@ void wpStartSystemMonitor(void) {
 // ------------------------------------------------------------------ login item
 
 int wpLoginStatus(void) {
+	@autoreleasepool {
 	if (@available(macOS 13.0, *)) {
 		switch (SMAppService.mainAppService.status) {
 		case SMAppServiceStatusEnabled: return 1;
@@ -138,9 +141,11 @@ int wpLoginStatus(void) {
 		}
 	}
 	return 3;
+	}
 }
 
 char *wpLoginSet(int on) {
+	@autoreleasepool {
 	if (@available(macOS 13.0, *)) {
 		NSError *e = nil;
 		BOOL ok = on ? [SMAppService.mainAppService registerAndReturnError:&e]
@@ -149,6 +154,7 @@ char *wpLoginSet(int on) {
 		return NULL;
 	}
 	return strdup("Start at login needs macOS 13 or later");
+	}
 }
 
 void wpOpenLoginItemsSettings(void) {
@@ -168,6 +174,7 @@ static NSMutableDictionary *kcQuery(const char *account) {
 }
 
 int wpKeychainSet(const char *account, const char *secret) {
+	@autoreleasepool {
 	NSData *data = [[NSString stringWithUTF8String:secret] dataUsingEncoding:NSUTF8StringEncoding];
 	NSMutableDictionary *q = kcQuery(account);
 	OSStatus st = SecItemUpdate((__bridge CFDictionaryRef)q,
@@ -178,9 +185,11 @@ int wpKeychainSet(const char *account, const char *secret) {
 		st = SecItemAdd((__bridge CFDictionaryRef)q, NULL);
 	}
 	return (int)st;
+	}
 }
 
 char *wpKeychainGet(const char *account) {
+	@autoreleasepool {
 	NSMutableDictionary *q = kcQuery(account);
 	q[(__bridge id)kSecReturnData] = @YES;
 	q[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
@@ -189,10 +198,13 @@ char *wpKeychainGet(const char *account) {
 	NSData *data = (__bridge_transfer NSData *)out;
 	NSString *s = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
 	return s ? strdup(s.UTF8String) : NULL;
+	}
 }
 
 void wpKeychainDelete(const char *account) {
+	@autoreleasepool {
 	SecItemDelete((__bridge CFDictionaryRef)kcQuery(account));
+	}
 }
 
 // ------------------------------------------------------------------ Vision check

@@ -42,11 +42,10 @@ func main() {
 	folderErr := useImageFolder(folder)
 	_ = os.MkdirAll(imagesDir(), 0o755)
 	rotateLog(logPath, 2<<20)
-	if lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-		// The file first: a GUI build on Windows has no stderr, and MultiWriter
-		// stops at the first writer that fails.
-		log.SetOutput(io.MultiWriter(lf, quietWriter{os.Stderr}))
-	}
+	openLog()
+	// The file first: a GUI build on Windows has no stderr, and MultiWriter
+	// stops at the first writer that fails.
+	log.SetOutput(io.MultiWriter(logWriter{}, quietWriter{os.Stderr}))
 	// A crash's error and stack go to crash.log (a GUI program has no console to show them).
 	if cf, err := os.OpenFile(filepath.Join(supportDir, "crash.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		_ = debug.SetCrashOutput(cf, debug.CrashOptions{})
@@ -64,13 +63,16 @@ func main() {
 		return
 	}
 
-	a := NewApp()
 	if *once {
+		a := NewApp()
 		runOnce(a, *only, *dry)
+		flushSaves()
 		return
 	}
 
-	// single instance: if already running, ask that copy to show its Settings window
+	// Single instance, checked before any state file is read: after an update the
+	// new copy waits here until the old one has finished saving and quit. If
+	// already running, ask that copy to show its window.
 	if !acquireSingleInstance() {
 		if *imageFolder != "" {
 			// The running copy would overwrite config.json with its own setting.
@@ -81,6 +83,7 @@ func main() {
 		askRunningInstanceToShowSettings()
 		return
 	}
+	a := NewApp()
 	if *imageFolder != "" {
 		a.mu.Lock()
 		a.cfg.ImageFolder = newFolder
@@ -152,6 +155,7 @@ func runOnce(a *App, only string, dry bool) {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
+		flushSaves()
 		os.Exit(1)
 	}
 	fmt.Printf("%s\n  %s · %s [%s]\n  %s\n  %s\n", img.Title, img.Credit, img.Source, img.Kind, img.PageURL, path)

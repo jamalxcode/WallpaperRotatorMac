@@ -100,10 +100,46 @@ type canvas struct {
 	fills      *image.RGBA  // text and emoji colours
 }
 
+// lastCanvas is reused by the next drawing of the same size: the box is redrawn
+// every minute, and fresh full-size layers each time made ~100 MB of garbage.
+// Drawing is serialised by renderMu, so one canvas is enough.
+var lastCanvas *canvas
+
 func newCanvas(w, h int, s float64) *canvas {
+	if c := lastCanvas; c != nil && c.w == w && c.h == h {
+		c.s = s
+		clear(c.base.Pix)
+		clear(c.lineShadow.Pix)
+		clear(c.lines.Pix)
+		clear(c.textMask.Pix)
+		clear(c.fills.Pix)
+		return c
+	}
 	r := image.Rect(0, 0, w, h)
-	return &canvas{s: s, w: w, h: h, base: image.NewRGBA(r), lineShadow: image.NewAlpha(r),
+	c := &canvas{s: s, w: w, h: h, base: image.NewRGBA(r), lineShadow: image.NewAlpha(r),
 		lines: image.NewRGBA(r), textMask: image.NewAlpha(r), fills: image.NewRGBA(r)}
+	lastCanvas = c
+	return c
+}
+
+// floatBufs recycles the large float buffers blurs use (also only under renderMu).
+var floatBufs [][]float32
+
+func getFloats(n int) []float32 {
+	for i, b := range floatBufs {
+		if cap(b) >= n {
+			floatBufs = append(floatBufs[:i], floatBufs[i+1:]...)
+			return b[:n]
+		}
+	}
+	return make([]float32, n)
+}
+
+// putFloats returns a buffer from blur or alphaFloats once it's no longer used.
+func putFloats(b []float32) {
+	if len(floatBufs) < 6 {
+		floatBufs = append(floatBufs, b)
+	}
 }
 
 func rgba(r, g, b, a float64) color.RGBA {
@@ -257,16 +293,23 @@ func (c *canvas) dotted(dst draw.Image, x0, y0, x1, y1, on, off float64, col col
 	if l == 0 {
 		return
 	}
+	// Dots are one pixel thick, so they're plain pixel rectangles: drawing each
+	// as a vector shape made thousands of small allocations per redraw.
 	ux, uy := (x1-x0)/l, (y1-y0)/l
-	lw := math.Max(1/c.s, 1/c.s) // one pixel
+	src := image.NewUniform(col)
+	s := c.s
 	for d := 0.0; d < l; d += on + off {
 		e := math.Min(d+on, l)
-		ax, ay, bx, by := x0+ux*d, y0+uy*d, x0+ux*e, y0+uy*e
+		ax, ay, bx, by := (x0+ux*d)*s, (y0+uy*d)*s, (x0+ux*e)*s, (y0+uy*e)*s
+		var r image.Rectangle
 		if ux != 0 { // horizontal
-			c.fillRect(dst, ax, ay-lw/2, bx-ax, lw, col)
+			y := int(math.Floor(ay))
+			r = image.Rect(int(math.Round(ax)), y, max(int(math.Round(bx)), int(math.Round(ax))+1), y+1)
 		} else {
-			c.fillRect(dst, ax-lw/2, ay, lw, by-ay, col)
+			x := int(math.Floor(ax))
+			r = image.Rect(x, int(math.Round(ay)), x+1, max(int(math.Round(by)), int(math.Round(ay))+1))
 		}
+		draw.Draw(dst, r, src, image.Point{}, draw.Over)
 	}
 }
 
@@ -547,7 +590,7 @@ func (c *canvas) drawEmoji(r rune, x, baseline, px float64, dst *image.RGBA, out
 // blur returns a Gaussian-ish blur (three box passes) of an alpha mask as floats 0..1.
 func blur(m *image.Alpha, sigma float64) []float32 {
 	w, h := m.Bounds().Dx(), m.Bounds().Dy()
-	a := make([]float32, w*h)
+	a := getFloats(w * h)
 	for i, v := range m.Pix {
 		a[i] = float32(v) / 255
 	}
@@ -556,7 +599,8 @@ func blur(m *image.Alpha, sigma float64) []float32 {
 	}
 	r := int(math.Round(math.Sqrt(12*sigma*sigma/3+1)-1) / 2)
 	r = max(r, 1)
-	tmp := make([]float32, w*h)
+	tmp := getFloats(w * h)
+	defer putFloats(tmp)
 	for pass := 0; pass < 3; pass++ {
 		boxH(a, tmp, w, h, r)
 		boxV(tmp, a, w, h, r)
@@ -702,7 +746,7 @@ func paintMask(dst *image.RGBA, mask []float32, w, h, dx, dy int, col color.RGBA
 }
 
 func alphaFloats(m *image.Alpha) []float32 {
-	out := make([]float32, len(m.Pix))
+	out := getFloats(len(m.Pix))
 	for i, v := range m.Pix {
 		out[i] = float32(v) / 255
 	}

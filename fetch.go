@@ -32,6 +32,10 @@ const (
 
 	errorBackoff     = 15 * time.Minute
 	rateLimitBackoff = 2 * time.Hour
+	// Network errors (often just "not reconnected yet" after a wake) get a short rest.
+	networkBackoff = time.Minute
+	// Pictures larger than this aren't decoded (memory); 100 MP is far beyond any screen.
+	maxPixels = 100_000_000
 )
 
 var (
@@ -82,7 +86,13 @@ func (f *Fetcher) next(ctx context.Context, src Source) (Image, bool, error) {
 				return c, true, nil
 			}
 		}
-		if refilled || time.Now().Before(f.backoff[name]) {
+		if refilled {
+			// A fresh batch held nothing new (all seen or banned): rest the source
+			// instead of asking its API again on every change.
+			f.backoff[name] = time.Now().Add(errorBackoff)
+			return Image{}, false, nil
+		}
+		if time.Now().Before(f.backoff[name]) {
 			return Image{}, false, nil
 		}
 		cands, err := src.Candidates(ctx)
@@ -94,8 +104,11 @@ func (f *Fetcher) next(ctx context.Context, src Source) (Image, bool, error) {
 		}
 		if err != nil {
 			wait := errorBackoff
-			if strings.Contains(err.Error(), "429") {
+			switch {
+			case isRateLimited(err):
 				wait = rateLimitBackoff
+			case isNetworkError(err):
+				wait = networkBackoff
 			}
 			f.backoff[name] = time.Now().Add(wait)
 			return Image{}, false, fmt.Errorf("%s (pausing it %v): %w", name, wait, err)
@@ -208,14 +221,19 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 				}
 				return c, path, nil
 			}
-			f.seen.Add(c.ID) // don't retry broken/unsuitable ones
+			if !isNetworkError(lastErr) {
+				f.seen.Add(c.ID) // don't retry broken/unsuitable ones (but do after a network hiccup)
+			}
 		}
 	}
 	if lastErr == nil {
-		lastErr = errors.New("no new candidates")
+		// Every source is resting after errors: the caller rotates saved pictures.
+		lastErr = errSourcesResting
 	}
 	return Image{}, "", lastErr
 }
+
+var errSourcesResting = errors.New("every source is resting after errors")
 
 // previewCheck fingerprints the candidate's small preview, so a repeat is
 // skipped for ~20 KB instead of a multi-megabyte download. Only a confirmed
@@ -380,7 +398,11 @@ func download(ctx context.Context, u string, c Image) (string, error) {
 		os.Remove(tmp)
 		return "", err
 	}
-	return path, os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return "", err
+	}
+	return path, nil
 }
 
 // checkImageFile makes sure a download is a readable picture of a usable shape
@@ -394,6 +416,9 @@ func checkImageFile(path string, anyShape bool) error {
 	cfg, _, err := image.DecodeConfig(fh)
 	if err != nil {
 		return fmt.Errorf("%w: not a readable image: %v", errUnsuitable, err)
+	}
+	if cfg.Width*cfg.Height > maxPixels {
+		return fmt.Errorf("%w: too many pixels (%dx%d)", errUnsuitable, cfg.Width, cfg.Height)
 	}
 	if anyShape {
 		if min(cfg.Width, cfg.Height) < 1000 {

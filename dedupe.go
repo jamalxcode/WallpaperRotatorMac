@@ -93,9 +93,7 @@ type HashSet struct {
 
 func loadHashSet(path string, limit int) *HashSet {
 	s := &HashSet{path: path, limit: limit}
-	if b, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(b, &s.hashes)
-	}
+	readJSONFile(path, &s.hashes)
 	return s
 }
 
@@ -123,7 +121,7 @@ func (s *HashSet) Add(h uint64) {
 			s.mu.Lock()
 			b, _ := json.Marshal(s.hashes)
 			s.mu.Unlock()
-			_ = os.WriteFile(s.path, b, 0o644)
+			writeFileSafely(s.path, b)
 		})
 	}
 }

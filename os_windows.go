@@ -288,8 +288,10 @@ func localTZ() string {
 }
 
 // userRegion is the two-letter country set in Windows' region settings, e.g. "KW".
+var pGetUserDefaultGeoName = kernel32.NewProc("GetUserDefaultGeoName")
+
 func userRegion() string {
-	p := kernel32.NewProc("GetUserDefaultGeoName")
+	p := pGetUserDefaultGeoName
 	if p.Find() != nil {
 		return ""
 	}
@@ -299,3 +301,5 @@ func userRegion() string {
 	}
 	return windows.UTF16ToString(buf)
 }
+
+func quitApp() { systray.Quit() }

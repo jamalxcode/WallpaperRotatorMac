@@ -1,6 +1,7 @@
 package main
 
 // windowsZones maps Windows time zone IDs to the main IANA zone for each
+// (current city names, e.g. Kolkata not Calcutta: the weather looks the city up)
 // (CLDR windowsZones.xml, territory "001"). The info box uses the city part
 // for the weather and the time zone label.
 var windowsZones = map[string]string{
@@ -41,7 +42,7 @@ var windowsZones = map[string]string{
 	"E. South America Standard Time":  "America/Sao_Paulo",
 	"SA Eastern Standard Time":        "America/Cayenne",
 	"Argentina Standard Time":         "America/Buenos_Aires",
-	"Greenland Standard Time":         "America/Godthab",
+	"Greenland Standard Time":         "America/Nuuk",
 	"Montevideo Standard Time":        "America/Montevideo",
 	"Magallanes Standard Time":        "America/Punta_Arenas",
 	"Saint Pierre Standard Time":      "America/Miquelon",
@@ -67,7 +68,7 @@ var windowsZones = map[string]string{
 	"Syria Standard Time":             "Asia/Damascus",
 	"West Bank Standard Time":         "Asia/Hebron",
 	"South Africa Standard Time":      "Africa/Johannesburg",
-	"FLE Standard Time":               "Europe/Kiev",
+	"FLE Standard Time":               "Europe/Kyiv",
 	"Israel Standard Time":            "Asia/Jerusalem",
 	"South Sudan Standard Time":       "Africa/Juba",
 	"Kaliningrad Standard Time":       "Europe/Kaliningrad",
@@ -95,13 +96,13 @@ var windowsZones = map[string]string{
 	"Ekaterinburg Standard Time":      "Asia/Yekaterinburg",
 	"Pakistan Standard Time":          "Asia/Karachi",
 	"Qyzylorda Standard Time":         "Asia/Qyzylorda",
-	"India Standard Time":             "Asia/Calcutta",
+	"India Standard Time":             "Asia/Kolkata",
 	"Sri Lanka Standard Time":         "Asia/Colombo",
-	"Nepal Standard Time":             "Asia/Katmandu",
+	"Nepal Standard Time":             "Asia/Kathmandu",
 	"Central Asia Standard Time":      "Asia/Almaty",
 	"Bangladesh Standard Time":        "Asia/Dhaka",
 	"Omsk Standard Time":              "Asia/Omsk",
-	"Myanmar Standard Time":           "Asia/Rangoon",
+	"Myanmar Standard Time":           "Asia/Yangon",
 	"SE Asia Standard Time":           "Asia/Bangkok",
 	"Altai Standard Time":             "Asia/Barnaul",
 	"W. Mongolia Standard Time":       "Asia/Hovd",
@@ -185,7 +186,7 @@ var windowsZonesByRegion = map[string]string{
 	"Mountain Standard Time|CA":          "America/Edmonton",
 	"China Standard Time|HK":             "Asia/Hong_Kong",
 	"China Standard Time|MO":             "Asia/Macau",
-	"SE Asia Standard Time|VN":           "Asia/Saigon",
+	"SE Asia Standard Time|VN":           "Asia/Ho_Chi_Minh",
 	"SE Asia Standard Time|ID":           "Asia/Jakarta",
 	"Singapore Standard Time|MY":         "Asia/Kuala_Lumpur",
 	"Singapore Standard Time|PH":         "Asia/Manila",
@@ -205,5 +206,5 @@ var windowsZonesByRegion = map[string]string{
 	"Central America Standard Time|SV":   "America/El_Salvador",
 	"Central America Standard Time|HN":   "America/Tegucigalpa",
 	"AUS Eastern Standard Time|AU":       "Australia/Sydney",
-	"India Standard Time|IN":             "Asia/Calcutta",
+	"India Standard Time|IN":             "Asia/Kolkata",
 }

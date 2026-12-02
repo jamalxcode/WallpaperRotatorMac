@@ -283,7 +283,9 @@ func (b *infoBox) refreshPrices() bool {
 	} else {
 		b.data.Updated = time.Now().Format("15:04")
 	}
-	return ok == len(infoSymbols)
+	// Any figures at all count as a refresh (missing ones keep their last value);
+	// otherwise one delisted symbol would make it refetch every 2 minutes forever.
+	return ok > 0
 }
 
 // daySparks fetches each symbol's prices over the last day from Yahoo Finance:
@@ -406,6 +408,9 @@ func pickYield(f *heatFile, sym, id string) (infoMarket, bool) {
 }
 
 func formatPrice(p float64) string {
+	if p < 0 { // oil went below zero in April 2020
+		return "-" + formatPrice(-p)
+	}
 	switch {
 	case p >= 10000:
 		return commas(fmt.Sprintf("%.0f", p))
@@ -414,6 +419,17 @@ func formatPrice(p float64) string {
 	default:
 		return fmt.Sprintf("%.4g", p)
 	}
+}
+
+var nyOnce struct {
+	sync.Once
+	loc *time.Location
+}
+
+// newYork is the NYSE's time zone, loaded once (it's parsed from tzdata each time).
+func newYork() *time.Location {
+	nyOnce.Do(func() { nyOnce.loc, _ = time.LoadLocation("America/New_York") })
+	return nyOnce.loc
 }
 
 // commas puts thousands separators in a plain decimal number.
@@ -460,6 +476,10 @@ func (b *infoBox) refreshWeather() bool {
 		return true
 	}
 	if located != city {
+		// A new place: don't show the old place's weather under its name meanwhile.
+		b.mu.Lock()
+		b.data.Temp, b.data.Range, b.data.Icon = "", "", ""
+		b.mu.Unlock()
 		var g struct {
 			Results []struct {
 				Latitude    float64 `json:"latitude"`
@@ -574,8 +594,8 @@ var (
 )
 
 func usMarketStatus(now time.Time) string {
-	ny, err := time.LoadLocation("America/New_York")
-	if err != nil {
+	ny := newYork()
+	if ny == nil {
 		return ""
 	}
 	t := now.In(ny)

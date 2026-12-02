@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
@@ -157,7 +158,7 @@ func aicJSON(ctx context.Context, u string, v any) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("GET %s: %s", u, resp.Status)
+		return &httpStatusError{URL: u, Code: resp.StatusCode, Status: resp.Status}
 	}
 	return decodeJSON(resp.Body, v)
 }
@@ -186,6 +187,9 @@ var (
 func (APOD) Candidates(ctx context.Context) ([]Image, error) {
 	first := time.Date(2010, 1, 1, 0, 0, 0, 0, time.UTC)
 	days := int(time.Since(first).Hours()/24) - 1
+	if days < 1 {
+		return nil, errors.New("the computer's clock is set before 2010")
+	}
 	var out []Image
 	var lastErr error
 	for try := 0; try < 6 && len(out) < 2; try++ {
@@ -381,7 +385,7 @@ func getText(ctx context.Context, u string, limit int64) (string, string, error)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return "", "", fmt.Errorf("GET %s: %s", u, resp.Status)
+		return "", "", &httpStatusError{URL: u, Code: resp.StatusCode, Status: resp.Status}
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit))
 	return string(b), resp.Request.URL.String(), err

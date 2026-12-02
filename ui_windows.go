@@ -3,11 +3,11 @@ package main
 import (
 	"encoding/binary"
 	"log"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"fyne.io/systray"
@@ -33,6 +33,7 @@ var ui struct {
 	queue             []func()
 	control           windows.HWND
 	msgShow           uint32 // registered: a second copy asks us to show the window
+	threadID          atomic.Uint32
 	msgTaskbarCreated uint32
 }
 
@@ -47,6 +48,10 @@ func uiDo(f func()) {
 
 // uiCall runs f on the UI thread and waits for it.
 func uiCall(f func()) {
+	if windows.GetCurrentThreadId() == ui.threadID.Load() {
+		f() // already on the UI thread: queueing would wait forever
+		return
+	}
 	done := make(chan struct{})
 	uiDo(func() { f(); close(done) })
 	<-done
@@ -73,7 +78,11 @@ func uiThread() {
 		log.Print("UI: ", err)
 	}
 	// A real (never shown) top-level window, so it hears about sign-out and shutdown too.
+	ui.threadID.Store(windows.GetCurrentThreadId())
 	ui.control = createWindow(WS_EX_TOOLWINDOW, controlClass, appName, WS_POPUP, 0, 0, 0, 0, 0, 0)
+	if ui.control == 0 {
+		log.Print("UI: couldn't create the control window; the window and info box won't work")
+	}
 	registerPowerNotifications(ui.control)
 
 	close(ui.ready)
@@ -125,8 +134,8 @@ func controlProc(h windows.HWND, msg uint32, w, l uintptr) uintptr {
 	case wmTimeChange: // the clock was set, or the time zone changed
 		theInfoBoxWin.redraw()
 		return 0
-	case WM_DISPLAYCHANGE:
-		theInfoBoxWin.place()
+	case WM_DISPLAYCHANGE, WM_SETTINGCHANGE, WM_DPICHANGED: // resolution, scale, work area
+		theInfoBoxWin.place() // redraws are coalesced, so bursts cost one
 		return 0
 	case WM_QUERYENDSESSION:
 		return 1
@@ -152,8 +161,20 @@ func controlProc(h windows.HWND, msg uint32, w, l uintptr) uintptr {
 
 // settingsInit prepares the window; it opens now unless Windows started the app at sign-in.
 func settingsInit(sourceLabels, intervalLabels []string) {
-	_ = os.Remove(exePath() + ".old") // left by an update
-	keepLoginPathCurrent()
+	cleanUpdateLeftovers()
+	if !runningFromTemp() {
+		keepLoginPathCurrent()
+	}
+	registerRestart()
+	go ensureStartMenuShortcut()
+	if a := theApp; a != nil {
+		a.mu.Lock()
+		shown := a.cfg.TrayIconShown
+		a.mu.Unlock()
+		if !shown {
+			showTrayIconOnce(func() { a.update(func(c *Config) { c.TrayIconShown = true }) })
+		}
+	}
 	if a := theApp; a != nil {
 		a.mu.Lock()
 		shift := a.cfg.InfoBoxShift
@@ -261,7 +282,12 @@ func bundlePath() string { return exePath() }
 
 // alert shows a modal message from a background goroutine and returns the
 // 1-based index of the button pressed.
+// alertMu shows alerts one at a time (two at once would fight over their owner window).
+var alertMu sync.Mutex
+
 func alert(title, message string, buttons ...string) int {
+	alertMu.Lock()
+	defer alertMu.Unlock()
 	if len(buttons) == 0 {
 		buttons = []string{"OK"}
 	}

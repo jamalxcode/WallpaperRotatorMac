@@ -209,3 +209,6 @@ func appVersion() string {
 }
 
 func bundlePath() string { return takeCString(C.wcBundlePath()) }
+
+// abortModal closes an open alert so a quit request reaches the app.
+func abortModal() { C.wcAbortModal() }

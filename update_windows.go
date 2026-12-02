@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // The Windows release: WallpaperRotator.exe in a zip.
@@ -55,11 +56,11 @@ func installUpdate(zipURL string) error {
 		_ = os.Remove(staged)
 		return fmt.Errorf("couldn't copy into %s: %w", filepath.Dir(exe), err)
 	}
-	if err := os.Rename(exe, old); err != nil {
+	if err := renameRetrying(exe, old); err != nil {
 		_ = os.Remove(staged)
 		return fmt.Errorf("couldn't replace the program: %w", err)
 	}
-	if err := os.Rename(staged, exe); err != nil {
+	if err := renameRetrying(staged, exe); err != nil {
 		_ = os.Rename(old, exe)
 		_ = os.Remove(staged)
 		return fmt.Errorf("couldn't replace the program: %w", err)
@@ -96,10 +97,13 @@ func extractExe(zipPath, dir string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		b, err := io.ReadAll(io.LimitReader(rc, maxUpdate+1))
+		b, err := io.ReadAll(io.LimitReader(rc, maxUpdate+1)) // reading to the end also checks the zip's CRC
 		rc.Close()
 		if err != nil {
 			return "", err
+		}
+		if len(b) > maxUpdate || uint64(len(b)) != f.UncompressedSize64 {
+			return "", errors.New("the update is damaged or too large")
 		}
 		if len(b) < 2 || b[0] != 'M' || b[1] != 'Z' || !bytes.Contains(b, []byte(bundleID)) {
 			return "", errors.New("the download isn't a Wallpaper Rotator program")
@@ -111,4 +115,28 @@ func extractExe(zipPath, dir string) (string, error) {
 		return out, nil
 	}
 	return "", errors.New("the update has no WallpaperRotator.exe")
+}
+
+// renameRetrying renames, trying again for a couple of seconds: antivirus often
+// holds a freshly written program file for a moment.
+func renameRetrying(from, to string) error {
+	var err error
+	for i := 0; i < 10; i++ {
+		if err = os.Rename(from, to); err == nil {
+			return nil
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return err
+}
+
+// cleanUpdateLeftovers removes what an update leaves behind: the old program and
+// temporary download folders (the app quits before it can delete them).
+func cleanUpdateLeftovers() {
+	_ = os.Remove(exePath() + ".old")
+	if dirs, err := filepath.Glob(filepath.Join(os.TempDir(), "wallpaper-rotator-update-*")); err == nil {
+		for _, d := range dirs {
+			_ = os.RemoveAll(d)
+		}
+	}
 }

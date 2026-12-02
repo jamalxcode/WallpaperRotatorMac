@@ -64,11 +64,25 @@ func timeIn(zone string, now time.Time) string {
 	if zone == "" {
 		return now.Format("15:04")
 	}
-	loc, err := time.LoadLocation(zone)
-	if err != nil {
+	loc := cachedLocation(zone)
+	if loc == nil {
 		return "--:--"
 	}
 	return now.In(loc).Format("15:04")
+}
+
+var zoneCache sync.Map // zone name → *time.Location (parsing tzdata each minute is wasteful)
+
+func cachedLocation(zone string) *time.Location {
+	if l, ok := zoneCache.Load(zone); ok {
+		return l.(*time.Location)
+	}
+	l, err := time.LoadLocation(zone)
+	if err != nil {
+		return nil
+	}
+	zoneCache.Store(zone, l)
+	return l
 }
 
 // renderMu lets one drawing run at a time: the cached font faces reuse their
@@ -300,11 +314,17 @@ func (c *canvas) spark(pts []float64, x, y, w, h float64, col color.RGBA) {
 func (c *canvas) compose() *image.RGBA {
 	out := image.NewRGBA(c.base.Bounds())
 	over(out, c.base)
-	paintMask(out, blur(c.lineShadow, 1.2*c.s), c.w, c.h, 0, 0, white(0, 0.6))
+	m := blur(c.lineShadow, 1.2*c.s)
+	paintMask(out, m, c.w, c.h, 0, 0, white(0, 0.6))
+	putFloats(m)
 	over(out, c.lines)
 	outline := dilate(c.textMask, 1.1*c.s)
-	paintMask(out, blur(outline, 3*c.s), c.w, c.h, 0, int(math.Round(c.s)), white(0, 0.9))
-	paintMask(out, alphaFloats(outline), c.w, c.h, 0, 0, white(0, 0.8))
+	m = blur(outline, 3*c.s)
+	paintMask(out, m, c.w, c.h, 0, int(math.Round(c.s)), white(0, 0.9))
+	putFloats(m)
+	m = alphaFloats(outline)
+	paintMask(out, m, c.w, c.h, 0, 0, white(0, 0.8))
+	putFloats(m)
 	over(out, c.fills)
 	return out
 }

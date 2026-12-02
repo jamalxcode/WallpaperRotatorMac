@@ -141,7 +141,7 @@ func updateSystemState(change func(*SystemState)) {
 	theInfoBoxWin.screenChanged(st.Locked || st.ScreensAsleep)
 	sysState.Unlock()
 	if started && f != nil && st != old {
-		go f(st)
+		deliverSystemState(f, st)
 	}
 }
 
@@ -159,7 +159,7 @@ func startSystemMonitor(f func(SystemState)) {
 	sysState.f, sysState.started = f, true
 	st := sysState.st
 	sysState.Unlock()
-	go f(st)
+	deliverSystemState(f, st)
 	go watchNetwork()
 }
 

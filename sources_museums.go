@@ -162,7 +162,7 @@ func (s Smithsonian) Candidates(ctx context.Context) ([]Image, error) {
 		"api_key": {key},
 	}
 	if err := getJSON(ctx, "https://api.si.edu/openaccess/api/v1.0/search?"+q.Encode(), &r); err != nil {
-		if strings.Contains(err.Error(), "429") {
+		if isRateLimited(err) {
 			return nil, fmt.Errorf("daily DEMO_KEY limit reached: %w", err)
 		}
 		return nil, err

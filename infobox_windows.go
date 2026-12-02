@@ -94,7 +94,7 @@ func (b *infoBoxWindow) scheduleTick() {
 		// The data loop often pushed a change (the US market line) a moment ago,
 		// which already redrew this minute's clocks.
 		b.mu.Lock()
-		recent := time.Since(b.lastRedraw) < 20*time.Second
+		recent := !b.lastRedraw.Before(time.Now().Truncate(time.Minute)) // already drawn this minute
 		b.mu.Unlock()
 		if !off && !recent {
 			b.redraw()
@@ -294,6 +294,25 @@ func (b *infoBoxWindow) show(img *image.RGBA, links []linkRect, rect RECT, s flo
 		ownByDesktop(b.hwnd)
 		log.Print("info box: shown just above the desktop")
 	}
+	// Windows that vanished (Explorer restarting can take owned windows with it)
+	// are made again.
+	if b.hwnd != 0 && !isWindow(b.hwnd) {
+		b.hwnd = 0
+	}
+	kept := b.linkWins[:0]
+	for _, l := range b.linkWins {
+		if isWindow(l.hwnd) {
+			kept = append(kept, l)
+		} else {
+			delete(linkWins, l.hwnd)
+		}
+	}
+	b.linkWins = kept
+	if b.hwnd == 0 {
+		b.registerClasses()
+		b.hwnd = createWindow(WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE, infoClass, "Info Box", WS_POPUP, 0, 0, 0, 0, 0, 0)
+		ownByDesktop(b.hwnd)
+	}
 	b.rect, b.scale = rect, s
 	// Desktop ownership is set when a window is made; if the desktop wasn't ready
 	// then (sign-in) or Explorer restarted, set it again.
@@ -366,31 +385,62 @@ func updateLayered(h windows.HWND, img *image.RGBA, topLevel bool, rect RECT) {
 // ---- the desktop's windows
 
 var enumCB struct {
-	once sync.Once
-	ptr  uintptr
-	f    func(h, l uintptr) uintptr
+	sync.Mutex // one enumeration at a time: the callback reads f
+	once       sync.Once
+	ptr        uintptr
+	f          func(h, l uintptr) uintptr
 }
 
-// windowsCallback reuses one EnumWindows callback (callbacks are limited).
-func windowsCallback(f func(h, l uintptr) uintptr) uintptr {
+// enumWindows calls f for each top-level window (one shared callback, since
+// Windows callbacks are limited) until f returns 0.
+func enumWindows(f func(h, l uintptr) uintptr) {
+	enumCB.Lock()
+	defer enumCB.Unlock()
 	enumCB.once.Do(func() {
 		enumCB.ptr = windowProcEnum(func(h, l uintptr) uintptr { return enumCB.f(h, l) })
 	})
 	enumCB.f = f
-	return enumCB.ptr
+	pEnumWindows.Call(enumCB.ptr, 0)
 }
 
-// desktopIconsWindow is the top-level window that holds the desktop icons.
+var defViewClass = u16("SHELLDLL_DefView")
+
+var desktopCache struct {
+	sync.Mutex
+	h  windows.HWND
+	at time.Time
+}
+
+// desktopIconsWindow is the top-level window that holds the desktop icons. It's
+// looked up at most every couple of seconds (each lookup walks every window).
 func desktopIconsWindow() windows.HWND {
+	desktopCache.Lock()
+	defer desktopCache.Unlock()
+	if desktopCache.h != 0 && time.Since(desktopCache.at) < 2*time.Second {
+		if ok, _, _ := pIsWindow.Call(uintptr(desktopCache.h)); ok != 0 {
+			return desktopCache.h
+		}
+	}
 	var found uintptr
-	pEnumWindows.Call(windowsCallback(func(h, _ uintptr) uintptr {
-		if dv, _, _ := pFindWindowExW.Call(h, 0, uintptr(unsafe.Pointer(u16("SHELLDLL_DefView"))), 0); dv != 0 {
+	enumWindows(func(h, _ uintptr) uintptr {
+		if dv, _, _ := pFindWindowExW.Call(h, 0, uintptr(unsafe.Pointer(defViewClass)), 0); dv != 0 {
 			found = h
 			return 0
 		}
 		return 1
-	}), 0)
-	return windows.HWND(found)
+	})
+	desktopCache.h, desktopCache.at = windows.HWND(found), time.Now()
+	return desktopCache.h
+}
+
+var pIsWindow = user32.NewProc("IsWindow")
+
+func isWindow(h windows.HWND) bool {
+	if h == 0 {
+		return false
+	}
+	ok, _, _ := pIsWindow.Call(uintptr(h))
+	return ok != 0
 }
 
 // aboveDesktop is the z-order position just above the desktop: SetWindowPos

@@ -14,8 +14,6 @@ type Menu struct {
 	sources                                                                 map[string]*systray.MenuItem
 }
 
-func quitApp() { systray.Quit() }
-
 const recentMenuTitle = "Recent Wallpapers"
 
 func buildMenu(a *App) *Menu {

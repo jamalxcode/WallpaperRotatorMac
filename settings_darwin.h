@@ -51,3 +51,5 @@ void wcSetDeviantStatus(const char *status);
 void wcInstallReopenHandlers(void);
 // Used by a second copy of the app to ask the running one to show its window.
 void wcPostShowToRunningInstance(void);
+// Ends an open alert (so quitting isn't swallowed by it). Any thread.
+void wcAbortModal(void);

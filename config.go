@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -76,6 +77,8 @@ type Config struct {
 	// InfoBoxShift moves the info box left (<0) or right (>0) of centre, as a share
 	// of the display's width (Windows; -0.3 to 0.3).
 	InfoBoxShift float64 `json:"info_box_shift,omitempty"`
+	// TrayIconShown: the tray icon was moved into the taskbar corner once (Windows).
+	TrayIconShown bool `json:"tray_icon_shown,omitempty"`
 	// Settings window opens automatically on the very first launch.
 	WelcomeShown bool `json:"welcome_shown"`
 
@@ -230,9 +233,7 @@ func loadIDSet(path string, limit int) *IDSet {
 		// at each change; losing a few minutes of it in a crash is harmless.
 		s.saver.delay = 5 * time.Minute
 	}
-	if b, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(b, &s.ids)
-	}
+	readJSONFile(path, &s.ids)
 	for _, id := range s.ids {
 		s.set[id] = true
 	}
@@ -260,8 +261,49 @@ func (s *IDSet) Add(id string) {
 			s.mu.Lock()
 			b, _ := json.Marshal(s.ids)
 			s.mu.Unlock()
-			_ = os.WriteFile(s.path, b, 0o644)
+			writeFileSafely(s.path, b)
 		})
+	}
+}
+
+// writeFileSafely replaces path with b so that a crash or power cut never leaves
+// a half-written file: write a temporary file, flush it to disk, keep the old
+// version as .bak, then rename. Errors are logged (a full disk shouldn't be silent).
+func writeFileSafely(path string, b []byte) {
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	if err == nil {
+		_, err = f.Write(b)
+		if err == nil {
+			err = f.Sync()
+		}
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}
+	if err == nil {
+		if _, serr := os.Stat(path); serr == nil {
+			_ = os.Remove(path + ".bak")
+			_ = os.Rename(path, path+".bak")
+		}
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		log.Printf("saving %s: %v", filepath.Base(path), err)
+	}
+}
+
+// readJSONFile loads path into v, falling back to path.bak if the file is
+// missing or damaged (a crash in the middle of writeFileSafely's renames).
+func readJSONFile(path string, v any) {
+	for _, p := range []string{path, path + ".bak"} {
+		if b, err := os.ReadFile(p); err == nil && json.Unmarshal(b, v) == nil {
+			if p != path {
+				log.Printf("%s was missing or damaged; used the backup", filepath.Base(path))
+			}
+			return
+		}
 	}
 }
 
@@ -269,10 +311,12 @@ func (s *IDSet) Add(id string) {
 // can skip several candidates) become one write. flushSaves writes anything
 // still waiting, at quit.
 type saveLater struct {
-	mu    sync.Mutex
-	delay time.Duration // 0 = saveDelay
-	timer *time.Timer
-	save  func()
+	mu      sync.Mutex
+	delay   time.Duration // 0 = saveDelay
+	timer   *time.Timer
+	save    func()
+	listed  bool       // in savers already (each saver is listed once)
+	writing sync.Mutex // held while saving, so flushSaves at quit waits for a write in progress
 }
 
 const saveDelay = 3 * time.Second
@@ -294,12 +338,17 @@ func (l *saveLater) soon(save func()) {
 		d = saveDelay
 	}
 	l.timer = time.AfterFunc(d, l.flush)
-	saversMu.Lock()
-	savers = append(savers, l)
-	saversMu.Unlock()
+	if !l.listed {
+		l.listed = true
+		saversMu.Lock()
+		savers = append(savers, l)
+		saversMu.Unlock()
+	}
 }
 
 func (l *saveLater) flush() {
+	l.writing.Lock()
+	defer l.writing.Unlock()
 	l.mu.Lock()
 	save := l.save
 	if l.timer != nil {
@@ -314,8 +363,7 @@ func (l *saveLater) flush() {
 
 func flushSaves() {
 	saversMu.Lock()
-	list := savers
-	savers = nil
+	list := append([]*saveLater(nil), savers...)
 	saversMu.Unlock()
 	for _, l := range list {
 		l.flush()
@@ -347,9 +395,7 @@ type History struct {
 
 func loadHistory(path string) *History {
 	h := &History{path: path}
-	if b, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(b, &h.items)
-	}
+	readJSONFile(path, &h.items)
 	// drop entries whose file was pruned
 	kept := h.items[:0]
 	for _, it := range h.items {
@@ -369,6 +415,16 @@ func (h *History) Push(s Shown) {
 		h.items = append([]Shown(nil), h.items[len(h.items)-historyLen:]...)
 	}
 	h.saveLocked()
+}
+
+// Previous returns the entry before the current one, without changing anything.
+func (h *History) Previous() (Shown, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.items) < 2 {
+		return Shown{}, false
+	}
+	return h.items[len(h.items)-2], true
 }
 
 // Back removes the current (last) entry and returns the one before it.
@@ -423,11 +479,15 @@ func (h *History) saveLocked() {
 		return
 	}
 	b, _ := json.Marshal(h.items)
-	_ = os.WriteFile(h.path, b, 0o644)
+	writeFileSafely(h.path, b)
 }
 
 // pruneCache keeps the newest `keep` images (names start with a timestamp).
-func pruneCache(keep int) {
+func pruneCache(keep int, history []Shown) {
+	inHistory := map[string]bool{}
+	for _, s := range history {
+		inHistory[s.Path] = true
+	}
 	dir := imagesDir()
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -443,13 +503,71 @@ func pruneCache(keep int) {
 	}
 	sort.Slice(ours, func(i, j int) bool { return ours[i].Name() > ours[j].Name() })
 	for i, e := range ours {
-		if i >= keep {
+		p := filepath.Join(dir, e.Name())
+		if i >= keep && !inHistory[p] { // pictures Previous can still go back to stay
+			_ = os.Remove(p)
+		}
+	}
+	// previews left behind by a crash mid-check
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "preview-") && strings.HasSuffix(e.Name(), ".part") {
 			_ = os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}
 }
 
 var ownDownload = regexp.MustCompile(`^\d{15,}-.*\.(jpe?g|png|part|box|fit)$`)
+
+// The log file in use, so it can be rotated while the app runs (it used to be
+// rotated only at start, and a long-running app grew it without limit).
+var logFile struct {
+	sync.Mutex
+	f *os.File
+}
+
+// logWriter writes to the current log file.
+type logWriter struct{}
+
+func (logWriter) Write(p []byte) (int, error) {
+	logFile.Lock()
+	defer logFile.Unlock()
+	if logFile.f == nil {
+		return len(p), nil
+	}
+	return logFile.f.Write(p)
+}
+
+// openLog starts (or restarts) writing to logPath.
+func openLog() {
+	logFile.Lock()
+	defer logFile.Unlock()
+	if logFile.f != nil {
+		logFile.f.Close()
+		logFile.f = nil
+	}
+	if f, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		logFile.f = f
+	}
+}
+
+// rotateLogIfBig keeps the log under ~2 MB while running (one previous file kept).
+func rotateLogIfBig() {
+	logFile.Lock()
+	f := logFile.f
+	logFile.Unlock()
+	if f == nil {
+		return
+	}
+	if fi, err := f.Stat(); err == nil && fi.Size() > 2<<20 {
+		logFile.Lock()
+		logFile.f.Close()
+		logFile.f = nil
+		_ = os.Remove(logPath + ".1")
+		_ = os.Rename(logPath, logPath+".1")
+		logFile.Unlock()
+		openLog()
+	}
+}
 
 // rotateLog keeps the log under ~2 MB, with one previous file.
 func rotateLog(path string, max int64) {

@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -15,7 +17,19 @@ import (
 
 const userAgent = "WallpaperRotator/1.1 (desktop wallpaper app; +https://github.com/jamalxcode/WallpaperRotatorMac)"
 
-var httpClient = &http.Client{Timeout: 90 * time.Second}
+// httpClient has no overall time limit: a full-size picture (often 20–50 MB) on a
+// slow link takes minutes. Each request is bounded by its caller's context
+// (a change gives up after 3 minutes), and a server that stops answering is
+// caught by the connection and header timeouts.
+var httpClient = &http.Client{Transport: &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+	TLSHandshakeTimeout:   30 * time.Second,
+	ResponseHeaderTimeout: 60 * time.Second,
+	IdleConnTimeout:       90 * time.Second,
+	MaxIdleConns:          20,
+	ForceAttemptHTTP2:     true,
+}}
 
 // Image is a candidate wallpaper. URLs are tried in order until one passes checks.
 type Image struct {
@@ -60,7 +74,7 @@ func getJSON(ctx context.Context, u string, v any) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("GET %s: %s", u, resp.Status)
+		return &httpStatusError{URL: u, Code: resp.StatusCode, Status: resp.Status}
 	}
 	return json.NewDecoder(resp.Body).Decode(v)
 }
@@ -349,7 +363,7 @@ func commonsQuery(ctx context.Context, q url.Values, source string, reject func(
 		}
 		credit := stripHTML(ii.Ext["Artist"].Value)
 		if len(credit) > 60 {
-			credit = credit[:60] + "…"
+			credit = trunc(credit, 61) // rune-safe
 		}
 		urls := []string{}
 		if ii.ThumbURL != "" {
@@ -405,4 +419,26 @@ func commonsPreview(thumb string) string {
 		return ""
 	}
 	return strings.Replace(thumb, "/3840px-", "/500px-", 1)
+}
+
+// httpStatusError is a failed HTTP request. Its message leaves out the query
+// string, which can hold an API key.
+type httpStatusError struct {
+	URL    string
+	Code   int
+	Status string
+}
+
+func (e *httpStatusError) Error() string {
+	u := e.URL
+	if i := strings.IndexByte(u, '?'); i >= 0 {
+		u = u[:i]
+	}
+	return "GET " + u + ": " + e.Status
+}
+
+// isRateLimited reports whether err is an HTTP 429 (too many requests).
+func isRateLimited(err error) bool {
+	var se *httpStatusError
+	return errors.As(err, &se) && se.Code == 429
 }

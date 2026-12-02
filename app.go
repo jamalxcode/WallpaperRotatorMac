@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -122,11 +123,53 @@ func (a *App) seedFingerprints() {
 
 func (a *App) deviantCreds() (id, secret string, skipAI bool) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	if !a.daSecretLoaded && a.cfg.DeviantArtClientID != "" {
-		a.daSecret, a.daSecretLoaded = loadDeviantSecret(), true
+	need := !a.daSecretLoaded && a.cfg.DeviantArtClientID != ""
+	a.mu.Unlock()
+	if need {
+		// Outside the lock: on a Mac this can wait on a Keychain password prompt.
+		s := loadDeviantSecret()
+		a.mu.Lock()
+		if !a.daSecretLoaded {
+			a.daSecret, a.daSecretLoaded = s, true
+		}
+		a.mu.Unlock()
 	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	return a.cfg.DeviantArtClientID, a.daSecret, !a.cfg.DeviantArtAllowAI
+}
+
+// System state arrives from the OS in quick bursts (wake, unlock, display on).
+// It's handed to the app by one goroutine at a time, newest state only, so an
+// older snapshot can never overwrite a newer one.
+var stateDelivery struct {
+	sync.Mutex
+	latest           SystemState
+	pending, running bool
+}
+
+func deliverSystemState(f func(SystemState), st SystemState) {
+	stateDelivery.Lock()
+	defer stateDelivery.Unlock()
+	stateDelivery.latest, stateDelivery.pending = st, true
+	if stateDelivery.running {
+		return
+	}
+	stateDelivery.running = true
+	go func() {
+		for {
+			stateDelivery.Lock()
+			if !stateDelivery.pending {
+				stateDelivery.running = false
+				stateDelivery.Unlock()
+				return
+			}
+			s := stateDelivery.latest
+			stateDelivery.pending = false
+			stateDelivery.Unlock()
+			f(s)
+		}
+	}()
 }
 
 func (a *App) weights() map[string]int {
@@ -236,6 +279,15 @@ func (a *App) change() {
 	// A change briefly needs memory for downloads and image checks; hand it back
 	// to the OS afterwards instead of keeping it reserved until the next one.
 	defer debug.FreeOSMemory()
+	// A bug in a picture source (an API that changed shape, say) must not take
+	// the whole app down: log it and try again at the next change.
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("change failed with a crash (recovered): %v\n%s", r, debug.Stack())
+			a.refreshStatus(false)
+		}
+	}()
+	rotateLogIfBig()
 	a.refreshStatusText("Finding a new picture…", "", true)
 
 	a.mu.Lock()
@@ -261,7 +313,7 @@ func (a *App) change() {
 	}
 
 	offline := false
-	if err != nil && (!online || isNetworkError(err)) {
+	if err != nil && (!online || isNetworkError(err) || errors.Is(err, errSourcesResting)) {
 		// No internet: rotate through pictures already on disk.
 		var ok bool
 		shown, ok = offlinePick(a.history.All(), savedPicturesDir(), a.cur().Path, rand.New(rand.NewPCG(rand.Uint64(), 1)))
@@ -290,7 +342,7 @@ func (a *App) change() {
 	a.mu.Unlock()
 	if !offline {
 		a.history.Push(shown)
-		pruneCache(historyLen + 5)
+		pruneCache(historyLen+5, a.history.All())
 	}
 	a.refreshStatus(false)
 	a.syncUI()
@@ -304,10 +356,13 @@ func (a *App) Next() {
 }
 
 func (a *App) Previous() {
-	if a.busy.Load() {
+	// Take the same "changing" flag as change(), so a timed change can't run at
+	// the same moment and leave the desktop and the app disagreeing.
+	if !a.busy.CompareAndSwap(false, true) {
 		return
 	}
-	prev, ok := a.history.Back()
+	defer a.busy.Store(false)
+	prev, ok := a.history.Previous()
 	if !ok {
 		return
 	}
@@ -315,6 +370,7 @@ func (a *App) Previous() {
 		log.Print("previous: ", err)
 		return
 	}
+	a.history.Back() // drop the newest only once the older one is on screen
 	a.mu.Lock()
 	a.current = prev
 	a.mu.Unlock()
@@ -333,7 +389,7 @@ func (a *App) Ban() {
 		a.fetcher.looks.Add(h) // also skips re-uploads of the same picture
 	}
 	a.history.Remove(cur.ID)
-	if strings.HasPrefix(cur.Path, imagesDir()) {
+	if rel, err := filepath.Rel(imagesDir(), cur.Path); err == nil && !strings.HasPrefix(rel, "..") {
 		_ = os.Remove(cur.Path)
 	}
 	log.Printf("banned: %s (%s)", cur.Title, cur.ID)
@@ -590,6 +646,7 @@ func (a *App) note() string {
 func (a *App) syncUI() {
 	a.mu.Lock()
 	cfg := a.cfg
+	cfg.Weights = maps.Clone(a.cfg.Weights) // read after unlocking, while others may write
 	weights := make([]int, len(a.sources))
 	for i, s := range a.sources {
 		weights[i] = a.cfg.Weights[s.Name()]

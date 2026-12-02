@@ -54,7 +54,7 @@ var onSystemState func(SystemState)
 func goSystemState(locked, asleep, lowPower, expensive, online C.int) {
 	st := SystemState{locked != 0, asleep != 0, lowPower != 0, expensive != 0, online != 0}
 	if f := onSystemState; f != nil {
-		go f(st) // called on the main thread; don't block it
+		deliverSystemState(f, st) // in order, off the main thread
 	}
 }
 

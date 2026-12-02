@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -102,14 +103,20 @@ func previewName(s Shown, used map[string]bool) string {
 		case '/', ':', '\\', '*', '?', '"', '<', '>', '|', 0: // not allowed in Windows file names
 			return '-'
 		}
+		if r < 32 { // line breaks and tabs from HTML titles
+			return ' '
+		}
 		return r
 	}, strings.TrimSpace(s.Title))
 	name = strings.TrimLeft(name, ".")
 	if r := []rune(name); len(r) > 80 {
 		name = strings.TrimSpace(string(r[:80]))
 	}
+	name = strings.TrimRight(name, ". ") // Windows drops trailing dots and spaces
 	if name == "" {
 		name = "Wallpaper"
+	} else if reservedName.MatchString(name) {
+		name = "Wallpaper " + name
 	}
 	ext := strings.ToLower(filepath.Ext(s.Path))
 	if ext == "" {
@@ -148,9 +155,10 @@ func linkOrCopy(src, dst string) error {
 // ShowRecent puts recent picture i back on the desktop.
 func (a *App) ShowRecent(i int) {
 	s, ok := a.recentAt(i)
-	if !ok || a.busy.Load() {
+	if !ok || !a.busy.CompareAndSwap(false, true) {
 		return
 	}
+	defer a.busy.Store(false)
 	if err := setWallpaper(s.Path); err != nil {
 		log.Print("show recent: ", err)
 		return
@@ -162,3 +170,6 @@ func (a *App) ShowRecent(i int) {
 	a.refreshStatus(false)
 	a.kick() // give it a full interval
 }
+
+// reservedName matches names Windows won't use for a file (CON, NUL, COM1, …).
+var reservedName = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9])$`)

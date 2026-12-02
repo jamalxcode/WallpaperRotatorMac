@@ -694,6 +694,7 @@ static void makeInfoWindow(void) {
 }
 
 void wcSetInfoBox(int on, const char *data) {
+	@autoreleasepool {
 	NSData *json = [NSData dataWithBytes:data length:strlen(data)];
 	dispatch_async(dispatch_get_main_queue(), ^{
 		wcInfoBoxChecked(on);
@@ -715,4 +716,5 @@ void wcSetInfoBox(int on, const char *data) {
 		}
 		if (!gScreenOff) gInfoView.needsDisplay = YES; // otherwise drawn when the screen is back
 	});
+	}
 }
