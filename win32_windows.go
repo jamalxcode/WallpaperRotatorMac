@@ -249,7 +249,7 @@ const (
 	TCM_GETCURSEL   = TCM_FIRST + 11
 	TCM_SETCURSEL   = TCM_FIRST + 12
 	TCM_ADJUSTRECT  = TCM_FIRST + 40
-	TCN_SELCHANGE   = ^uintptr(551 - 1) // -551
+	TCN_SELCHANGE   = 0xFFFFFDD9 // -551 as a 32-bit UINT
 	TCIF_TEXT       = 0x1
 
 	IDC_ARROW = 32512
@@ -365,7 +365,7 @@ type DRAWITEMSTRUCT struct {
 type NMHDR struct {
 	HwndFrom windows.HWND
 	IDFrom   uintptr
-	Code     uintptr // UINT, sign-extended negative codes compare as uintptr
+	Code     uint32 // UINT: negative notification codes arrive as their 32-bit pattern
 }
 
 type TRACKMOUSEEVENT struct {
