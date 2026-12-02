@@ -11,7 +11,69 @@ picture to the display (lighter on smaller Macs), v1.8.0 added a tiny 1-day char
 v1.9.0 shows this month and next side by side on a dotted grid, v1.9.1 judges a small preview
 (shape, repeats, people) before downloading, and v1.9.2 puts the picture line on a solid tab that
 turns white or black to match the wallpaper behind it. v1.10.0 added WTI and the US and euro area 10-year yields
-to the market rows.
+to the market rows. December 2026 (v1.11.0–v1.12.0) added the Windows version, five sources (The Met,
+Art Institute of Chicago, APOD, Live Earth, Openverse), a picture folder setting, and two code reviews'
+worth of stability fixes; see [the Windows critique](#windows-critique-december-2026) below.
+
+## Windows critique (December 2026)
+
+From a day of the Windows version running on the owner's PC (2 December 2026): 50 pictures in five
+hours from 12 sources, no crashes, no failed changes. Ranked by what the owner cares about most:
+performance, stability, then features.
+
+### Performance
+
+- **Memory: 180–220 MB for a tray app (M).** Measured with the box on: working set 182 MB after
+  3 minutes, 219 MB after 4. Pictures are decoded at full size in Go (a 50-megapixel JPEG is
+  ~75 MB while decoding), the info box keeps ~40 MB of reusable buffers, and the 13 MB emoji font stays
+  loaded. **Fix:** decode through Windows Imaging Component, which scales while decoding like ImageIO
+  does on the Mac (the biggest win); free the box's buffers while it's off; draw the four emoji the box
+  uses once into small bitmaps and drop the font; set a soft memory limit (`debug.SetMemoryLimit`).
+- **CPU: ~2.4 s per minute (M).** One change decodes the same picture four or five times: the repeat
+  fingerprint, shrinking to the screen, the window's thumbnail, the Recent grid and the box's brightness
+  check. **Fix:** decode once per change and derive every small copy from that.
+- **The box redraws everything each minute for a clock change (M).** Keep the calendar, markets and
+  panel as a cached layer and redraw only the clock strip; the full redraw is needed only when data
+  changes.
+- **Downloads thrown away as repeats (S).** 8 of ~70 full downloads were repeats caught after
+  downloading. APOD, NOAA/Wildlife and Live Earth have no preview check; Wildlife could use Commons'
+  500 px thumbnails like the Commons source does.
+
+### Stability and trust
+
+- **Unsigned program (S–M, costs money).** SmartScreen warns, and Smart App Control blocks it outright,
+  which is the default on new Windows 11 PCs. Azure Trusted Signing (about $10 a month) signs releases
+  in CI; a winget manifest (`winget install WallpaperRotator`) or a Store listing would also help people
+  find and trust it.
+- **Updates aren't verified (S).** The updater checks only that the file looks like Wallpaper Rotator.
+  Publish a SHA-256 (or a minisign signature) with each release and check it before swapping.
+- **Sources break silently (S–M).** This month the Met retired its search API and APOD's image links
+  started redirecting; both just stopped producing pictures. A nightly CI job that runs
+  `--once --dry --source X` for each source would catch it, and a **Sources health** line in the window
+  (last picture, last error, resting until…) would show it.
+- **Smithsonian's demo key runs out every day (S).** Five "DEMO_KEY limit" pauses in five hours. Ask
+  for a free api.data.gov key in the window, and until then lower its weight automatically.
+- **Windows UI code has no automated check (S).** Run `--snapshot` in the Windows CI job and keep the
+  PNGs as build artifacts, so a layout or theme regression is visible in every PR.
+
+### Features that fit Windows
+
+- **Global hotkeys (S):** Win+Alt+→ next, Win+Alt+← previous, Win+Alt+Del never again
+  (`RegisterHotKey`).
+- **Notifications instead of dialogs (S–M):** "Update available" and "Couldn't fetch pictures" as tray
+  notifications (Action Center) rather than modal dialogs.
+- **A picture per monitor (M),** and the info box on a chosen monitor; today every display shows the
+  same picture and the box is always on the main one.
+- **Move the box freely (S):** a vertical position too, or "drag to place" mode, since it currently
+  only slides left and right.
+- **Taskbar jump list (S):** Next, Previous and Pause on the taskbar icon's right-click menu when
+  the window is open.
+- **Lock screen (L):** Windows lets desktop apps change the lock screen only with admin rights or
+  through Store packaging; worth it only with a Store build.
+- **Accessibility (S):** the pivot tabs read as plain buttons to screen readers, and the picture tiles
+  have no names; give them roles and names (UI Automation).
+- **Content check (L):** Windows has no built-in equivalent of Apple Vision's people and swimwear
+  check; Windows ML with a small ONNX model could provide one.
 
 ## Fix first
 
@@ -73,8 +135,8 @@ library update can't break them silently.
   per picture).
 - **Learn from skips (M):** show less of what you skip or ban quickly, more of what you save.
 - **Topics (M–L):** themes like space, oceans, mountains, Islamic art or calligraphy, across all sources.
-- **New sources (S each):** Unsplash (free key), Rijksmuseum, NASA Astronomy Picture of the Day, Bing's
-  daily image, Earth View.
+- **New sources (S each):** Unsplash (free key), Rijksmuseum, Bing's daily image, Earth View. (NASA's
+  Astronomy Picture of the Day was added in v1.11.0.)
 - **Your own pictures (M):** a Photos album or a folder as a source, next to the online ones.
 
 ## Desktop and displays

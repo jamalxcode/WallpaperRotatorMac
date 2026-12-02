@@ -1,10 +1,98 @@
-# How the November 2026 features were built
+# How Wallpaper Rotator was built
+
+Records of the long working sessions with Claude: what was asked, what was built, and what was
+learned. [December 2026](#december-2026-the-windows-version) added the Windows version;
+[November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: the Windows version
+
+One session on 2 December 2026, on a Windows 11 PC (build 26300) with Rainmeter widgets, eight
+virtual desktops and a picture drive at D:. Releases v1.11.0 to v1.12.0 came out of it. The owner had
+an older PowerShell rotator (`WallpaperRotator`, run by Task Scheduler) that this replaced.
+
+### What was asked and built
+
+| Version | Request | What changed |
+|---|---|---|
+| 1.11.0 | "Recode WallpaperRotatorMac for Windows." Then "keep the Mac version and have a Windows version", choosing **one repo for both** over a separate repo. | The macOS code was already behind two files (`platform_darwin`, `settings_darwin`), so the port added `*_windows.go` versions of those and moved the other OS-specific bits (paths, `open`, `flock`, the updater install, wording) into `os_darwin.go` / `os_windows.go`. Pure Go Win32, no cgo: tray menu, a tabbed window, wallpaper per monitor, pause on lock / display off / energy saver / metered network, start at sign-in, Keep Screen On, single instance, self-update, and the info box drawn in Go. |
+| 1.11.0 | "Where was the old rotator getting its images? Anything we can add?" then "yes". | Five sources from the old script: The Met, Art Institute of Chicago, NASA APOD, Live Earth (GOES-19, EPIC) and Openverse. Bing, Google Earth View and Pixabay were left out (not public domain). |
+| 1.11.0 | "For any image storage, save it on D:." | A picture folder setting (`image_folder`, `--image-folder`, General → Change…): downloads in `<folder>\images`, saved ones in `<folder>\Saved`. |
+| 1.11.0 | "Push it", "open a PR", "turn on auto-fix", then "merge the PR and tag a release". | Merged as PR #1. A stray map of Cuba led to a "dull pictures" filter for Commons (maps, documents, coins, specimens). |
+| 1.11.1 | "The tabs aren't doing anything." | Tab clicks read the notification code as 64-bit; it's a 32-bit UINT. |
+| 1.11.2 | "The info box is not showing", "it showed and disappeared", "the app crashed", "world clocks show dashes", then "review the overall code". | Placement reworked twice (see Decisions); a startup crash from two redraws sharing fonts; a position slider to move the box clear of widgets; time zone data built in; `crash.log`; fixes from a first three-reviewer pass. |
+| 1.11.3 | "Do a thorough review… I care more about performance, stability, robustness and not crashing", plus "I need the app always present" and "pin it to Start". | Four reviewers read the whole code (shared, sources, Windows, macOS Objective-C) and about 60 findings were checked and fixed: a map-race crash, state files that reset after a crash, freezes after wake, a stuck "locked" state, log growth, wasted requests, about half the info box allocation. Windows restarts the app after a crash or hang; a Start menu shortcut; the tray icon moved out of the overflow. |
+| 1.12.0 | "Make the app follow Windows standard in user interface and best practices." | Light/dark/high contrast and accent colour, live; Mica title bar; pivot tabs; checkbox labels readable in dark mode; Ctrl+Tab; Alt shortcuts; the window reopens where it was; tray menu "Open Wallpaper Rotator" … "Exit"; a Settings → Apps entry with Uninstall; version details in the program's Properties. |
+| — | "Update the repo with the conversation, changes, README and design decisions." | This section, the README and `docs/DESIGN-IDEAS.md`. |
+
+Along the way the PC needed setting up: Smart App Control was turned off (it blocked every program
+built here), the old PowerShell task was disabled, and the app was installed to
+`C:\Users\jmw5b\Apps\WallpaperRotator` with start at sign-in.
+
+### Decisions
+
+- **One codebase, two systems.** Shared Go for everything about pictures and the info box's data;
+  per-OS files only for what talks to the system. The Mac behaviour stayed the same (checked by a
+  go/types pass with stand-ins for the Objective-C parts, then by the Mac CI build).
+- **No cgo on Windows.** Win32 and COM through `syscall`, so `go build` works with no C compiler, in
+  CI and on any PC. COM calls go through a vtable helper marked `//go:uintptrescapes`.
+- **The info box is drawn in pure Go,** not GDI+ or Direct2D: the Mac's outlined, glowing text needs
+  blur and dilation that GDI+ lacks, and doing it in Go made it testable as a PNG
+  (`TestRenderInfoBox`). Colour emoji come from Segoe UI Emoji's COLR/CPAL tables, read by hand.
+- **Where the box lives (third try).** Inside Explorer's wallpaper window (behind the icons, like
+  the Mac) failed on this Windows build ("invalid window handle"). A window kept just above the desktop
+  by a 1.5 s timer worked but fought Rainmeter and made things sluggish. It's now owned by the
+  desktop window, as Rainmeter's skins are, so Windows keeps it above the desktop and below apps.
+- **Set the wallpaper the old script's way:** per monitor ID with `IDesktopWallpaper`. The "all
+  monitors" nil ID didn't stick on this PC.
+- **Resources from our own tool.** `tools/mkresources` writes the icon, manifest and version details
+  as a COFF `.syso` in Go, because the PC's Application Control blocked mingw's `windres`.
+- **Stability over licence purity.** The owner said copyright isn't critical; performance and not
+  crashing are. Public-domain filters stay (and fail closed where cheap, e.g. APOD), but the reviews
+  were ranked by crash risk, freezes and growth over days.
+- **Look like Windows, not like a Mac port:** Settings-app pivots instead of a tab control, the
+  system theme and accent, "Exit" not "Quit", Ctrl+Tab, an Apps-list entry with Uninstall.
+- **Reviews by independent readers, every finding checked.** Each review used parallel agents
+  given the code, not conclusions; nothing was fixed without reading the code it pointed at.
+
+### Lessons
+
+- **Smart App Control blocks every new unsigned program,** including `go test` binaries, and turning
+  it off can't be undone without resetting Windows. Users with it on can't run the unsigned release.
+- **Claude's desktop app runs commands in a packaged (MSIX) container.** A program started from there
+  writes "AppData" into a private copy Explorer can't see, so its wallpaper silently didn't apply. Start
+  test copies through `explorer.exe`. Test copies stopped by a timeout also looked like crashes to the
+  person watching.
+- **Windows 11 keeps a wallpaper per virtual desktop** (under `Explorer\VirtualDesktops\Desktops\{id}`).
+  Stale entries there pointed at a deleted file and showed black.
+- **Go on Windows has no time zone files.** With `-trimpath` the toolchain's zoneinfo isn't found and
+  a user's PC has none, so `time.LoadLocation` fails. Import `time/tzdata`.
+- **`io.MultiWriter` stops at the first writer that fails.** A GUI build has no stderr, so putting
+  stderr first meant an empty log.
+- **opentype font faces aren't safe to share between goroutines;** two redraws at once crashed with an
+  index out of range inside `image/draw`. Serialise drawing.
+- **`vector.Rasterizer` can be drawn only once,** and glyph contours need `ClosePath` before the next
+  `MoveTo`; otherwise shapes fill their bounding box (round emoji came out square).
+- **Win32 struct fields are narrower than they look:** `NMHDR.code` is a 32-bit UINT, so a negative
+  notification code never matched a 64-bit constant (tabs did nothing).
+- **Passing `uintptr(unsafe.Pointer(&x))` through your own wrapper isn't safe** unless the wrapper is
+  `//go:uintptrescapes`: a stack move can leave Windows writing into freed memory.
+- **Themed checkboxes draw their text black in dark mode,** whatever WM_CTLCOLOR says; a box plus a
+  separate label is the reliable fix.
+- **APIs change under you:** the Met retired its v1 search on 2026-10-01, apod.nasa.gov image links now
+  redirect to the front page, and the Art Institute's image server needs an `AIC-User-Agent` header.
+- **Windows doesn't let programs pin themselves to Start;** an app can only add the Start menu entry.
+- **A layout check without a screen:** `--snapshot` renders the window off-screen with
+  `PrintWindow(PW_RENDERFULLCONTENT)` for each tab and theme.
+- **GitHub's macOS runners can queue for a long time;** one job was cancelled after 15 minutes without
+  ever starting and only needed a re-run.
+
+## November 2026: the Mac features
 
 A record of one long working session with Claude (7–30 November 2026): what was asked, what was
 built, and what was learned on the way. Releases v1.2.4 to v1.10.0 came out of it. (v1.5.0, Keep
 Screen On, and the "keep settings safe across updates" change were made separately.)
 
-## What was asked and built
+### What was asked and built
 
 | Version | Request | What changed |
 |---|---|---|
@@ -33,7 +121,7 @@ Screen On, and the "keep settings safe across updates" change were made separate
 
 Each of v1.6.6, v1.7.0, v1.9.0 and v1.9.2 was followed by "update the README, design ideas and our conversation".
 
-## Decisions
+### Decisions
 
 - **The info box is a live window, not drawn onto the picture.** A clock baked into a wallpaper is
   wrong a minute later; a window at desktop level redraws each minute and works over every picture.
@@ -49,7 +137,7 @@ Each of v1.6.6, v1.7.0, v1.9.0 and v1.9.2 was followed by "update the README, de
   and wasted lookups, only showed up there.
 - **Work goes straight to `main`,** and a release is a tag, published only after an explicit OK.
 
-## Lessons
+### Lessons
 
 - **fyne.io/systray quits with `[NSApp stop]`, not terminate,** so "will terminate" never fires for the
   app's own Quit. Quit logging had to run after `systray.Run` returns, plus a handler for the quit

@@ -235,6 +235,12 @@ No filter is perfect. You can also turn every source down except NASA and Wildli
 | Log (capped at 2 MB), including why the app quit | `~/Library/Logs/WallpaperRotator.log` |
 | DeviantArt secret | `~/Library/Application Support/WallpaperRotator/deviantart-secret` (readable only by you) |
 
+On **Windows** everything is in `%LOCALAPPDATA%\WallpaperRotator`: `config.json`, history, the seen
+and banned lists (each saved safely with a `.bak` copy), `deviantart-secret`, `WallpaperRotator.log`
+(capped at 2 MB while running) and `crash.log` (the error and stack if the app ever crashes).
+Pictures go to `images` there, or to `<folder>\images` if you chose a picture folder; Save to
+Pictures copies to `Pictures\Wallpapers` (or `<folder>\Saved`).
+
 Upgrading from the old "Wallpaper Changer" moves your settings, history and DeviantArt secret over
 automatically.
 
@@ -246,38 +252,50 @@ make release                                    # universal app + zip in build/
 go run . --once --dry --source Wildlife         # fetch one picture without setting it
 go run . --check some.jpg                       # run the on-device image check on a file
 ```
-GitHub Actions runs the tests and a universal build on every push. Work goes straight to `main`;
-pushing a tag like `v1.7.0` publishes a release with the zipped app, which **Check for Updates…**
-then offers to everyone.
-
-More notes: [docs/DESIGN-IDEAS.md](docs/DESIGN-IDEAS.md) (ideas not built yet) and
-[docs/CONVERSATION.md](docs/CONVERSATION.md) (how the November 2026 features were built, and what
-was learned).
+GitHub Actions runs the tests, a universal Mac build and a Windows build on every push and pull
+request. Work goes straight to `main`; pushing a tag like `v1.12.0` publishes a release with the
+zipped Mac app and Windows program, which **Check for Updates…** then offers to everyone.
 
 | File | Role |
 |---|---|
 | `main.go` | Startup, command-line modes, single-instance handling |
 | `app.go` | App state and every action (shared by menu and window), pausing, offline mode |
-| `menu.go` | Menu-bar icon ([fyne.io/systray](https://github.com/fyne-io/systray)) |
+| `menu.go` | Menu-bar / tray icon menu ([fyne.io/systray](https://github.com/fyne-io/systray)) |
 | `recent.go` | Recent Wallpapers grid: picks the last 9, opens them in Preview, puts one back |
 | `infobox.go` / `infobox_darwin.m` | Info box: weather, heat.sala.company prices, US market hours / the panel and its click areas |
-| `awake.go` | Keep Screen On (`caffeinate`) |
-| `update.go` | Check for Updates: GitHub release, download, replace, restart |
+| `awake_darwin.go` / `awake_windows.go` | Keep Screen On (`caffeinate` / a Windows power request) |
+| `update.go` + `update_darwin.go` / `update_windows.go` | Check for Updates: GitHub release, download, replace, restart |
+| `os_darwin.go` / `os_windows.go` | Per-OS paths, opening links and files, single-instance lock, menu wording, time zone |
+| `letterbox.go` | Puts round Earth views on a black screen-shaped canvas |
 | `secret.go` | DeviantArt secret file (and the one-time move out of the Keychain) |
 | `quitlog.go` | Logs why the app quit, and notices a run that ended without quitting |
 | `dedupe.go` | Picture fingerprints (from small copies or source previews), so repeats and re-uploads are skipped |
 | `fetch.go` | Weighted source choice, per-source cache and back-off, size probe, preview check, downloads, image-check policy |
 | `config.go` | Settings, migration, history, seen and banned lists (saves batched, flushed at quit), cache and log housekeeping |
-| `sources*.go` | One client per picture source |
+| `sources*.go` | One client per picture source (`sources_more.go`: The Met, Art Institute, APOD, Live Earth, Openverse) |
 | `filter.go` | Word filters |
 | `platform_darwin.m/.h/.go` | macOS APIs: wallpaper, Spaces, lock/sleep/power/network monitor, login item (`SMAppService`), Keychain, Vision, small image copies (ImageIO) |
 | `settings_darwin.m/.h/.go` | Native window (tabs), app menus, Dock menu, alerts, the Recent grid view |
-| `assets/icon.png` | App icon (`make` builds `AppIcon.icns` from it) |
+| `assets/icon.png` | App icon (`make` builds `AppIcon.icns` from it; `tools/mkresources` the Windows icon) |
+| `win32_windows.go` | Win32 and COM bindings (no cgo) |
+| `platform_windows.go` | Wallpaper per monitor, lock/display/energy-saver/metered-network monitor, Run-key start at sign-in |
+| `ui_windows.go` / `settings_windows.go` / `theme_windows.go` | UI thread and alerts / the window / light, dark and high-contrast theming |
+| `infobox_windows.go`, `infobox_render_windows.go`, `draw_windows.go` | Info box window and click areas / its layout / pure-Go drawing (outlines, blur, colour emoji) |
+| `shell_windows.go` | Restart after a crash, Start menu shortcut, tray icon visibility, Settings → Apps entry and uninstall |
+| `imaging_windows.go`, `tzmap_windows.go`, `tzdata_windows.go` | Picture decoding and scaling / Windows → IANA time zones / built-in time zone data |
 
 Windows build files: `*_windows.go` (Win32 through `golang.org/x/sys/windows`, no cgo), the info box is
 drawn in pure Go (`infobox_render_windows.go`, `draw_windows.go`, colour emoji from Segoe UI Emoji), and
-`go run ./tools/mkresources` rebuilds the icon and manifest (`rsrc_windows_*.syso`) from `assets/icon.png`
-and `winres/app.manifest`. `make windows` builds `build/WallpaperRotator.exe`.
+`go run ./tools/mkresources [-version 1.12.0]` rebuilds the icon, manifest and version details
+(`rsrc_windows_*.syso`) from `assets/icon.png` and `winres/app.manifest`; releases run it with their own
+version. `make windows` builds `build/WallpaperRotator.exe`. `WallpaperRotator.exe --snapshot <folder>`
+saves a picture of every tab of the window in light and dark mode (for checking layout changes without
+showing the window), and `--once --dry --source <name>` fetches one picture from one source.
+On Windows, `go vet` needs `-unsafeptr=false` (Win32 message parameters are pointers in integers).
+
+More notes: [docs/CONVERSATION.md](docs/CONVERSATION.md) covers both working sessions, November 2026
+(the Mac features) and December 2026 (the Windows version, new sources, the reviews), with the design
+decisions and what was learned; [docs/DESIGN-IDEAS.md](docs/DESIGN-IDEAS.md) lists ideas not built yet.
 
 ## Known limitations
 - macOS only lets apps set the wallpaper of the **current** Space. Other Spaces get the new picture
@@ -286,6 +304,15 @@ and `winres/app.manifest`. `make windows` builds `build/WallpaperRotator.exe`.
 - The Recent grid and the menu-bar on/off switch reach into fyne.io/systray's internals; a new
   version of that library could break them.
 - The US market line knows NYSE holidays and early closes for 2026 and 2027 only.
+- **Windows:** the program isn't code-signed, so SmartScreen warns on first start and Smart App
+  Control (when on) blocks it outright. The updaters on both systems only check that a download looks
+  like Wallpaper Rotator; there's no signature to check.
+- **Windows:** there's no on-device image check (Apple Vision is Mac-only), so the word filters and
+  safe searches are the only content filter.
+- **Windows:** the sliders keep a light track in dark mode (Windows has no dark style for them), and
+  the info box uses Segoe UI, so titles in scripts it lacks (Chinese, Arabic…) show as boxes.
+- **Windows:** Windows doesn't let apps pin themselves to Start; the app adds the Start menu entry and
+  you pin it.
 
 ## License
 [MIT](LICENSE). The pictures belong to their sources: public domain or CC0, except DeviantArt art,
