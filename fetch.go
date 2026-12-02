@@ -165,7 +165,7 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 				continue
 			}
 			for _, u := range urls {
-				if c.Probe {
+				if c.Probe && !c.Letterbox {
 					if err := probe(ctx, u); errors.Is(err, errUnsuitable) {
 						lastErr = err
 						log.Printf("skip %s: %v (probed)", c.ID, err)
@@ -173,7 +173,10 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 					}
 				}
 				downloads++
-				path, err := download(ctx, u, c.ID)
+				path, err := download(ctx, u, c)
+				if err == nil && c.Letterbox {
+					path, err = letterbox(path)
+				}
 				var look uint64
 				if err == nil && f.looks != nil {
 					look, err = duplicateCheck(f.looks, path)
@@ -219,6 +222,9 @@ func (f *Fetcher) previewCheck(ctx context.Context, c Image) error {
 		return nil
 	}
 	req.Header.Set("User-Agent", userAgent)
+	for k, v := range c.Headers {
+		req.Header.Set(k, v)
+	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil
@@ -316,12 +322,16 @@ func goodShape(w, h int) bool {
 	return ar >= minAspect && ar <= maxAspect
 }
 
-func download(ctx context.Context, u, id string) (string, error) {
+func download(ctx context.Context, u string, c Image) (string, error) {
+	id := c.ID
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("User-Agent", userAgent)
+	for k, v := range c.Headers {
+		req.Header.Set(k, v)
+	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return "", err
@@ -354,7 +364,7 @@ func download(ctx context.Context, u, id string) (string, error) {
 		err = errors.New("too large")
 	}
 	if err == nil {
-		err = checkImageFile(tmp)
+		err = checkImageFile(tmp, c.Letterbox)
 	}
 	if err != nil {
 		os.Remove(tmp)
@@ -363,7 +373,9 @@ func download(ctx context.Context, u, id string) (string, error) {
 	return path, os.Rename(tmp, path)
 }
 
-func checkImageFile(path string) error {
+// checkImageFile makes sure a download is a readable picture of a usable shape
+// (anyShape: only that it's readable and large enough, for letterboxed ones).
+func checkImageFile(path string, anyShape bool) error {
 	fh, err := os.Open(path)
 	if err != nil {
 		return err
@@ -372,6 +384,12 @@ func checkImageFile(path string) error {
 	cfg, _, err := image.DecodeConfig(fh)
 	if err != nil {
 		return fmt.Errorf("%w: not a readable image: %v", errUnsuitable, err)
+	}
+	if anyShape {
+		if min(cfg.Width, cfg.Height) < 1000 {
+			return fmt.Errorf("%w: too small (%dx%d)", errUnsuitable, cfg.Width, cfg.Height)
+		}
+		return nil
 	}
 	return shapeErr(cfg.Width, cfg.Height)
 }

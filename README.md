@@ -1,9 +1,9 @@
 <p align="center"><img src="assets/icon.png" width="160" alt="Wallpaper Rotator icon"></p>
 
-<h1 align="center">Wallpaper Rotator for Mac</h1>
+<h1 align="center">Wallpaper Rotator for Mac and Windows</h1>
 
 <p align="center">
-A tiny menu-bar and Dock app that changes your desktop wallpaper every few minutes with
+A tiny menu-bar (Mac) and system-tray (Windows) app that changes your desktop wallpaper every few minutes with
 <b>public-domain</b> pictures: nebulae and Earth from orbit, wildlife and national parks,
 landscape paintings from museum collections, and optionally art from DeviantArt.
 </p>
@@ -32,6 +32,44 @@ git clone https://github.com/jamalxcode/WallpaperRotatorMac.git
 cd WallpaperRotatorMac
 make install    # builds WallpaperRotator.app, copies it to /Applications, opens it
 ```
+
+### Windows
+**[⬇ Download Wallpaper Rotator for Windows](https://github.com/jamalxcode/WallpaperRotatorMac/releases/latest/download/WallpaperRotator-Windows.zip)**,
+unzip it, put **WallpaperRotator.exe** somewhere permanent (for example `C:\Users\<you>\Apps`) and
+open it. It needs Windows 10 or 11 and nothing else.
+
+The program isn't code-signed, so SmartScreen may say "Windows protected your PC": click **More info →
+Run anyway**. With **Smart App Control** turned on, Windows blocks unsigned programs completely; there is
+no way around that short of a paid code-signing certificate.
+
+**Or build it yourself:** you need [Go](https://go.dev/dl/) 1.22+ (no C compiler):
+```powershell
+git clone https://github.com/jamalxcode/WallpaperRotatorMac.git
+cd WallpaperRotatorMac
+go build -trimpath -ldflags "-H windowsgui" -o build\WallpaperRotator.exe .
+```
+
+#### How the Windows version differs
+It's the same program (the pictures, sources, filters, history, info box and updates are shared code);
+only the parts that talk to the system are Windows-specific.
+
+- **The tray icon** replaces the menu-bar icon. Left-click it to open the window, right-click for the
+  menu. **Recent Wallpapers** is a submenu: click to open in Photos, Shift-click to use as wallpaper.
+- **The window** has the Mac's tabs plus **Recent**, a 3×3 grid of the last nine pictures (click to open,
+  right-click to put one back). There's no Dock, so the "Show in menu bar / Dock" options aren't there;
+  open the program again to bring up its window.
+- **Start at login** adds Wallpaper Rotator to *Startup apps* (Task Manager / Settings → Apps → Startup),
+  where you can also turn it off.
+- **Pauses** while the screen is locked or the display is off, on **energy saver / battery saver**, and on
+  **metered connections** (instead of Low Power Mode and hotspots).
+- **Keep Screen On** uses a Windows power request instead of `caffeinate`.
+- **The info box** sits inside the desktop, behind the icons, on the main display. Its weather icons are
+  emoji, and the clock and weather links open the Clock and Weather apps.
+- **No on-device image check:** Apple's Vision framework has no Windows counterpart here, so the safe
+  searches and word filters (below) do the work, plus **Never Show This Again**.
+- **Files** live in `%LOCALAPPDATA%\WallpaperRotator` (settings, history, recent pictures and the log,
+  `WallpaperRotator.log`). Saved pictures go to `Pictures\Wallpapers`.
+- **Updates** download `WallpaperRotator-Windows.zip`, swap in the new program and restart.
 
 ## Using it
 The app's window opens whenever you start the app yourself (Finder, Launchpad, Spotlight) or click
@@ -132,6 +170,11 @@ replace the app and restart. Your settings, history and saved pictures are kept.
 | [Wikimedia Commons Featured Pictures](https://commons.wikimedia.org/wiki/Commons:Featured_pictures) | Award-winning photos of nature, cities, animals | Only Public domain / CC0 files |
 | [Cleveland Museum of Art](https://openaccess-api.clevelandart.org) | Landscape and seascape paintings, prints, early photos | CC0 |
 | [Smithsonian American Art Museum](https://www.si.edu/openaccess) | Hudson River School, the American West | CC0 |
+| [The Met](https://www.metmuseum.org/art/collection) | Landscape and seascape paintings | Public domain (Open Access) |
+| [Art Institute of Chicago](https://www.artic.edu/collection) | Paintings: Monet, Van Gogh, Seurat, Cazin… | Public domain |
+| [NASA Astronomy Picture of the Day](https://apod.nasa.gov) | Galaxies, nebulae, eclipses since 2010 | Only days whose credit doesn't say "Copyright" |
+| **Live Earth**: [NOAA GOES-19](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19), [NASA EPIC](https://epic.gsfc.nasa.gov) | The Americas right now (city lights at night), or the whole sunlit Earth from 1.5 million km; shown whole on black | Public domain |
+| [Openverse](https://openverse.org) | Fun subjects: red pandas, puffins, lantern festivals, ice caves… | Only CC0 and public-domain-mark photos |
 | [DeviantArt](https://www.deviantart.com) *(optional)* | Fantasy landscapes, space art, concept art, pixel art | © the artists, credited |
 
 The Smithsonian uses the shared `DEMO_KEY` (about 50 requests a day). For more, add a free
@@ -139,6 +182,11 @@ The Smithsonian uses the shared `DEMO_KEY` (about 50 requests a day). For more, 
 
 To change only the display with the menu bar and leave other displays alone (say, a small
 status screen), add `"main_display_only": true` to `config.json` and restart the app.
+
+To keep the pictures somewhere else (another drive, say), set `"image_folder"` in `config.json`, start
+the app once with `--image-folder "D:\WallpaperRotator"`, or on Windows use **General → Change…**. New
+pictures then go to `<folder>/images` and saved ones to `<folder>/Saved`. If the folder can't be reached
+(a removed SD card), the app uses its own folder until it's back.
 
 ### Optional: DeviantArt
 DeviantArt art **belongs to its artists and is not public domain**, so this source is off until you
@@ -216,6 +264,11 @@ was learned).
 | `platform_darwin.m/.h/.go` | macOS APIs: wallpaper, Spaces, lock/sleep/power/network monitor, login item (`SMAppService`), Keychain, Vision, small image copies (ImageIO) |
 | `settings_darwin.m/.h/.go` | Native window (tabs), app menus, Dock menu, alerts, the Recent grid view |
 | `assets/icon.png` | App icon (`make` builds `AppIcon.icns` from it) |
+
+Windows build files: `*_windows.go` (Win32 through `golang.org/x/sys/windows`, no cgo), the info box is
+drawn in pure Go (`infobox_render_windows.go`, `draw_windows.go`, colour emoji from Segoe UI Emoji), and
+`go run ./tools/mkresources` rebuilds the icon and manifest (`rsrc_windows_*.syso`) from `assets/icon.png`
+and `winres/app.manifest`. `make windows` builds `build/WallpaperRotator.exe`.
 
 ## Known limitations
 - macOS only lets apps set the wallpaper of the **current** Space. Other Spaces get the new picture

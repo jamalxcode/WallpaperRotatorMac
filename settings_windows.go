@@ -1,0 +1,888 @@
+package main
+
+import (
+	"image"
+	"image/color"
+	"log"
+	"math"
+	"strings"
+	"sync"
+	"unsafe"
+
+	xdraw "golang.org/x/image/draw"
+	"golang.org/x/sys/windows"
+)
+
+// The app's window: tabs for the current picture, recent pictures, sources,
+// DeviantArt and general options. It mirrors the macOS window (settings_darwin.m),
+// plus a Recent tab for the picture grid the Mac shows in its menu.
+
+const (
+	paneNow = iota
+	paneRecent
+	paneSources
+	paneDeviant
+	paneGeneral
+)
+
+var paneNames = []string{"Now Showing", "Recent", "Sources", "DeviantArt", "General"}
+
+var weightNames = []string{"Off", "Rarely", "Sometimes", "Normal", "Often", "Very often"}
+
+const settingsClass = "WallpaperRotatorWindow"
+
+// Control IDs.
+const (
+	idTab = 100 + iota
+	idThumb
+	idTitle
+	idCredit
+	idPrev
+	idNext
+	idBan
+	idOpen
+	idSave
+	idPause
+	idNote
+	idRecentHint
+	idIntervalLabel
+	idInterval
+	idWeightsHeader
+	idDAHelp
+	idDAID
+	idDASecret
+	idDAConnect
+	idDAStatus
+	idDASkipAI
+	idDARemove
+	idLogin
+	idKeepRunning
+	idKeepAwake
+	idSep1
+	idInfoBox
+	idInfoHelp
+	idSep2
+	idUpdates
+	idVersion
+	idOpenLog
+	idFolderLabel
+	idFolderChange
+	idFolderDefault
+	idSep3
+)
+
+const (
+	idRecent0      = 200 // 9 thumbnails
+	idRecentLabel0 = 220 // 9 captions
+	idSrcName0     = 240
+	idSrcSlider0   = 260
+	idSrcValue0    = 280
+)
+
+const (
+	winW = 500 // client size in DIPs
+	winH = 512
+)
+
+type fontKind int
+
+const (
+	fontNormal fontKind = iota
+	fontHeader
+	fontTitle
+)
+
+// ctl is one child control and where it goes, in DIPs.
+type ctl struct {
+	hwnd       windows.HWND
+	id         int
+	pane       int // -1 = every pane
+	x, y, w, h int
+	font       fontKind
+	gray       bool // secondary text colour
+	orange     bool // notes
+}
+
+type settingsState struct {
+	title, credit             string
+	hasImage, busy, canGoBack bool
+	interval                  int
+	weights                   []int
+	paused, keepRunning       bool
+	keepAwake, infoBox        bool
+	login                     LoginStatus
+	note                      string
+	daID, daStatus            string
+	daHasSecret, daSkipAI     bool
+	folder                    string // where pictures are kept now
+	customFolder              bool
+}
+
+type thumbBitmap struct {
+	src image.Image // decoded small copy, kept to redraw at a new size
+	bmp windows.Handle
+	w   int
+	h   int
+}
+
+type settingsWindow struct {
+	mu sync.Mutex // guards thumbPath, recentPaths and recentCache (used from other goroutines)
+
+	hwnd                         windows.HWND
+	sourceLabels, intervalLabels []string
+	ctls                         []*ctl
+	byID                         map[int]*ctl
+	pane, lastSettingsPane       int
+	dpi                          int
+	fonts                        [3]windows.Handle
+	bgBrush                      windows.Handle
+	state                        settingsState
+
+	thumbPath   string
+	thumb       thumbBitmap
+	recentPaths []string
+	recentTitle []string
+	recent      [recentCount]thumbBitmap
+	recentCache map[string]image.Image
+	sentWeights map[int]int
+}
+
+var settingsWin = &settingsWindow{
+	lastSettingsPane: paneSources,
+	recentCache:      map[string]image.Image{},
+	sentWeights:      map[int]int{},
+	state:            settingsState{title: "Starting…", interval: -1},
+}
+
+var settingsProcPtr uintptr
+
+func (sw *settingsWindow) init(sourceLabels, intervalLabels []string) {
+	sw.sourceLabels, sw.intervalLabels = sourceLabels, intervalLabels
+	settingsProcPtr = windowProc(sw.proc)
+	if err := registerClass(settingsClass, settingsProcPtr, loadCursor(IDC_ARROW), 0); err != nil {
+		log.Print("window class: ", err)
+	}
+}
+
+func (sw *settingsWindow) visibleHandle() windows.HWND {
+	h := sw.hwnd
+	if h == 0 {
+		return 0
+	}
+	if v, _, _ := pIsWindowVisible.Call(uintptr(h)); v == 0 {
+		return 0
+	}
+	return h
+}
+
+// ---- building
+
+func (sw *settingsWindow) add(pane int, class, text string, style uint32, exStyle uint32, id, x, y, w, h int) *ctl {
+	c := &ctl{id: id, pane: pane, x: x, y: y, w: w, h: h}
+	c.hwnd = createWindow(exStyle, class, text, WS_CHILD|style, 0, 0, 0, 0, sw.hwnd, uintptr(id))
+	sw.ctls = append(sw.ctls, c)
+	sw.byID[id] = c
+	return c
+}
+
+func (sw *settingsWindow) label(pane, id int, text string, x, y, w, h int) *ctl {
+	return sw.add(pane, "STATIC", text, SS_LEFT|SS_NOPREFIX, 0, id, x, y, w, h)
+}
+
+func (sw *settingsWindow) button(pane, id int, text string, x, y, w, h int) *ctl {
+	return sw.add(pane, "BUTTON", text, BS_PUSHBUTTON|WS_TABSTOP, 0, id, x, y, w, h)
+}
+
+func (sw *settingsWindow) checkbox(pane, id int, text string, x, y, w, h int) *ctl {
+	return sw.add(pane, "BUTTON", text, BS_AUTOCHECKBOX|WS_TABSTOP, 0, id, x, y, w, h)
+}
+
+func (sw *settingsWindow) build() {
+	sw.byID = map[int]*ctl{}
+	style := uint32(WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN)
+	sw.hwnd = createWindow(WS_EX_CONTROLPARENT|WS_EX_APPWINDOW, settingsClass, appName, style,
+		-0x80000000, -0x80000000, 600, 600, 0, 0) // CW_USEDEFAULT
+	if sw.hwnd == 0 {
+		log.Print("couldn't create the window")
+		return
+	}
+	sw.dpi = dpiFor(sw.hwnd)
+
+	tab := sw.add(-1, "SysTabControl32", "", WS_TABSTOP|WS_CLIPSIBLINGS, 0, idTab, 10, 8, winW-20, 30)
+	for i, n := range paneNames {
+		item := TCITEMW{Mask: TCIF_TEXT, Text: u16(n)}
+		sendMessage(tab.hwnd, TCM_INSERTITEMW, uintptr(i), uintptr(unsafe.Pointer(&item)))
+	}
+
+	const L, inner = 30, 440
+	// ---- Now Showing
+	sw.add(paneNow, "STATIC", "", SS_OWNERDRAW|SS_NOTIFY, 0, idThumb, L, 50, inner, 248)
+	sw.label(paneNow, idTitle, "", L, 306, inner, 42).font = fontTitle
+	c := sw.label(paneNow, idCredit, "", L, 348, inner, 20)
+	c.gray = true
+	sw.button(paneNow, idPrev, "◀  Previous", L, 376, 104, 30)
+	sw.add(paneNow, "BUTTON", "Next  ▶", BS_DEFPUSHBUTTON|WS_TABSTOP, 0, idNext, L+110, 376, 104, 30)
+	sw.button(paneNow, idBan, "Never Show This Again", L+220, 376, 170, 30)
+	sw.button(paneNow, idOpen, "Open Image Page", L, 412, 140, 30)
+	sw.button(paneNow, idSave, "Save to Pictures", L+146, 412, 140, 30)
+	sw.checkbox(paneNow, idPause, "Pause automatic changes", L, 450, 300, 22)
+	sw.label(paneNow, idNote, "", L, 474, inner, 34).orange = true
+
+	// ---- Recent
+	sw.label(paneRecent, idRecentHint, "Your last nine wallpapers, newest first. Click one to open it in Photos; right-click it to put it back on the desktop.", L, 50, inner, 36).gray = true
+	for i := 0; i < recentCount; i++ {
+		col, row := i%3, i/3
+		x, y := L+col*150, 92+row*138
+		sw.add(paneRecent, "STATIC", "", SS_OWNERDRAW|SS_NOTIFY, 0, idRecent0+i, x, y, 140, 98)
+		cap := sw.add(paneRecent, "STATIC", "", SS_LEFT|SS_NOPREFIX|SS_ENDELLIPSIS, 0, idRecentLabel0+i, x, y+102, 140, 32)
+		cap.gray = true
+	}
+
+	// ---- Sources
+	sw.label(paneSources, idIntervalLabel, "Change every", L, 56, 100, 22)
+	combo := sw.add(paneSources, "COMBOBOX", "", CBS_DROPDOWNLIST|WS_TABSTOP|0x00200000 /*WS_VSCROLL*/, 0, idInterval, L+110, 52, 150, 300)
+	for _, s := range sw.intervalLabels {
+		sendMessage(combo.hwnd, CB_ADDSTRING, 0, uintptr(unsafe.Pointer(u16(s))))
+	}
+	sw.label(paneSources, idWeightsHeader, "How often each source appears", L, 96, inner, 22).font = fontHeader
+	for i, name := range sw.sourceLabels {
+		y := 126 + i*32
+		sw.label(paneSources, idSrcName0+i, name, L, y+5, 236, 22)
+		sl := sw.add(paneSources, "msctls_trackbar32", "", TBS_AUTOTICKS|WS_TABSTOP, 0, idSrcSlider0+i, L+240, y, 130, 30)
+		sendMessage(sl.hwnd, TBM_SETRANGE, 1, uintptr(5<<16))
+		sendMessage(sl.hwnd, TBM_SETPAGESIZE, 0, 1)
+		sw.label(paneSources, idSrcValue0+i, "", L+374, y+5, 70, 22).gray = true
+	}
+
+	// ---- DeviantArt
+	sw.label(paneDeviant, idDAHelp, "Art on DeviantArt belongs to its artists (not public domain). Get free keys at "+
+		"deviantart.com/developers → Register Application (Client type: Confidential). You enter them once per PC.",
+		L, 52, inner, 54).gray = true
+	id := sw.add(paneDeviant, "EDIT", "", ES_AUTOHSCROLL|WS_TABSTOP, WS_EX_CLIENTEDGE, idDAID, L, 114, 130, 26)
+	sendMessage(id.hwnd, EM_SETCUEBANNER, 0, uintptr(unsafe.Pointer(u16("Client ID"))))
+	sw.add(paneDeviant, "EDIT", "", ES_AUTOHSCROLL|ES_PASSWORD|WS_TABSTOP, WS_EX_CLIENTEDGE, idDASecret, L+136, 114, 200, 26)
+	sw.button(paneDeviant, idDAConnect, "Connect", L+342, 112, 98, 30)
+	sw.label(paneDeviant, idDAStatus, "", L, 150, inner, 40).gray = true
+	sw.checkbox(paneDeviant, idDASkipAI, "Skip AI-generated DeviantArt art", L, 194, 320, 22)
+	sw.button(paneDeviant, idDARemove, "Remove Keys…", L, 226, 130, 30)
+
+	// ---- General
+	sw.add(paneGeneral, "BUTTON", "Start Wallpaper Rotator when I sign in", BS_AUTO3STATE|WS_TABSTOP, 0, idLogin, L, 54, inner, 22)
+	sw.checkbox(paneGeneral, idKeepRunning, "Keep changing on energy saver and metered connections", L, 82, inner, 22)
+	sw.checkbox(paneGeneral, idKeepAwake, "Keep the screen on (don't let the display or the PC sleep)", L, 110, inner, 22)
+	sw.add(paneGeneral, "STATIC", "", SS_ETCHEDHORZ, 0, idSep1, L, 144, inner, 2)
+	sw.checkbox(paneGeneral, idInfoBox, "Show the info box on the desktop", L, 156, inner, 22)
+	sw.label(paneGeneral, idInfoHelp, "A clock, weather, world times, the month and market moves from heat.sala.company, "+
+		"in the middle of the main display over every wallpaper. Windows and desktop icons stay on top.", L, 182, inner, 54).gray = true
+	sw.add(paneGeneral, "STATIC", "", SS_ETCHEDHORZ, 0, idSep2, L, 244, inner, 2)
+	sw.label(paneGeneral, idFolderLabel, "", L, 256, inner, 36)
+	sw.button(paneGeneral, idFolderChange, "Change…", L, 294, 110, 30)
+	sw.button(paneGeneral, idFolderDefault, "Use Default", L+116, 294, 110, 30)
+	sw.add(paneGeneral, "STATIC", "", SS_ETCHEDHORZ, 0, idSep3, L, 336, inner, 2)
+	sw.button(paneGeneral, idUpdates, "Check for Updates…", L, 350, 150, 30)
+	sw.button(paneGeneral, idOpenLog, "Open Log", L+156, 350, 100, 30)
+	sw.label(paneGeneral, idVersion, "Wallpaper Rotator "+appVersion(), L, 390, inner, 22).gray = true
+
+	sw.layout()
+	sw.selectPane(paneNow)
+	sw.apply()
+	sw.center()
+}
+
+// ---- fonts, colours and layout (DPI-aware)
+
+func (sw *settingsWindow) px(v int) int32 { return int32((v*sw.dpi + 48) / 96) }
+
+func (sw *settingsWindow) makeFonts() {
+	for _, f := range sw.fonts {
+		if f != 0 {
+			pDeleteObject.Call(uintptr(f))
+		}
+	}
+	mk := func(pt, weight int) windows.Handle {
+		h := -int32((pt*sw.dpi + 36) / 72)
+		f, _, _ := pCreateFontW.Call(uintptr(h), 0, 0, 0, uintptr(weight), 0, 0, 0, 1, 0, 0, 5 /*CLEARTYPE*/, 0,
+			uintptr(unsafe.Pointer(u16("Segoe UI"))))
+		return windows.Handle(f)
+	}
+	sw.fonts[fontNormal] = mk(9, 400)
+	sw.fonts[fontHeader] = mk(9, 600)
+	sw.fonts[fontTitle] = mk(12, 600)
+}
+
+func (sw *settingsWindow) layout() {
+	sw.makeFonts()
+	for _, c := range sw.ctls {
+		pMoveWindow.Call(uintptr(c.hwnd), uintptr(sw.px(c.x)), uintptr(sw.px(c.y)), uintptr(sw.px(c.w)), uintptr(sw.px(c.h)), 1)
+		sendMessage(c.hwnd, WM_SETFONT, uintptr(sw.fonts[c.font]), 1)
+	}
+	// size the window to the client area we want
+	r := RECT{0, 0, sw.px(winW), sw.px(winH)}
+	style, _, _ := pGetWindowLongPtrW.Call(uintptr(sw.hwnd), ^uintptr(16-1)) // GWL_STYLE = -16
+	ex, _, _ := pGetWindowLongPtrW.Call(uintptr(sw.hwnd), ^uintptr(20-1))    // GWL_EXSTYLE = -20
+	if pAdjustWindowRectExForDpi.Find() == nil {
+		pAdjustWindowRectExForDpi.Call(uintptr(unsafe.Pointer(&r)), style, 0, ex, uintptr(sw.dpi))
+	}
+	pSetWindowPos.Call(uintptr(sw.hwnd), 0, 0, 0, uintptr(r.W()), uintptr(r.H()), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
+	sw.rescaleThumbs()
+}
+
+func (sw *settingsWindow) center() {
+	mi := monitorInfo(primaryMonitor())
+	if h := sw.hwnd; h != 0 {
+		if m, _, _ := pMonitorFromPoint.Call(0, MONITOR_DEFAULTTOPRIMARY); m != 0 {
+			mi = monitorInfo(m)
+		}
+	}
+	wr := windowRect(sw.hwnd)
+	x := mi.Work.Left + (mi.Work.W()-wr.W())/2
+	y := mi.Work.Top + (mi.Work.H()-wr.H())/2
+	pSetWindowPos.Call(uintptr(sw.hwnd), 0, uintptr(x), uintptr(y), 0, 0, SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE)
+}
+
+func (sw *settingsWindow) selectPane(p int) {
+	if p < 0 || p >= len(paneNames) {
+		p = paneNow
+	}
+	sw.pane = p
+	if p != paneNow {
+		sw.lastSettingsPane = p
+	}
+	sendMessage(sw.byID[idTab].hwnd, TCM_SETCURSEL, uintptr(p), 0)
+	for _, c := range sw.ctls {
+		if c.pane < 0 {
+			showWindow(c.hwnd, SW_SHOW)
+		} else if c.pane == p {
+			showWindow(c.hwnd, SW_SHOWNOACTIVATE)
+		} else {
+			showWindow(c.hwnd, SW_HIDE)
+		}
+	}
+	if p == paneRecent {
+		sw.applyRecent()
+	}
+}
+
+// show opens the window. pane -1 = the settings tab used last.
+func (sw *settingsWindow) show(pane int) {
+	if sw.hwnd == 0 {
+		sw.build()
+		if sw.hwnd == 0 {
+			return
+		}
+	}
+	if pane < 0 {
+		pane = sw.lastSettingsPane
+	}
+	sw.selectPane(pane)
+	if ic, _, _ := pIsIconic.Call(uintptr(sw.hwnd)); ic != 0 {
+		showWindow(sw.hwnd, SW_RESTORE)
+	} else {
+		showWindow(sw.hwnd, SW_SHOW)
+	}
+	pSetForegroundWindow.Call(uintptr(sw.hwnd))
+	pBringWindowToTop.Call(uintptr(sw.hwnd))
+}
+
+func (sw *settingsWindow) hide() {
+	if sw.hwnd != 0 {
+		showWindow(sw.hwnd, SW_HIDE)
+	}
+}
+
+// ---- state → controls
+
+func (sw *settingsWindow) set(id int, text string) {
+	if c := sw.byID[id]; c != nil && getWindowText(c.hwnd) != text {
+		setWindowText(c.hwnd, text)
+	}
+}
+
+func (sw *settingsWindow) enable(id int, on bool) {
+	if c := sw.byID[id]; c != nil {
+		enableWindow(c.hwnd, on)
+	}
+}
+
+func (sw *settingsWindow) check(id int, state int) {
+	if c := sw.byID[id]; c != nil {
+		sendMessage(c.hwnd, BM_SETCHECK, uintptr(state), 0)
+	}
+}
+
+func checked(on bool) int {
+	if on {
+		return BST_CHECKED
+	}
+	return 0
+}
+
+func (sw *settingsWindow) apply() {
+	if sw.hwnd == 0 {
+		return
+	}
+	s := &sw.state
+	sw.set(idTitle, s.title)
+	sw.set(idCredit, s.credit)
+	sw.enable(idNext, !s.busy)
+	sw.enable(idPrev, !s.busy && s.canGoBack)
+	sw.enable(idBan, !s.busy && s.hasImage)
+	sw.enable(idOpen, s.hasImage)
+	sw.enable(idSave, s.hasImage)
+	sw.check(idPause, checked(s.paused))
+	sw.set(idNote, s.note)
+	if s.interval >= 0 {
+		sendMessage(sw.byID[idInterval].hwnd, CB_SETCURSEL, uintptr(s.interval), 0)
+	}
+	for i := range sw.sourceLabels {
+		w := 0
+		if i < len(s.weights) {
+			w = min(max(s.weights[i], 0), 5)
+		}
+		sendMessage(sw.byID[idSrcSlider0+i].hwnd, TBM_SETPOS, 1, uintptr(w))
+		sw.sentWeights[i] = w
+		sw.set(idSrcValue0+i, weightNames[w])
+	}
+	sw.check(idKeepRunning, checked(s.keepRunning))
+	sw.check(idKeepAwake, checked(s.keepAwake))
+	sw.check(idInfoBox, checked(s.infoBox))
+	switch s.login {
+	case LoginOn:
+		sw.check(idLogin, BST_CHECKED)
+	case LoginNeedsApproval:
+		sw.check(idLogin, BST_INDETERMINATE)
+	default:
+		sw.check(idLogin, 0)
+	}
+	sw.enable(idLogin, s.login != LoginUnavailable)
+	if f, _, _ := pGetFocusProc.Call(); windows.HWND(f) != sw.byID[idDAID].hwnd {
+		sw.set(idDAID, s.daID)
+	}
+	cue := "Client secret"
+	if s.daHasSecret {
+		cue = "Saved on this PC"
+	}
+	sendMessage(sw.byID[idDASecret].hwnd, EM_SETCUEBANNER, 1, uintptr(unsafe.Pointer(u16(cue))))
+	sw.set(idDAStatus, s.daStatus)
+	sw.check(idDASkipAI, checked(s.daSkipAI))
+	sw.enable(idDARemove, s.daID != "" || s.daHasSecret)
+	sw.set(idFolderLabel, "Pictures are kept in "+s.folder+`  (new ones in \images, saved ones in \Saved)`)
+	if !s.customFolder {
+		sw.set(idFolderLabel, "Pictures are kept in the app's folder: "+s.folder)
+	}
+	sw.enable(idFolderDefault, s.customFolder)
+	pInvalidateRect.Call(uintptr(sw.byID[idThumb].hwnd), 0, 0)
+}
+
+var pGetFocusProc = user32.NewProc("GetFocus")
+
+// ---- thumbnails
+
+// loadThumb decodes the current picture in the background when it changes.
+func (sw *settingsWindow) loadThumb(path string) {
+	sw.mu.Lock()
+	if path == sw.thumbPath {
+		sw.mu.Unlock()
+		return
+	}
+	sw.thumbPath = path
+	sw.mu.Unlock()
+	go func() {
+		var img image.Image
+		if path != "" {
+			img, _ = smallImage(path, 1000)
+		}
+		uiDo(func() {
+			sw.mu.Lock()
+			current := sw.thumbPath == path
+			sw.mu.Unlock()
+			if !current {
+				return
+			}
+			sw.thumb.setSource(img)
+			sw.renderThumb(&sw.thumb, idThumb, false)
+		})
+	}()
+}
+
+// loadRecent decodes the recent pictures (cached by path) in the background.
+func (sw *settingsWindow) loadRecent(paths, titles []string) {
+	paths = append([]string(nil), paths...)
+	titles = append([]string(nil), titles...)
+	go func() {
+		imgs := make([]image.Image, len(paths))
+		for i, p := range paths {
+			sw.mu.Lock()
+			img, ok := sw.recentCache[p]
+			sw.mu.Unlock()
+			if !ok {
+				img, _ = smallImage(p, 360)
+				sw.mu.Lock()
+				sw.recentCache[p] = img
+				sw.mu.Unlock()
+			}
+			imgs[i] = img
+		}
+		sw.mu.Lock() // forget pictures no longer in the list
+		keep := map[string]bool{}
+		for _, p := range paths {
+			keep[p] = true
+		}
+		for p := range sw.recentCache {
+			if !keep[p] {
+				delete(sw.recentCache, p)
+			}
+		}
+		sw.mu.Unlock()
+		uiDo(func() {
+			sw.recentPaths, sw.recentTitle = paths, titles
+			for i := range sw.recent {
+				var img image.Image
+				if i < len(imgs) {
+					img = imgs[i]
+				}
+				sw.recent[i].setSource(img)
+			}
+			sw.applyRecent()
+		})
+	}()
+}
+
+func (sw *settingsWindow) applyRecent() {
+	if sw.hwnd == 0 {
+		return
+	}
+	for i := range sw.recent {
+		title := ""
+		if i < len(sw.recentTitle) {
+			title = sw.recentTitle[i]
+		}
+		sw.set(idRecentLabel0+i, title)
+		sw.renderThumb(&sw.recent[i], idRecent0+i, true)
+	}
+}
+
+func (t *thumbBitmap) setSource(img image.Image) {
+	t.src = img
+	t.free()
+}
+
+func (t *thumbBitmap) free() {
+	if t.bmp != 0 {
+		pDeleteObject.Call(uintptr(t.bmp))
+		t.bmp = 0
+	}
+}
+
+func (sw *settingsWindow) rescaleThumbs() {
+	if sw.byID == nil {
+		return
+	}
+	sw.thumb.free()
+	sw.renderThumb(&sw.thumb, idThumb, false)
+	for i := range sw.recent {
+		sw.recent[i].free()
+		sw.renderThumb(&sw.recent[i], idRecent0+i, true)
+	}
+}
+
+// renderThumb scales the picture into a bitmap the size of its control: whole
+// (letterboxed) for the main picture, filling and cropped for the grid.
+func (sw *settingsWindow) renderThumb(t *thumbBitmap, id int, fill bool) {
+	c := sw.byID[id]
+	if c == nil {
+		return
+	}
+	defer pInvalidateRect.Call(uintptr(c.hwnd), 0, 1)
+	t.free()
+	if t.src == nil {
+		return
+	}
+	cw, ch := int(sw.px(c.w)), int(sw.px(c.h))
+	b := t.src.Bounds()
+	k := min(float64(cw)/float64(b.Dx()), float64(ch)/float64(b.Dy()))
+	if fill {
+		k = max(float64(cw)/float64(b.Dx()), float64(ch)/float64(b.Dy()))
+	}
+	dw, dh := int(float64(b.Dx())*k+0.5), int(float64(b.Dy())*k+0.5)
+	canvas := image.NewRGBA(image.Rect(0, 0, cw, ch))
+	bg := image.NewUniform(color.RGBA{0xE6, 0xE6, 0xE8, 0xFF})
+	xdraw.Draw(canvas, canvas.Bounds(), bg, image.Point{}, xdraw.Src)
+	r := image.Rect((cw-dw)/2, (ch-dh)/2, (cw-dw)/2+dw, (ch-dh)/2+dh)
+	xdraw.CatmullRom.Scale(canvas, r, t.src, b, xdraw.Over, nil)
+	roundCorners(canvas, sw.px(8), color.RGBA{0xFF, 0xFF, 0xFF, 0xFF})
+	t.bmp, t.w, t.h = dibFromRGBA(canvas, false), cw, ch
+}
+
+// roundCorners paints the corners outside a rounded rectangle in bg.
+func roundCorners(img *image.RGBA, r int32, bg color.RGBA) {
+	rad := float64(r)
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	for y := 0; y < int(r); y++ {
+		for x := 0; x < int(r); x++ {
+			dx, dy := rad-float64(x)-0.5, rad-float64(y)-0.5
+			d := dx*dx + dy*dy
+			if d <= (rad-1)*(rad-1) {
+				continue
+			}
+			a := min(max((sqrt(d)-(rad-1)), 0), 1) // 0 inside → 1 outside
+			for _, p := range [][2]int{{x, y}, {w - 1 - x, y}, {x, h - 1 - y}, {w - 1 - x, h - 1 - y}} {
+				o := img.PixOffset(p[0], p[1])
+				for k, v := range []uint8{bg.R, bg.G, bg.B} {
+					img.Pix[o+k] = uint8(float64(img.Pix[o+k])*(1-a) + float64(v)*a)
+				}
+			}
+		}
+	}
+}
+
+// dibFromRGBA makes a 32-bit top-down DIB section from an image (premultiplied
+// when alpha is true, for UpdateLayeredWindow / AlphaBlend).
+func dibFromRGBA(img *image.RGBA, alpha bool) windows.Handle {
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	bmi := BITMAPINFOHEADER{Size: 40, Width: int32(w), Height: -int32(h), Planes: 1, BitCount: 32}
+	var bits unsafe.Pointer
+	hb, _, _ := pCreateDIBSection.Call(0, uintptr(unsafe.Pointer(&bmi)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
+	if hb == 0 || bits == nil {
+		return 0
+	}
+	dst := unsafe.Slice((*byte)(bits), w*h*4)
+	for y := 0; y < h; y++ {
+		row := img.Pix[y*img.Stride : y*img.Stride+w*4]
+		out := dst[y*w*4 : (y+1)*w*4]
+		for x := 0; x < w*4; x += 4 {
+			out[x], out[x+1], out[x+2] = row[x+2], row[x+1], row[x]
+			if alpha {
+				out[x+3] = row[x+3]
+			} else {
+				out[x+3] = 255
+			}
+		}
+	}
+	return windows.Handle(hb)
+}
+
+func (sw *settingsWindow) drawItem(d *DRAWITEMSTRUCT) {
+	var t *thumbBitmap
+	switch {
+	case d.CtlID == idThumb:
+		t = &sw.thumb
+	case d.CtlID >= idRecent0 && d.CtlID < idRecent0+recentCount:
+		t = &sw.recent[d.CtlID-idRecent0]
+	default:
+		return
+	}
+	r := d.RcItem
+	if t.bmp == 0 {
+		br, _, _ := pCreateSolidBrush.Call(0xE8E6E6)
+		pFillRect.Call(uintptr(d.HDC), uintptr(unsafe.Pointer(&r)), br)
+		pDeleteObject.Call(br)
+		return
+	}
+	mem, _, _ := pCreateCompatibleDC.Call(uintptr(d.HDC))
+	old, _, _ := pSelectObject.Call(mem, uintptr(t.bmp))
+	pBitBlt.Call(uintptr(d.HDC), uintptr(r.Left), uintptr(r.Top), uintptr(min(int32(t.w), r.W())), uintptr(min(int32(t.h), r.H())), mem, 0, 0, 0x00CC0020)
+	pSelectObject.Call(mem, old)
+	pDeleteDC.Call(mem)
+}
+
+// ---- messages
+
+func (sw *settingsWindow) proc(h windows.HWND, msg uint32, w, l uintptr) uintptr {
+	switch msg {
+	case WM_CLOSE:
+		sw.hide()
+		return 0
+	case WM_ERASEBKGND:
+		var r RECT
+		pGetClientRect.Call(uintptr(h), uintptr(unsafe.Pointer(&r)))
+		pFillRect.Call(w, uintptr(unsafe.Pointer(&r)), uintptr(sw.background()))
+		return 1
+	case WM_CTLCOLORSTATIC, WM_CTLCOLORBTN:
+		c := sw.ctlByHandle(windows.HWND(l))
+		pSetBkMode.Call(w, TRANSPARENT)
+		switch {
+		case c != nil && c.orange:
+			pSetTextColor.Call(w, 0x0060B0) // BGR: dark orange
+		case c != nil && c.gray:
+			pSetTextColor.Call(w, 0x5E5E5E)
+		default:
+			pSetTextColor.Call(w, 0x1A1A1A)
+		}
+		return uintptr(sw.background())
+	case WM_DRAWITEM:
+		sw.drawItem((*DRAWITEMSTRUCT)(unsafe.Pointer(l)))
+		return 1
+	case WM_NOTIFY:
+		n := (*NMHDR)(unsafe.Pointer(l))
+		if n.IDFrom == idTab && n.Code == TCN_SELCHANGE {
+			p, _, _ := pSendMessageW.Call(uintptr(n.HwndFrom), TCM_GETCURSEL, 0, 0)
+			sw.selectPane(int(p))
+		}
+		return 0
+	case WM_HSCROLL:
+		if c := sw.ctlByHandle(windows.HWND(l)); c != nil && c.id >= idSrcSlider0 && c.id < idSrcSlider0+len(sw.sourceLabels) {
+			i := c.id - idSrcSlider0
+			v := int(sendMessage(c.hwnd, TBM_GETPOS, 0, 0))
+			sw.set(idSrcValue0+i, weightNames[min(max(v, 0), 5)])
+			const tbEndTrack = 8
+			if loword(w) == tbEndTrack && sw.sentWeights[i] != v {
+				sw.sentWeights[i] = v
+				act(func(a *App) {
+					if i < len(a.sources) {
+						a.SetWeight(a.sources[i].Name(), v)
+					}
+				})
+			}
+		}
+		return 0
+	case WM_COMMAND:
+		sw.command(int(loword(w)), hiword(w), windows.HWND(l))
+		return 0
+	case WM_CONTEXTMENU:
+		if c := sw.ctlByHandle(windows.HWND(w)); c != nil && c.id >= idRecent0 && c.id < idRecent0+recentCount {
+			sw.recentMenu(c.id - idRecent0)
+			return 0
+		}
+	case DM_GETDEFID:
+		const dcHasDefID = 0x534B
+		switch sw.pane {
+		case paneNow:
+			return dcHasDefID<<16 | idNext
+		case paneDeviant:
+			return dcHasDefID<<16 | idDAConnect
+		}
+		return 0
+	case WM_DPICHANGED:
+		sw.dpi = int(hiword(w))
+		r := (*RECT)(unsafe.Pointer(l))
+		pSetWindowPos.Call(uintptr(h), 0, uintptr(r.Left), uintptr(r.Top), uintptr(r.W()), uintptr(r.H()), SWP_NOZORDER|SWP_NOACTIVATE)
+		sw.layout()
+		return 0
+	}
+	return defWindowProc(h, msg, w, l)
+}
+
+func (sw *settingsWindow) background() windows.Handle {
+	if sw.bgBrush == 0 {
+		b, _, _ := pGetSysColorBrush.Call(COLOR_WINDOW)
+		sw.bgBrush = windows.Handle(b)
+	}
+	return sw.bgBrush
+}
+
+func (sw *settingsWindow) ctlByHandle(h windows.HWND) *ctl {
+	for _, c := range sw.ctls {
+		if c.hwnd == h {
+			return c
+		}
+	}
+	return nil
+}
+
+// act runs an App action off the UI thread.
+func act(f func(a *App)) {
+	if a := theApp; a != nil {
+		go f(a)
+	}
+}
+
+func (sw *settingsWindow) isChecked(id int) bool {
+	return sendMessage(sw.byID[id].hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED
+}
+
+func (sw *settingsWindow) command(id int, code uint32, h windows.HWND) {
+	switch id {
+	case 2: // IDCANCEL (Esc)
+		sw.hide()
+	case idNext:
+		act((*App).Next)
+	case idPrev:
+		act((*App).Previous)
+	case idBan:
+		act((*App).Ban)
+	case idOpen:
+		act((*App).OpenPage)
+	case idSave:
+		act((*App).SaveCurrent)
+	case idPause:
+		on := sw.isChecked(idPause)
+		act(func(a *App) { a.SetPaused(on) })
+	case idInterval:
+		if code == CBN_SELCHANGE {
+			i := int(sendMessage(sw.byID[idInterval].hwnd, CB_GETCURSEL, 0, 0))
+			act(func(a *App) {
+				if i >= 0 && i < len(intervals) {
+					a.SetInterval(intervals[i])
+				}
+			})
+		}
+	case idDAConnect:
+		cid := trimSpace(getWindowText(sw.byID[idDAID].hwnd))
+		sec := trimSpace(getWindowText(sw.byID[idDASecret].hwnd))
+		if cid == "" { // keep what was typed; removing keys is Remove Keys…
+			sw.state.daStatus = "❌ Enter the client ID too."
+			sw.apply()
+			return
+		}
+		setWindowText(sw.byID[idDASecret].hwnd, "") // the secret is saved to its own file, not kept in the window
+		sw.state.daID, sw.state.daStatus = cid, "Connecting…"
+		sw.apply()
+		act(func(a *App) { a.SetDeviantKeys(cid, sec) })
+	case idDASkipAI:
+		on := sw.isChecked(idDASkipAI)
+		act(func(a *App) { a.SetSkipAI(on) })
+	case idDARemove:
+		act((*App).RemoveDeviantKeys)
+	case idLogin:
+		// the "needs attention" state cycles on; anything but off counts as on
+		on := sendMessage(sw.byID[idLogin].hwnd, BM_GETCHECK, 0, 0) != 0
+		act(func(a *App) { a.SetLogin(on) })
+	case idKeepRunning:
+		on := sw.isChecked(idKeepRunning)
+		act(func(a *App) { a.SetKeepRunning(on) })
+	case idKeepAwake:
+		on := sw.isChecked(idKeepAwake)
+		act(func(a *App) { a.SetKeepAwake(on) })
+	case idInfoBox:
+		on := sw.isChecked(idInfoBox)
+		act(func(a *App) { a.SetInfoBox(on) })
+	case idUpdates:
+		act((*App).CheckForUpdates)
+	case idOpenLog:
+		revealFile(logPath)
+	case idFolderChange:
+		if dir := pickFolder(sw.hwnd, "Choose where Wallpaper Rotator keeps its pictures"); dir != "" {
+			act(func(a *App) { a.SetImageFolder(dir) })
+		}
+	case idFolderDefault:
+		act(func(a *App) { a.SetImageFolder("") })
+	default:
+		if id >= idRecent0 && id < idRecent0+recentCount && code == STN_CLICKED {
+			i := id - idRecent0
+			act(func(a *App) { a.OpenRecentInPreview(i) })
+		}
+	}
+}
+
+func (sw *settingsWindow) recentMenu(i int) {
+	if i >= len(sw.recentPaths) {
+		return
+	}
+	m, _, _ := pCreatePopupMenu.Call()
+	defer pDestroyMenu.Call(m)
+	pAppendMenuW.Call(m, MF_STRING, 1, uintptr(unsafe.Pointer(u16("Use as Wallpaper"))))
+	pAppendMenuW.Call(m, MF_STRING, 2, uintptr(unsafe.Pointer(u16("Open in Photos"))))
+	var pt POINT
+	pGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
+	cmd, _, _ := pTrackPopupMenu.Call(m, TPM_RETURNCMD|TPM_RIGHTBUTTON, uintptr(pt.X), uintptr(pt.Y), 0, uintptr(sw.hwnd), 0)
+	switch cmd {
+	case 1:
+		act(func(a *App) { a.ShowRecent(i) })
+	case 2:
+		act(func(a *App) { a.OpenRecentInPreview(i) })
+	}
+}
+
+func sqrt(v float64) float64    { return math.Sqrt(v) }
+func trimSpace(s string) string { return strings.TrimSpace(s) }

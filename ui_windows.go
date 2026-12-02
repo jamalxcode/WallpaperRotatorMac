@@ -1,0 +1,358 @@
+package main
+
+import (
+	"encoding/binary"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"unsafe"
+
+	"fyne.io/systray"
+	"golang.org/x/sys/windows"
+)
+
+// All windows (Settings, the info box and a hidden control window) live on one
+// OS thread with its own message loop. Other goroutines hand work to it with uiDo.
+
+// theApp receives actions from the window.
+var theApp *App
+
+const (
+	controlClass = "WallpaperRotatorControl"
+	wmRun        = WM_APP + 1 // run queued functions
+)
+
+var ui struct {
+	once              sync.Once
+	ready             chan struct{}
+	mu                sync.Mutex
+	queue             []func()
+	control           windows.HWND
+	msgShow           uint32 // registered: a second copy asks us to show the window
+	msgTaskbarCreated uint32
+}
+
+// uiDo runs f on the UI thread (soon, without waiting).
+func uiDo(f func()) {
+	ensureUI()
+	ui.mu.Lock()
+	ui.queue = append(ui.queue, f)
+	ui.mu.Unlock()
+	postMessage(ui.control, wmRun, 0, 0)
+}
+
+// uiCall runs f on the UI thread and waits for it.
+func uiCall(f func()) {
+	done := make(chan struct{})
+	uiDo(func() { f(); close(done) })
+	<-done
+}
+
+func ensureUI() {
+	ui.once.Do(func() {
+		ui.ready = make(chan struct{})
+		go uiThread()
+		<-ui.ready
+	})
+}
+
+func uiThread() {
+	lockThread()
+	hr, _, _ := pCoInitializeEx.Call(0, COINIT_APARTMENTTHREADED)
+	_ = hr
+	icc := INITCOMMONCONTROLSEX{Size: 8, ICC: 0x4 | 0x8 | 0x10 | 0x4000 | 0x8000} // bar, tab, ... standard, link
+	pInitCommonControlsEx.Call(uintptr(unsafe.Pointer(&icc)))
+
+	ui.msgShow = registerMessage("WallpaperRotator.Show")
+	ui.msgTaskbarCreated = registerMessage("TaskbarCreated")
+	if err := registerClass(controlClass, windowProc(controlProc), loadCursor(IDC_ARROW), 0); err != nil {
+		log.Print("UI: ", err)
+	}
+	// A real (never shown) top-level window, so it hears about sign-out and shutdown too.
+	ui.control = createWindow(WS_EX_TOOLWINDOW, controlClass, appName, WS_POPUP, 0, 0, 0, 0, 0, 0)
+	registerPowerNotifications(ui.control)
+	close(ui.ready)
+
+	var m MSG
+	for {
+		r, _, _ := pGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
+		if int32(r) <= 0 {
+			return
+		}
+		if sw := settingsWin.hwnd; sw != 0 {
+			if r, _, _ := pIsDialogMessageW.Call(uintptr(sw), uintptr(unsafe.Pointer(&m))); r != 0 {
+				continue
+			}
+		}
+		pTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
+		pDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
+	}
+}
+
+func registerMessage(name string) uint32 {
+	r, _, _ := pRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(u16(name))))
+	return uint32(r)
+}
+
+func controlProc(h windows.HWND, msg uint32, w, l uintptr) uintptr {
+	switch msg {
+	case wmRun:
+		ui.mu.Lock()
+		q := ui.queue
+		ui.queue = nil
+		ui.mu.Unlock()
+		for _, f := range q {
+			f()
+		}
+		return 0
+	case WM_POWERBROADCAST:
+		const pbtPowerSettingChange, pbtResumeAutomatic = 0x8013, 0x12
+		switch w {
+		case pbtPowerSettingChange:
+			powerSettingChanged(l)
+		case pbtResumeAutomatic:
+			theInfoBoxWin.redraw()
+		}
+		return 1
+	case WM_WTSSESSION_CHANGE:
+		sessionChanged(w)
+		return 0
+	case WM_DISPLAYCHANGE, WM_SETTINGCHANGE:
+		theInfoBoxWin.place()
+		return 0
+	case WM_QUERYENDSESSION:
+		return 1
+	case WM_ENDSESSION:
+		if w != 0 {
+			setQuitReason(describeEndSession(l))
+			logQuit("")
+		}
+		return 0
+	}
+	if msg == ui.msgShow && msg != 0 {
+		showPane(paneNow)
+		return 0
+	}
+	if msg == ui.msgTaskbarCreated && msg != 0 {
+		theInfoBoxWin.reattach() // Explorer restarted: the desktop windows are new
+		return 0
+	}
+	return defWindowProc(h, msg, w, l)
+}
+
+// ---- the API the shared code uses (settings_darwin.go on macOS)
+
+// settingsInit prepares the window; it opens now unless Windows started the app at sign-in.
+func settingsInit(sourceLabels, intervalLabels []string) {
+	_ = os.Remove(exePath() + ".old") // left by an update
+	keepLoginPathCurrent()
+	uiCall(func() { settingsWin.init(sourceLabels, intervalLabels) })
+	systray.SetOnTapped(func() { showPane(paneNow) })
+	if launchedAtLogin {
+		log.Print("started at sign-in; the window stays hidden")
+	} else {
+		log.Print("started by the user; showing the window")
+		showPane(paneNow)
+	}
+}
+
+func showSettings() { showPane(-1) }
+func showMain()     { showPane(paneNow) }
+
+func showPane(p int) { uiDo(func() { settingsWin.show(p) }) }
+
+// settingsSetPresence: on Windows the tray icon always stays (there's no Dock).
+func settingsSetPresence(menuBar, dock bool) {}
+
+// watchLaunch: how the app was started comes from the --login flag on Windows.
+func watchLaunch() {}
+
+func settingsSetStatus(title, credit, imagePath string, hasImage, busy, canGoBack bool) {
+	settingsWin.loadThumb(imagePath)
+	uiDo(func() {
+		s := &settingsWin.state
+		s.title, s.credit, s.hasImage, s.busy, s.canGoBack = title, credit, hasImage, busy, canGoBack
+		settingsWin.apply()
+	})
+}
+
+func settingsSetState(intervalIndex int, weights []int, paused bool, login LoginStatus, keepRunning bool, note string) {
+	w := append([]int(nil), weights...)
+	keepAwake, infoBox, custom := false, false, false
+	if a := theApp; a != nil {
+		a.mu.Lock()
+		keepAwake, infoBox, custom = a.cfg.KeepAwake, a.cfg.InfoBox, a.cfg.ImageFolder != ""
+		a.mu.Unlock()
+	}
+	folder := filepath.Dir(cacheDir)
+	uiDo(func() {
+		s := &settingsWin.state
+		s.interval, s.weights, s.paused, s.login, s.keepRunning, s.note = intervalIndex, w, paused, login, keepRunning, note
+		s.keepAwake, s.infoBox = keepAwake, infoBox
+		s.folder, s.customFolder = folder, custom
+		settingsWin.apply()
+	})
+}
+
+func settingsSetDeviantArt(id string, hasSecret, skipAI bool, status string) {
+	uiDo(func() {
+		s := &settingsWin.state
+		s.daID, s.daHasSecret, s.daSkipAI, s.daStatus = id, hasSecret, skipAI, status
+		settingsWin.apply()
+	})
+}
+
+func settingsSetDeviantStatus(status string) {
+	uiDo(func() { settingsWin.state.daStatus = status; settingsWin.apply() })
+}
+
+// setRecentGrid shows these pictures (newest first) in the tray submenu and the Recent tab.
+func setRecentGrid(paths, titles []string) {
+	for i, item := range recentItems {
+		if i < len(paths) {
+			item.SetTitle(menuTitle(titles[i], 60))
+			item.Show()
+		} else {
+			item.Hide()
+		}
+	}
+	settingsWin.loadRecent(paths, titles)
+}
+
+// menuTitle shortens a title for a menu and escapes "&" (menus treat it as a shortcut marker).
+func menuTitle(s string, n int) string { return strings.ReplaceAll(trunc(s, n), "&", "&&") }
+
+func askRunningInstanceToShowSettings() {
+	h, _, _ := pFindWindowW.Call(uintptr(unsafe.Pointer(u16(controlClass))), 0)
+	if h == 0 {
+		return
+	}
+	pAllowSetForegroundWindow.Call(^uintptr(0)) // ASFW_ANY: let it come to the front
+	postMessage(windows.HWND(h), registerMessage("WallpaperRotator.Show"), 0, 0)
+}
+
+// appVersion is the version stamped in at build time, or "0" for a dev build.
+func appVersion() string {
+	if version != "" {
+		return version
+	}
+	return "0"
+}
+
+func bundlePath() string { return exePath() }
+
+// ---- alerts
+
+// alert shows a modal message from a background goroutine and returns the
+// 1-based index of the button pressed.
+func alert(title, message string, buttons ...string) int {
+	if len(buttons) == 0 {
+		buttons = []string{"OK"}
+	}
+	lockThread()
+	defer unlockThread()
+	owner := settingsWin.visibleHandle()
+	if pTaskDialogIndirect.Find() == nil {
+		if r, ok := taskDialog(owner, title, message, buttons); ok {
+			return r
+		}
+	}
+	// Without Common Controls 6 (no manifest): a plain message box.
+	const mbOK, mbOKCancel, mbYesNoCancel, mbIconInfo, mbSetForeground = 0, 1, 3, 0x40, 0x10000
+	style, text := uintptr(mbOK), message
+	switch len(buttons) {
+	case 2:
+		style = mbOKCancel
+		text += "\n\nOK: " + buttons[0] + "    Cancel: " + buttons[1]
+	case 3:
+		style = mbYesNoCancel
+		text += "\n\nYes: " + buttons[0] + "    No: " + buttons[1] + "    Cancel: " + buttons[2]
+	}
+	r, _, _ := pMessageBoxW.Call(uintptr(owner), uintptr(unsafe.Pointer(u16(text))), uintptr(unsafe.Pointer(u16(title))), style|mbIconInfo|mbSetForeground)
+	switch r {
+	case 1, 6: // IDOK, IDYES
+		return 1
+	case 7: // IDNO
+		return 2
+	case 2: // IDCANCEL
+		return len(buttons)
+	}
+	return len(buttons)
+}
+
+// taskDialog shows a TaskDialog with custom buttons. TASKDIALOGCONFIG is
+// declared with 1-byte packing, so it's laid out by hand.
+func taskDialog(owner windows.HWND, title, message string, buttons []string) (int, bool) {
+	btns := make([]byte, 12*len(buttons))
+	texts := make([]*uint16, len(buttons))
+	for i, b := range buttons {
+		texts[i] = u16(b)
+		binary.LittleEndian.PutUint32(btns[12*i:], uint32(100+i))
+		binary.LittleEndian.PutUint64(btns[12*i+4:], uint64(uintptr(unsafe.Pointer(texts[i]))))
+	}
+	appTitle, main, content := u16(appName), u16(title), u16(message)
+	var cfg [160]byte
+	put32 := func(off int, v uint32) { binary.LittleEndian.PutUint32(cfg[off:], v) }
+	put64 := func(off int, v uintptr) { binary.LittleEndian.PutUint64(cfg[off:], uint64(v)) }
+	const tdfAllowCancel, tdfPositionRelative, tdfSizeToContent = 0x8, 0x1000, 0x1000000
+	put32(0, 160)
+	put64(4, uintptr(owner))
+	put64(12, uintptr(moduleHandle()))
+	flags := uint32(tdfSizeToContent)
+	if owner != 0 {
+		flags |= tdfPositionRelative
+	}
+	if len(buttons) > 1 {
+		flags |= tdfAllowCancel
+	}
+	put32(20, flags)
+	put64(28, uintptr(unsafe.Pointer(appTitle)))
+	put64(36, 1) // main icon: the exe's icon resource 1 (needs TDF_USE_HICON_MAIN off: resource id)
+	put64(44, uintptr(unsafe.Pointer(main)))
+	put64(52, uintptr(unsafe.Pointer(content)))
+	put32(60, uint32(len(buttons)))
+	put64(64, uintptr(unsafe.Pointer(&btns[0])))
+	put32(72, 100) // default: the first button
+	var pressed int32
+	hr, _, _ := pTaskDialogIndirect.Call(uintptr(unsafe.Pointer(&cfg[0])), uintptr(unsafe.Pointer(&pressed)), 0, 0)
+	_ = texts
+	_ = appTitle
+	_ = main
+	_ = content
+	if int32(hr) < 0 {
+		return 0, false
+	}
+	if pressed >= 100 && int(pressed) < 100+len(buttons) {
+		return int(pressed) - 99, true
+	}
+	return len(buttons), true // closed or Esc: the last button (Cancel / Later)
+}
+
+// pickFolder shows the folder picker; "" if cancelled. Runs on the UI thread.
+func pickFolder(owner windows.HWND, title string) string {
+	type browseInfo struct {
+		Owner       windows.HWND
+		Root        uintptr
+		DisplayName *uint16
+		Title       *uint16
+		Flags       uint32
+		Callback    uintptr
+		LParam      uintptr
+		Image       int32
+	}
+	name := make([]uint16, windows.MAX_PATH)
+	const bifReturnOnlyFSDirs, bifNewDialogStyle = 0x1, 0x40
+	bi := browseInfo{Owner: owner, DisplayName: &name[0], Title: u16(title), Flags: bifReturnOnlyFSDirs | bifNewDialogStyle}
+	pidl, _, _ := shell32.NewProc("SHBrowseForFolderW").Call(uintptr(unsafe.Pointer(&bi)))
+	if pidl == 0 {
+		return ""
+	}
+	defer pCoTaskMemFree.Call(pidl)
+	path := make([]uint16, windows.MAX_PATH)
+	if r, _, _ := shell32.NewProc("SHGetPathFromIDListW").Call(pidl, uintptr(unsafe.Pointer(&path[0]))); r == 0 {
+		return ""
+	}
+	return windows.UTF16ToString(path)
+}

@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const userAgent = "WallpaperRotator/1.1 (macOS desktop wallpaper app; +https://github.com/jamalxcode/WallpaperRotatorMac)"
+const userAgent = "WallpaperRotator/1.1 (desktop wallpaper app; +https://github.com/jamalxcode/WallpaperRotatorMac)"
 
 var httpClient = &http.Client{Timeout: 90 * time.Second}
 
@@ -27,6 +27,11 @@ type Image struct {
 	Kind    string // KindSpace, KindNature, KindPhoto or KindArt (affects safety checks)
 	Probe   bool   // check size with a partial download first (source gives no dimensions)
 	Preview string // small copy (~500px), checked before the full download; "" = none
+	// Headers are sent with the download (some image servers ask for one).
+	Headers map[string]string
+	// Letterbox: any shape is fine; the picture is centred on a black, screen-shaped
+	// canvas instead of filling the screen (whole-Earth views are round).
+	Letterbox bool
 	// urls returns download URLs in order of preference (may need a network call).
 	urls func(ctx context.Context) ([]string, error)
 }

@@ -1,5 +1,6 @@
-// Wallpaper Rotator: a macOS menu-bar app that changes the desktop wallpaper
-// every few minutes with public-domain pictures (and optionally DeviantArt).
+// Wallpaper Rotator: a menu-bar app (macOS) and system-tray app (Windows) that
+// changes the desktop wallpaper every few minutes with public-domain pictures
+// (and optionally DeviantArt).
 package main
 
 import (
@@ -9,9 +10,7 @@ import (
 	"io"
 	"log"
 	"os"
-	"path/filepath"
 	"strings"
-	"syscall"
 
 	"fyne.io/systray"
 )
@@ -21,13 +20,29 @@ func main() {
 	dry := flag.Bool("dry", false, "with --once: download only, don't set the wallpaper")
 	only := flag.String("source", "", "with --once: use only this source (NASA, Wildlife, Wikimedia, Cleveland, Smithsonian, DeviantArt)")
 	checkFile := flag.String("check", "", "run the on-device image check on a file and print the result")
+	imageFolder := flag.String("image-folder", "", `keep pictures in this folder from now on ("default" for the app's own)`)
+	platformFlags()
 	flag.Parse()
 
 	migrateLegacy()
+	if *imageFolder != "" {
+		c := loadConfig()
+		c.ImageFolder = *imageFolder
+		if *imageFolder == "default" {
+			c.ImageFolder = ""
+		}
+		c.save()
+	}
+	folderErr := useImageFolder(loadConfig().ImageFolder)
 	_ = os.MkdirAll(cacheDir, 0o755)
 	rotateLog(logPath, 2<<20)
 	if lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-		log.SetOutput(io.MultiWriter(os.Stderr, lf))
+		// The file first: a GUI build on Windows has no stderr, and MultiWriter
+		// stops at the first writer that fails.
+		log.SetOutput(io.MultiWriter(lf, quietWriter{os.Stderr}))
+	}
+	if folderErr != nil {
+		log.Print("picture folder unavailable, using the default: ", folderErr)
 	}
 
 	if *checkFile != "" {
@@ -46,8 +61,7 @@ func main() {
 	}
 
 	// single instance: if already running, ask that copy to show its Settings window
-	lock, err := os.OpenFile(filepath.Join(supportDir, "app.lock"), os.O_CREATE|os.O_RDWR, 0o644)
-	if err == nil && syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+	if !acquireSingleInstance() {
 		log.Print("already running; asking it to show its window")
 		askRunningInstanceToShowSettings()
 		return
@@ -92,7 +106,7 @@ func (a *App) onReady() {
 	a.cfg.save()
 	a.mu.Unlock()
 	if hasKeys {
-		a.refreshDeviant("Keys saved on this Mac.")
+		a.refreshDeviant("Keys saved on this " + thisDevice + ".")
 	} else {
 		a.refreshDeviant("Not connected.")
 	}
@@ -120,6 +134,14 @@ func runOnce(a *App, only string, dry bool) {
 		os.Exit(1)
 	}
 	fmt.Printf("%s\n  %s · %s [%s]\n  %s\n  %s\n", img.Title, img.Credit, img.Source, img.Kind, img.PageURL, path)
+}
+
+// quietWriter ignores write errors (stderr may not exist).
+type quietWriter struct{ w io.Writer }
+
+func (q quietWriter) Write(p []byte) (int, error) {
+	_, _ = q.w.Write(p)
+	return len(p), nil
 }
 
 func orOK(err error) string {

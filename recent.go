@@ -5,7 +5,6 @@ import (
 	"io"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -79,19 +78,19 @@ func (a *App) OpenRecentInPreview(i int) {
 		return
 	}
 	used := map[string]bool{}
-	args := []string{"-a", "Preview"}
+	var files []string
 	for _, s := range order {
 		dst := filepath.Join(previewDir, previewName(s, used))
 		if err := linkOrCopy(s.Path, dst); err != nil {
 			log.Print("preview: ", err)
 			continue
 		}
-		args = append(args, dst)
+		files = append(files, dst)
 	}
-	if len(args) == 2 {
+	if len(files) == 0 {
 		return
 	}
-	if err := exec.Command("/usr/bin/open", args...).Run(); err != nil {
+	if err := openImages(files); err != nil {
 		log.Print("preview: ", err)
 	}
 }
@@ -100,7 +99,7 @@ func (a *App) OpenRecentInPreview(i int) {
 func previewName(s Shown, used map[string]bool) string {
 	name := strings.Map(func(r rune) rune {
 		switch r {
-		case '/', ':', '\\', 0:
+		case '/', ':', '\\', '*', '?', '"', '<', '>', '|', 0: // not allowed in Windows file names
 			return '-'
 		}
 		return r

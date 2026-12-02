@@ -10,17 +10,24 @@ import (
 
 // menuIcon draws the menu-bar icon: a rounded tile with a sunset over purple
 // mountains and a lake, in the app icon's colours. macOS shows it at 16pt, so
-// it's drawn at 64px (sharp on Retina) with 4×4 supersampling for smooth edges.
+// it's drawn at 64px (sharp on Retina).
 func menuIcon() []byte {
-	const S, ss = 64, 4
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, renderIcon(64))
+	return buf.Bytes()
+}
+
+// renderIcon draws the icon at S×S pixels with 4×4 supersampling for smooth edges.
+func renderIcon(S int) *image.NRGBA {
+	const ss = 4
 	img := image.NewNRGBA(image.Rect(0, 0, S, S))
 	for py := 0; py < S; py++ {
 		for px := 0; px < S; px++ {
 			var r, g, b, a float64
 			for sy := 0; sy < ss; sy++ {
 				for sx := 0; sx < ss; sx++ {
-					x := (float64(px) + (float64(sx)+0.5)/ss) / S
-					y := (float64(py) + (float64(sy)+0.5)/ss) / S
+					x := (float64(px) + (float64(sx)+0.5)/ss) / float64(S)
+					y := (float64(py) + (float64(sy)+0.5)/ss) / float64(S)
 					if c, ok := iconPixel(x, y); ok {
 						r, g, b, a = r+c[0], g+c[1], b+c[2], a+1
 					}
@@ -34,9 +41,44 @@ func menuIcon() []byte {
 			})
 		}
 	}
-	var buf bytes.Buffer
-	_ = png.Encode(&buf, img)
-	return buf.Bytes()
+	return img
+}
+
+// icoFromImages packs square images into a .ico file (PNG-compressed entries,
+// which Windows Vista and later read).
+func icoFromImages(imgs ...image.Image) []byte {
+	var pngs [][]byte
+	for _, im := range imgs {
+		var b bytes.Buffer
+		_ = png.Encode(&b, im)
+		pngs = append(pngs, b.Bytes())
+	}
+	var out bytes.Buffer
+	le16 := func(v int) { out.WriteByte(byte(v)); out.WriteByte(byte(v >> 8)) }
+	le32 := func(v int) { le16(v & 0xffff); le16(v >> 16) }
+	le16(0)
+	le16(1) // icon
+	le16(len(imgs))
+	offset := 6 + 16*len(imgs)
+	for i, im := range imgs {
+		w := im.Bounds().Dx()
+		if w >= 256 {
+			w = 0 // 0 means 256
+		}
+		out.WriteByte(byte(w))
+		out.WriteByte(byte(w))
+		out.WriteByte(0) // no palette
+		out.WriteByte(0)
+		le16(1)  // planes
+		le16(32) // bits per pixel
+		le32(len(pngs[i]))
+		le32(offset)
+		offset += len(pngs[i])
+	}
+	for _, p := range pngs {
+		out.Write(p)
+	}
+	return out.Bytes()
 }
 
 type iconRGB [3]float64

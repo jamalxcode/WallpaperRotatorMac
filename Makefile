@@ -75,3 +75,19 @@ test:
 
 clean:
 	rm -rf WallpaperRotator.app WallpaperChanger.app build
+
+# ---- Windows (run from Git Bash or any shell with make; Go needs no C compiler)
+WINVER ?= $(VERSION)
+
+.PHONY: windows windows-release winres
+
+# Icon and manifest resources (rsrc_windows_*.syso, committed)
+winres:
+	go run ./tools/mkresources
+
+windows:
+	GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -X main.version=$(WINVER)" -o build/WallpaperRotator.exe .
+
+windows-release: windows
+	cd build && rm -f WallpaperRotator-Windows*.zip && \
+	powershell -NoProfile -Command "Compress-Archive -Path WallpaperRotator.exe -DestinationPath WallpaperRotator-Windows-$(WINVER).zip"

@@ -1,0 +1,374 @@
+package main
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"math"
+	"strings"
+	"time"
+)
+
+// renderInfoBox draws the info box like the macOS one (infobox_darwin.m). The
+// layout is in the same design units (740 × 636) and scaled by s to pixels.
+// brightness(x, y, w, h) gives how bright the wallpaper is behind a part of the
+// box (design units), 0..1, or -1 if unknown.
+
+const (
+	ibW, ibH, ibPad = 740.0, 636.0, 28.0
+	ibRows          = 10
+	ibRowY          = 256.0
+	ibRowPitch      = 27.0
+	ibFootRule      = ibRowY + ibRows*ibRowPitch + 14
+	ibScaleRefW     = 828.0
+	ibScreenShare   = 0.44
+	ibPanelAlpha    = 0.22
+)
+
+type infoLink int
+
+const (
+	linkClock infoLink = iota
+	linkWeather
+	linkHeat
+	linkVideo
+	linkRadio
+)
+
+type linkRect struct {
+	kind       infoLink
+	x, y, w, h float64 // design units
+}
+
+var (
+	ibPrimary   = color.RGBA{255, 255, 255, 255}
+	ibSecondary = white(0.9, 1)
+	ibUp        = rgba(0.42, 0.66, 1.0, 1)
+	ibDown      = rgba(0.96, 0.70, 0.29, 1)
+)
+
+// weatherEmoji stands in for the SF Symbols the Mac uses.
+var weatherEmoji = map[string]string{
+	"sun.max": "☀", "moon.stars": "🌙", "moon": "🌙", "cloud.sun": "⛅", "cloud.moon": "☁",
+	"cloud": "☁", "cloud.fog": "🌫", "cloud.drizzle": "🌦", "cloud.heavyrain": "🌧", "cloud.rain": "🌧",
+	"cloud.snow": "🌨", "cloud.sun.rain": "🌦", "cloud.moon.rain": "🌧", "cloud.bolt.rain": "⛈",
+	"sun.haze": "🌫", "moon.haze": "🌫",
+}
+
+func st(size float64, w weight, col color.RGBA, kern float64) textStyle {
+	return textStyle{size: size, w: w, col: col, kern: kern}
+}
+
+func timeIn(zone string, now time.Time) string {
+	if zone == "" {
+		return now.Format("15:04")
+	}
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		return "--:--"
+	}
+	return now.In(loc).Format("15:04")
+}
+
+func renderInfoBox(d infoData, s float64, now time.Time, brightness func(x, y, w, h float64) float64) (*image.RGBA, []linkRect) {
+	W, H := int(math.Round(ibW*s)), int(math.Round(ibH*s))
+	c := newCanvas(W, H, s)
+	var links []linkRect
+	link := func(k infoLink, x, y, w, h float64) {
+		links = append(links, linkRect{k, x - 8, y - 4, w + 16, h + 8})
+	}
+
+	// panel
+	c.fillRoundRect(c.base, 0, 0, ibW, ibH, 26, rgba(0.07, 0.075, 0.09, ibPanelAlpha))
+
+	// ---- local time, date and weather
+	timeW := c.text(now.Format("15:04"), ibPad-2, 18, -1, st(46, wSemibold, ibPrimary, 0.5))
+	date := strings.ToUpper(now.Format("Mon 2 Jan 2006"))
+	dateW := c.text(d.City+" · "+date, ibPad, 72, -1, st(17, wRegular, ibSecondary, 1))
+	link(linkClock, ibPad-2, 20, math.Max(timeW, dateW)+2, 76)
+
+	right := ibW - ibPad
+	tempW, rangeW := 0.0, 0.0
+	if d.Temp != "" {
+		tempW = c.text(d.Temp, right, 24, 1, st(32, wSemibold, ibPrimary, 0))
+	}
+	if d.Range != "" {
+		rangeW = c.text(d.Range, right, 70, 1, st(17, wRegular, ibSecondary, 0))
+	}
+	weatherLeft := right - math.Max(tempW, rangeW)
+	if e := weatherEmoji[d.Icon]; e != "" {
+		iconRight := right - math.Max(rangeW, 120) - 22
+		ew := c.measure(e, st(30, wRegular, ibPrimary, 0))
+		c.text(e, iconRight-ew, 26, -1, st(30, wRegular, ibPrimary, 0))
+		link(linkWeather, iconRight-ew, 24, right-iconRight+ew, 70)
+		weatherLeft = iconRight - ew
+	} else if d.Temp != "" {
+		link(linkWeather, right-math.Max(tempW, rangeW), 24, math.Max(tempW, rangeW), 70)
+	}
+
+	// ---- TV and radio, centred between the time and the weather
+	timeRight := ibPad + math.Max(timeW, dateW)
+	gapEnd := right
+	if weatherLeft > timeRight {
+		gapEnd = weatherLeft
+	}
+	gapMid := (timeRight + gapEnd) / 2
+	step := math.Max(56, math.Min(80, weatherLeft-timeRight-56))
+	for i, m := range []struct {
+		e string
+		k infoLink
+	}{{"📺", linkVideo}, {"📻", linkRadio}} {
+		cx := gapMid - step/2
+		if i == 1 {
+			cx = gapMid + step/2
+		}
+		ew := c.text(m.e, cx, 26, 0, st(46, wRegular, ibPrimary, 0))
+		link(m.k, cx-ew/2, 26, ew, 52)
+	}
+	c.rule(106)
+
+	// ---- world clocks
+	clocks := []struct{ name, zone string }{
+		{"NEW YORK", "America/New_York"}, {"LONDON", "Europe/London"}, {"SINGAPORE", "Asia/Singapore"}, {"TOKYO", "Asia/Tokyo"},
+	}
+	colW := (ibW - 2*ibPad) / float64(len(clocks))
+	for i, k := range clocks {
+		cx := ibPad + colW*(float64(i)+0.5)
+		c.text(k.name, cx, 128, 0, st(16, wRegular, ibSecondary, 1))
+		c.text(timeIn(k.zone, now), cx, 152, 0, st(25, wSemibold, ibPrimary, 0.5))
+	}
+	link(linkClock, ibPad, 126, ibW-2*ibPad, 58)
+	c.rule(205)
+
+	// ---- this month and next
+	calW := 7 * 46.0
+	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	monthGap := 14.0
+	monthW := (calW - monthGap) / 2
+	c.month(first, now.Day(), ibPad, monthW)
+	c.month(first.AddDate(0, 1, 0), 0, ibPad+monthW+monthGap, monthW)
+
+	// ---- markets
+	mx, mr := ibPad+calW+36, ibW-ibPad
+	c.text("MARKETS", mx, 226, -1, st(17, wMedium, ibPrimary, 1))
+	c.text("DAY %", mr, 226, 1, st(17, wRegular, ibSecondary, 1))
+	for i, m := range d.Markets {
+		if i >= ibRows {
+			break
+		}
+		y := ibRowY + ibRowPitch*float64(i)
+		shade := white(0, 0.32)
+		if i%2 == 1 {
+			shade = white(1, 0.07)
+		}
+		c.fillRoundRect(c.base, mx-8, y-2, mr-mx+16, ibRowPitch-1, 6, shade)
+		c.text(m.Sym, mx, y, -1, st(17, wMedium, ibPrimary, 0.5))
+		if !m.OK {
+			c.text("—", mr, y, 1, st(17, wRegular, ibSecondary, 0))
+			continue
+		}
+		up := m.Chg >= 0
+		flat := m.Yield && math.Round(m.Chg*100) == 0
+		col := ibDown
+		switch {
+		case flat:
+			col = ibSecondary
+		case up:
+			col = ibUp
+		}
+		c.spark(m.Spark, mx+70, y+2, 62, 18, col)
+		arrow, sign := "▼", "−"
+		if up {
+			arrow, sign = "▲", "+"
+		}
+		var pct string
+		switch {
+		case flat:
+			pct = "0 bp"
+		case m.Yield:
+			pct = fmt.Sprintf("%s %s%.0f bp", arrow, sign, math.Abs(math.Round(m.Chg*100)))
+		default:
+			pct = fmt.Sprintf("%s %s%.2f%%", arrow, sign, math.Abs(m.Chg))
+		}
+		pctW := c.text(pct, mr, y, 1, st(17, wRegular, col, 0))
+		c.text(m.Price, mr-math.Max(112, pctW+16), y+1, 1, st(15, wRegular, ibSecondary, 0))
+	}
+	c.rule(ibFootRule)
+
+	// ---- footer
+	c.text(d.Status, ibPad, ibFootRule+16, -1, st(16, wRegular, ibSecondary, 0))
+	heat := "Loading prices…"
+	if d.Updated != "" {
+		heat = "Prices " + d.Updated + " · heat.sala.company"
+	}
+	heatW := c.text(heat, mr, ibFootRule+16, 1, st(16, wRegular, ibSecondary, 0))
+	link(linkHeat, mr-heatW, ibFootRule+16, heatW, 22)
+
+	out := c.compose()
+
+	// ---- the picture on the desktop now, on a solid tab
+	if d.Picture != "" || d.Credit != "" {
+		c.pictureTab(out, d.Picture, d.Credit, brightness)
+	}
+	return out, links
+}
+
+// rule is a thin light line across the box with a soft dark edge.
+func (c *canvas) rule(y float64) {
+	c.fillRect(c.lineShadow, ibPad, y+1, ibW-2*ibPad, 2, image.White)
+	c.fillRect(c.lines, ibPad, y, ibW-2*ibPad, 1, white(1, 0.55))
+}
+
+// month draws one month as a compact grid with today highlighted (today 0 = none).
+func (c *canvas) month(first time.Time, today int, x0, width float64) {
+	const top, headY, gridTop, headH, rowH = 226.0, 252.0, 248.0, 24.0, 31.5
+	cellW := width / 7
+	c.text(strings.ToUpper(first.Format("January 2006")), x0, top, -1, st(13, wMedium, ibPrimary, 0.8))
+
+	bottom := gridTop + headH + 6*rowH
+	grid := white(1, 0.38)
+	for col := 1; col < 7; col++ {
+		x := math.Round(x0+float64(col)*cellW) + 0.5
+		c.dotted(c.lines, x, gridTop, x, bottom, 1, 2.5, grid)
+		c.dotted(c.lineShadowRGBA(), x, gridTop, x, bottom, 1, 2.5, image.White)
+	}
+	for row := 1; row < 6; row++ {
+		y := math.Round(gridTop+headH+float64(row)*rowH) + 0.5
+		c.dotted(c.lines, x0, y, x0+width, y, 1, 2.5, grid)
+	}
+	hy := math.Round(gridTop+headH) + 0.5
+	c.dotted(c.lines, x0, hy, x0+width, hy, 1, 2.5, white(1, 0.6))
+
+	for i, d := range []string{"S", "M", "T", "W", "T", "F", "S"} {
+		c.text(d, x0+cellW*(float64(i)+0.5), headY+2, 0, st(12, wRegular, ibSecondary, 0))
+	}
+	offset := int(first.Weekday())
+	days := first.AddDate(0, 1, -1).Day()
+	for day := 1; day <= days; day++ {
+		slot := offset + day - 1
+		col, row := slot%7, slot/7
+		cellX, cellY := x0+cellW*float64(col), gridTop+headH+rowH*float64(row)
+		w := wRegular
+		if day == today {
+			c.fillRoundRect(c.base, cellX+1.5, cellY+2.5, cellW-3, rowH-5, 5, rgba(0.30, 0.50, 0.78, 0.95))
+			w = wBold
+		}
+		c.text(fmt.Sprint(day), cellX+cellW/2, cellY+(rowH-17)/2, 0, st(13, w, ibPrimary, 0))
+	}
+}
+
+// lineShadowRGBA lets dotted() draw into the alpha shadow layer too.
+func (c *canvas) lineShadowRGBA() *alphaAsRGBA { return &alphaAsRGBA{c.lineShadow} }
+
+// spark draws the day's prices as one line in a faint box, scaled to the day's range.
+func (c *canvas) spark(pts []float64, x, y, w, h float64, col color.RGBA) {
+	if len(pts) < 2 {
+		return
+	}
+	lo, hi := math.Inf(1), math.Inf(-1)
+	for _, v := range pts {
+		lo, hi = math.Min(lo, v), math.Max(hi, v)
+	}
+	c.fillRoundRect(c.base, x, y, w, h, 3, white(0, 0.25))
+	c.strokeRoundRect(c.base, x, y, w, h, 3, 1/c.s, white(1, 0.35))
+	ix, iy, iw, ih := x+4, y+3, w-8, h-6
+	line := make([]pt, len(pts))
+	for i, v := range pts {
+		f := 0.5
+		if hi > lo {
+			f = (v - lo) / (hi - lo)
+		}
+		line[i] = pt{ix + iw*float64(i)/float64(len(pts)-1), iy + ih - ih*f}
+	}
+	c.polyline(c.lineShadowRGBA(), line, 3.2, image.White)
+	c.polyline(c.lines, line, 1.6, col)
+}
+
+// compose stacks the layers: shapes, line shadows, lines, text glow, outline, fills.
+func (c *canvas) compose() *image.RGBA {
+	out := image.NewRGBA(c.base.Bounds())
+	over(out, c.base)
+	paintMask(out, blur(c.lineShadow, 1.2*c.s), c.w, c.h, 0, 0, white(0, 0.6))
+	over(out, c.lines)
+	outline := dilate(c.textMask, 1.1*c.s)
+	paintMask(out, blur(outline, 3*c.s), c.w, c.h, 0, int(math.Round(c.s)), white(0, 0.9))
+	paintMask(out, alphaFloats(outline), c.w, c.h, 0, 0, white(0, 0.8))
+	over(out, c.fills)
+	return out
+}
+
+// pictureTab draws the wallpaper's title and credit on a solid tab: white with
+// black letters over a bright part of the picture, black with white letters
+// over a dark one. The tab hugs its contents and is centred in the box.
+func (c *canvas) pictureTab(out *image.RGBA, picture, credit string, brightness func(x, y, w, h float64) float64) {
+	y, x := ibFootRule+48, ibPad
+	lum := -1.0
+	if brightness != nil {
+		lum = brightness(ibPad-10, y-5, ibW-2*ibPad+20, 34)
+	}
+	light := lum > 0.55
+	ink, inkSoft, tab := white(0.05, 1), white(0.30, 1), white(1, 1)
+	if !light {
+		ink, inkSoft, tab = white(1, 1), white(0.80, 1), white(0.06, 1)
+	}
+	ta := textStyle{size: 16, w: wMedium, col: ink, plain: true}
+	ca := textStyle{size: 15, w: wRegular, col: inkSoft, plain: true}
+	icon := "🖼"
+	iconW := c.measure(icon, textStyle{size: 16, plain: true})
+	textX := x + iconW + 10
+	tail := ""
+	if credit != "" {
+		if picture != "" {
+			tail = "  ·  "
+		}
+		tail += credit
+	}
+	room := ibW - ibPad - textX
+	tailW := math.Min(math.Ceil(c.measure(tail, ca)), room*0.6)
+	titleW := math.Min(math.Ceil(c.measure(picture, ta)), room-tailW)
+	tabW := math.Min(textX+titleW+tailW+12, ibW-ibPad+10) - (x - 10)
+	shift := math.Floor((ibW-tabW)/2) - (x - 10)
+	x += shift
+	textX += shift
+
+	// soft dark lift, then a halo in the tab's own colour, then the tab
+	shape := image.NewAlpha(out.Bounds())
+	fillPolys(shape, [][]pt{c.roundRect(x-10, y-5, tabW, 34, 9)}, image.Opaque)
+	liftA := 0.55
+	if light {
+		liftA = 0.35
+	}
+	paintMask(out, blur(shape, 5*c.s), c.w, c.h, 0, int(math.Round(2*c.s)), white(0, liftA))
+	halo := blur(shape, 9*c.s)
+	for i := range halo {
+		halo[i] = float32(math.Min(1, float64(halo[i])*2.2))
+	}
+	paintMask(out, halo, c.w, c.h, 0, 0, tab)
+	paintMask(out, alphaFloats(shape), c.w, c.h, 0, 0, tab)
+
+	top := image.NewRGBA(out.Bounds())
+	ic := textStyle{size: 15, plain: true, target: top}
+	c.drawRun(icon, x, y+2, iconW+2, ic)
+	ta.target, ca.target = top, top
+	if picture != "" {
+		c.drawRun(picture, textX, y+2, titleW, ta)
+	}
+	if tail != "" {
+		c.drawRun(tail, textX+titleW, y+3, tailW, ca)
+	}
+	over(out, top)
+}
+
+// alphaAsRGBA lets RGBA drawing code paint into an alpha mask.
+type alphaAsRGBA struct{ a *image.Alpha }
+
+func (m *alphaAsRGBA) ColorModel() color.Model { return color.RGBAModel }
+func (m *alphaAsRGBA) Bounds() image.Rectangle { return m.a.Bounds() }
+func (m *alphaAsRGBA) At(x, y int) color.Color {
+	v := m.a.AlphaAt(x, y).A
+	return color.RGBA{v, v, v, v}
+}
+func (m *alphaAsRGBA) Set(x, y int, c color.Color) {
+	_, _, _, a := c.RGBA()
+	m.a.SetAlpha(x, y, color.Alpha{uint8(a >> 8)})
+}

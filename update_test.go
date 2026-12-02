@@ -36,7 +36,11 @@ func TestZipURL(t *testing.T) {
 		Name string `json:"name"`
 		URL  string `json:"browser_download_url"`
 		Size int64  `json:"size"`
-	}{Name: "WallpaperRotator-1.2.2.zip", URL: "versioned"})
+	}{Name: "Notes-1.2.2.zip", URL: "not the app"}, struct {
+		Name string `json:"name"`
+		URL  string `json:"browser_download_url"`
+		Size int64  `json:"size"`
+	}{Name: versionedZipName("1.2.2"), URL: "versioned"})
 	if r.zipURL() != "versioned" {
 		t.Error("should fall back to the versioned zip")
 	}
@@ -44,7 +48,7 @@ func TestZipURL(t *testing.T) {
 		Name string `json:"name"`
 		URL  string `json:"browser_download_url"`
 		Size int64  `json:"size"`
-	}{Name: "WallpaperRotator.zip", URL: "fixed"})
+	}{Name: updateAsset, URL: "fixed"})
 	if r.zipURL() != "fixed" {
 		t.Error("should prefer the fixed-name zip")
 	}

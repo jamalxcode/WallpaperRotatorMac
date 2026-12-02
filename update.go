@@ -9,12 +9,9 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 )
 
@@ -22,7 +19,6 @@ import (
 const (
 	releasesPage = "https://github.com/jamalxcode/WallpaperRotatorMac/releases"
 	latestAPI    = "https://api.github.com/repos/jamalxcode/WallpaperRotatorMac/releases/latest"
-	updateAsset  = "WallpaperRotator.zip"
 	maxUpdate    = 200 << 20
 )
 
@@ -39,14 +35,15 @@ type release struct {
 	} `json:"assets"`
 }
 
-// zipURL picks the app download: the fixed-name copy, or any WallpaperRotator-*.zip.
+// zipURL picks this OS's download: the fixed-name copy (updateAsset), or a
+// versioned one (isVersionedZip). Both are defined per OS.
 func (r release) zipURL() string {
 	fallback := ""
 	for _, a := range r.Assets {
 		if a.Name == updateAsset {
 			return a.URL
 		}
-		if fallback == "" && strings.HasPrefix(a.Name, "WallpaperRotator-") && strings.HasSuffix(a.Name, ".zip") {
+		if fallback == "" && isVersionedZip(a.Name) {
 			fallback = a.URL
 		}
 	}
@@ -130,7 +127,7 @@ func (a *App) CheckForUpdates() {
 	zip := r.zipURL()
 	if zip == "" {
 		if alert("A new version is available", msg, "View on GitHub", "Later") == 1 {
-			_ = exec.Command("open", r.HTMLURL).Start()
+			openURL(r.HTMLURL)
 		}
 		return
 	}
@@ -140,11 +137,11 @@ func (a *App) CheckForUpdates() {
 			log.Printf("update failed: %v", err)
 			if alert("The update didn't install", err.Error()+"\n\nYou can download it from GitHub instead.",
 				"Open GitHub", "Cancel") == 1 {
-				_ = exec.Command("open", releasesPage+"/latest").Start()
+				openURL(releasesPage + "/latest")
 			}
 		}
 	case 2:
-		_ = exec.Command("open", r.HTMLURL).Start()
+		openURL(r.HTMLURL)
 	}
 }
 
@@ -166,70 +163,6 @@ func releaseHighlights(body string) string {
 		}
 	}
 	return strings.Join(out, "\n")
-}
-
-// installUpdate downloads the release zip, checks it, swaps it in for the
-// running app and restarts.
-func installUpdate(zipURL string) error {
-	appPath := bundlePath()
-	if !strings.HasSuffix(appPath, ".app") {
-		return errors.New("this copy isn't running from an app bundle")
-	}
-	dir, err := os.MkdirTemp("", "wallpaper-rotator-update-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(dir)
-
-	zipPath := filepath.Join(dir, updateAsset)
-	if err := downloadTo(zipURL, zipPath); err != nil {
-		return fmt.Errorf("download failed: %w", err)
-	}
-	unpacked := filepath.Join(dir, "unpacked")
-	if out, err := exec.Command("/usr/bin/ditto", "-x", "-k", zipPath, unpacked).CombinedOutput(); err != nil {
-		return fmt.Errorf("couldn't unzip the update: %v %s", err, out)
-	}
-	newApp := filepath.Join(unpacked, "WallpaperRotator.app")
-	id, err := exec.Command("/usr/libexec/PlistBuddy", "-c", "Print :CFBundleIdentifier",
-		filepath.Join(newApp, "Contents", "Info.plist")).Output()
-	if err != nil || strings.TrimSpace(string(id)) != bundleID {
-		return errors.New("the download isn't a Wallpaper Rotator app")
-	}
-	if out, err := exec.Command("/usr/bin/codesign", "--verify", "--deep", newApp).CombinedOutput(); err != nil {
-		return fmt.Errorf("the download's signature is broken: %s", strings.TrimSpace(string(out)))
-	}
-
-	// Copy next to the current app first (same disk), then swap with renames.
-	staged := appPath + ".update"
-	old := appPath + ".old"
-	_ = os.RemoveAll(staged)
-	_ = os.RemoveAll(old)
-	if out, err := exec.Command("/usr/bin/ditto", newApp, staged).CombinedOutput(); err != nil {
-		_ = os.RemoveAll(staged)
-		return fmt.Errorf("couldn't copy into %s: %v %s", filepath.Dir(appPath), err, out)
-	}
-	if err := os.Rename(appPath, old); err != nil {
-		_ = os.RemoveAll(staged)
-		return fmt.Errorf("couldn't replace the app: %w", err)
-	}
-	if err := os.Rename(staged, appPath); err != nil {
-		_ = os.Rename(old, appPath)
-		_ = os.RemoveAll(staged)
-		return fmt.Errorf("couldn't replace the app: %w", err)
-	}
-	_ = os.RemoveAll(old)
-	log.Printf("updated %s; restarting", appPath)
-
-	// Start the new copy once this one has exited (it holds the single-instance lock).
-	script := `while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; /usr/bin/open "$2"`
-	cmd := exec.Command("/bin/sh", "-c", script, "sh", strconv.Itoa(os.Getpid()), appPath)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		alert("Update installed", "Open Wallpaper Rotator again to use the new version.", "OK")
-	}
-	setQuitReason("restarting to finish an update")
-	quitApp()
-	return nil
 }
 
 func downloadTo(u, path string) error {

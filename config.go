@@ -21,7 +21,7 @@ const (
 
 var (
 	home       = must(os.UserHomeDir())
-	supportDir = filepath.Join(home, "Library", "Application Support", "WallpaperRotator")
+	supportDir = appSupportDir() // per OS: paths_darwin.go, paths_windows.go
 	cacheDir   = filepath.Join(supportDir, "images")
 	configPath = filepath.Join(supportDir, "config.json")
 	seenPath   = filepath.Join(supportDir, "seen.json")
@@ -29,8 +29,8 @@ var (
 	historyPth = filepath.Join(supportDir, "history.json")
 	looksPath  = filepath.Join(supportDir, "fingerprints-v2.json") // v2: area-averaged (v1.7.0)
 	oldLooks   = filepath.Join(supportDir, "fingerprints.json")
-	logPath    = filepath.Join(home, "Library", "Logs", "WallpaperRotator.log")
-	savedDir   = filepath.Join(home, "Pictures", "Wallpapers")
+	logPath    = appLogPath()
+	savedDir   = filepath.Join(picturesDir(), "Wallpapers")
 )
 
 func must[T any](v T, err error) T {
@@ -45,6 +45,7 @@ const maxWeight = 5
 
 var defaultWeights = map[string]int{
 	"NASA": 3, "Wildlife": 3, "Wikimedia": 2, "Cleveland": 2, "Smithsonian": 2, "DeviantArt": 0,
+	"Met": 2, "ArtInstitute": 2, "APOD": 2, "LiveEarth": 1, "Openverse": 2,
 }
 
 type Config struct {
@@ -68,6 +69,9 @@ type Config struct {
 	HideDockIcon    bool `json:"hide_dock_icon,omitempty"`
 	// InfoBox shows the clock, weather and markets panel in the middle of the desktop.
 	InfoBox bool `json:"info_box,omitempty"`
+	// ImageFolder, if set, holds the pictures instead of the app's own folder:
+	// downloads in <folder>/images and saved favourites in <folder>/Saved.
+	ImageFolder string `json:"image_folder,omitempty"`
 	// Settings window opens automatically on the very first launch.
 	WelcomeShown bool `json:"welcome_shown"`
 
@@ -77,6 +81,24 @@ type Config struct {
 }
 
 func loadConfig() Config { return loadConfigFrom(configPath) }
+
+var defaultCacheDir, defaultSavedDir = cacheDir, savedDir
+
+// useImageFolder points downloads and saved pictures at dir ("" = the defaults).
+// If dir can't be used (a drive that isn't there), the defaults stay.
+func useImageFolder(dir string) error {
+	if dir == "" {
+		cacheDir, savedDir = defaultCacheDir, defaultSavedDir
+		return nil
+	}
+	images := filepath.Join(dir, "images")
+	if err := os.MkdirAll(images, 0o755); err != nil {
+		cacheDir, savedDir = defaultCacheDir, defaultSavedDir
+		return err
+	}
+	cacheDir, savedDir = images, filepath.Join(dir, "Saved")
+	return nil
+}
 
 // loadConfigFrom reads the settings. If config.json is missing or unreadable
 // it falls back to config.json.bak (the previous save), so a bad file never
@@ -159,19 +181,6 @@ func (c Config) saveTo(path string) {
 	if err := os.Rename(tmp, path); err != nil {
 		log.Print("saving settings: ", err)
 	}
-}
-
-// migrateLegacy moves data from the old "Wallpaper Changer" install, once.
-func migrateLegacy() {
-	old := filepath.Join(home, "Library", "Application Support", legacyDirName)
-	if _, err := os.Stat(supportDir); os.IsNotExist(err) {
-		if _, err := os.Stat(old); err == nil {
-			_ = os.Rename(old, supportDir)
-		}
-	}
-	_ = os.Remove(filepath.Join(home, "Library", "Logs", "WallpaperChanger.log"))
-	// The old app could write a LaunchAgent; login is now handled by SMAppService.
-	_ = os.Remove(filepath.Join(home, "Library", "LaunchAgents", legacyBundleID+".plist"))
 }
 
 // IDSet is a persisted set of image IDs; limit > 0 keeps only the newest.

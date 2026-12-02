@@ -1,6 +1,6 @@
 name: Release
-# Push a tag like v1.2.0 to build a universal WallpaperRotator.app and attach
-# it to a GitHub Release.
+# Push a tag like v1.2.0 to build the Mac app and the Windows program and
+# attach both to a GitHub Release.
 on:
   push:
     tags: ["v*"]
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  mac:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,22 +20,61 @@ jobs:
         run: make test
       - name: Build universal app
         run: make release VERSION="${GITHUB_REF_NAME#v}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: build/WallpaperRotator-*.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test and build
+        shell: bash
+        run: |
+          go test ./...
+          V="${GITHUB_REF_NAME#v}"
+          go build -trimpath -ldflags "-H windowsgui -X main.version=$V" -o build/WallpaperRotator.exe .
+      - name: Zip
+        shell: pwsh
+        run: |
+          $v = "$env:GITHUB_REF_NAME".TrimStart('v')
+          Compress-Archive -Path build/WallpaperRotator.exe -DestinationPath "build/WallpaperRotator-Windows-$v.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/WallpaperRotator-Windows-*.zip
+
+  publish:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # A copy with a fixed name, so .../releases/latest/download/WallpaperRotator.zip
-          # always gets the newest version.
-          cp build/WallpaperRotator-*.zip build/WallpaperRotator.zip
+          # Copies with fixed names, so .../releases/latest/download/WallpaperRotator.zip
+          # (Mac) and WallpaperRotator-Windows.zip always get the newest version.
+          cd dist
+          cp WallpaperRotator-Windows-*.zip WallpaperRotator-Windows.zip
+          cp $(ls WallpaperRotator-*.zip | grep -v Windows | head -1) WallpaperRotator.zip
           # GitHub's API sometimes answers 500; try a few times.
           for i in 1 2 3; do
             gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && gh release delete "$GITHUB_REF_NAME" --yes
-            gh release create "$GITHUB_REF_NAME" build/WallpaperRotator-*.zip build/WallpaperRotator.zip \
+            gh release create "$GITHUB_REF_NAME" *.zip \
             --title "Wallpaper Rotator ${GITHUB_REF_NAME#v}" \
             --generate-notes \
-            --notes "Download **WallpaperRotator.zip** (or the versioned copy), unzip it and drag **WallpaperRotator.app** to Applications.
+            --notes "**Mac:** download **WallpaperRotator.zip**, unzip it and drag **WallpaperRotator.app** to Applications. It isn't notarized by Apple, so the first time macOS blocks it: go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. Requires macOS 13 or later (Apple silicon or Intel).
 
-          The app is not notarized by Apple, so the first time you open it macOS will block it: go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. Requires macOS 13 or later (Apple silicon or Intel)." && exit 0
+          **Windows:** download **WallpaperRotator-Windows.zip**, unzip it, put **WallpaperRotator.exe** somewhere permanent and open it. It isn't code-signed, so SmartScreen may warn: click **More info → Run anyway**. Requires Windows 10 or 11." && exit 0
             sleep 20
           done
           exit 1
