@@ -101,7 +101,28 @@ func fetchLatestRelease(ctx context.Context) (release, error) {
 var checkingUpdate atomic.Bool
 
 // CheckForUpdates asks GitHub for the latest release and offers to install it.
-func (a *App) CheckForUpdates() {
+func (a *App) CheckForUpdates() { a.checkForUpdates(false) }
+
+// autoUpdateCheck looks for a new version about once a week, quietly: it says
+// something only when there is one. Not while downloads are on hold (locked,
+// energy saver, metered network).
+func (a *App) autoUpdateCheck() {
+	time.Sleep(3 * time.Minute)
+	for {
+		a.mu.Lock()
+		last := a.cfg.LastUpdateCheck
+		a.mu.Unlock()
+		if time.Since(last) > 7*24*time.Hour && a.autoPauseReason() == "" {
+			a.update(func(c *Config) { c.LastUpdateCheck = time.Now() })
+			a.checkForUpdates(true)
+		}
+		time.Sleep(6 * time.Hour)
+	}
+}
+
+// checkForUpdates asks GitHub for the latest release and offers to install it.
+// quiet: only speak up when there's a new version.
+func (a *App) checkForUpdates(quiet bool) {
 	if !checkingUpdate.CompareAndSwap(false, true) {
 		return
 	}
@@ -113,13 +134,17 @@ func (a *App) CheckForUpdates() {
 	r, err := fetchLatestRelease(ctx)
 	if err != nil {
 		log.Printf("update check: %v", err)
-		alert("Couldn't check for updates", err.Error(), "OK")
+		if !quiet {
+			alert("Couldn't check for updates", err.Error(), "OK")
+		}
 		return
 	}
 	log.Printf("update check: running %s, latest %s", current, r.Tag)
 	latest := strings.TrimPrefix(r.Tag, "v")
 	if !isNewer(latest, current) {
-		alert("You're up to date", fmt.Sprintf("Wallpaper Rotator %s is the latest version.", current), "OK")
+		if !quiet {
+			alert("You're up to date", fmt.Sprintf("Wallpaper Rotator %s is the latest version.", current), "OK")
+		}
 		return
 	}
 

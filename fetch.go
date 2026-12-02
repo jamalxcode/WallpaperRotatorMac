@@ -347,6 +347,9 @@ func probe(ctx context.Context, u string, headers map[string]string) error {
 	if resp.StatusCode != 200 && resp.StatusCode != 206 {
 		return fmt.Errorf("%s: %s", u, resp.Status)
 	}
+	if err := pictureType(resp.Header.Get("Content-Type")); err != nil {
+		return err // a WebP behind a ".jpg" link: no need to read any of it
+	}
 	head, _ := io.ReadAll(io.LimitReader(resp.Body, probeBytes))
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(head))
 	if err != nil {
@@ -393,8 +396,8 @@ func download(ctx context.Context, u string, c Image) (string, error) {
 	}
 	// A web page instead of a picture (an error page, a moved link): stop before
 	// downloading it.
-	if ct := resp.Header.Get("Content-Type"); strings.HasPrefix(ct, "text/") || strings.Contains(ct, "json") {
-		return "", fmt.Errorf("%w: not a picture (%s)", errUnsuitable, ct)
+	if err := pictureType(resp.Header.Get("Content-Type")); err != nil {
+		return "", err
 	}
 	ext := ".jpg"
 	if strings.Contains(resp.Header.Get("Content-Type"), "png") || strings.HasSuffix(strings.ToLower(u), ".png") {
@@ -573,4 +576,21 @@ func (f *Fetcher) balanced(weights map[string]int) map[string]int {
 		out[name] = max(1, int(math.Round(10*float64(w)*min(factor, 3))))
 	}
 	return out
+}
+
+// pictureType rejects, from the server's Content-Type alone, what the app can't
+// use: web pages, and picture formats other than JPEG and PNG (WebP, AVIF, HEIC…
+// sometimes arrive behind a ".jpg" link). An empty or generic type passes;
+// the decoder decides then.
+func pictureType(ct string) error {
+	ct = strings.ToLower(strings.TrimSpace(strings.SplitN(ct, ";", 2)[0]))
+	switch {
+	case ct == "", ct == "application/octet-stream", ct == "binary/octet-stream":
+		return nil
+	case ct == "image/jpeg", ct == "image/jpg", ct == "image/pjpeg", ct == "image/png":
+		return nil
+	case strings.HasPrefix(ct, "image/"):
+		return fmt.Errorf("%w: %s pictures aren't supported", errUnsuitable, ct)
+	}
+	return fmt.Errorf("%w: not a picture (%s)", errUnsuitable, ct)
 }

@@ -205,6 +205,16 @@ func (a *App) autoPauseReason() string {
 
 func (a *App) Run() {
 	startSystemMonitor(a.onSystemState)
+	go a.autoUpdateCheck()
+	// At sign-in, let the system finish starting before downloading (Next skips the wait).
+	if d := startupDelay(); d > 0 {
+		t := time.NewTimer(d)
+		select {
+		case <-t.C:
+		case <-a.reset:
+			t.Stop()
+		}
+	}
 	if a.autoPauseReason() == "" {
 		a.change()
 	} else {
@@ -307,7 +317,8 @@ func (a *App) change() {
 			if strings.HasSuffix(path, ".jpg") {
 				fitToScreens(path) // only our own downloads, never saved pictures
 			}
-			shown = Shown{ID: img.ID, Title: img.Title, Credit: img.Credit, PageURL: img.PageURL, Source: img.Source, Path: path}
+			shown = Shown{ID: img.ID, Title: img.Title, Credit: img.Credit, PageURL: img.PageURL, Source: img.Source, Path: path,
+				Description: shortDescription(img.Desc)}
 		}
 	} else {
 		err = errors.New("offline")
@@ -698,6 +709,7 @@ func (a *App) refreshStatus(busy bool) {
 	cur := a.cur()
 	if !busy {
 		theInfoBox.setPicture(cur.Title, creditLine(cur), cur.Path) // empty when there's no picture yet
+		showDescription(cur.Description)
 	}
 	if cur.ID == "" {
 		title := "No picture yet"
@@ -757,4 +769,41 @@ func intervalLabel(m int) string {
 		return "1 hour"
 	}
 	return fmt.Sprintf("%d minutes", m)
+}
+
+// shortDescription tidies a source's description for the window: one paragraph,
+// at most ~600 characters, cut at a sentence end where possible.
+func shortDescription(s string) string {
+	s = strings.Join(strings.Fields(stripHTML(s)), " ")
+	if r := []rune(s); len(r) > 600 {
+		s = string(r[:600])
+		if i := strings.LastIndex(s, ". "); i > 200 {
+			s = s[:i+1]
+		} else {
+			s += "…"
+		}
+	}
+	return s
+}
+
+// OpenCurrentPicture opens the wallpaper's file in the picture viewer, full size.
+func (a *App) OpenCurrentPicture() {
+	if p := a.cur().Path; p != "" {
+		if err := openImages([]string{p}); err != nil {
+			log.Print("open picture: ", err)
+		}
+	}
+}
+
+// clipWords shortens text to at most n characters, ending at a word with "…".
+func clipWords(text string, n int) string {
+	r := []rune(text)
+	if len(r) <= n {
+		return text
+	}
+	cut := string(r[:n])
+	if i := strings.LastIndex(cut, " "); i > n/2 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,;:-") + "…"
 }

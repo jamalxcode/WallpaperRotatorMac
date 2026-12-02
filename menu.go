@@ -165,6 +165,7 @@ func enable(item *systray.MenuItem, on bool) {
 }
 
 func (m *Menu) sync(cfg Config, sources []Source, login LoginStatus, pauseReason string) {
+	showPausedIcon(cfg.Paused || pauseReason != "")
 	for min, item := range m.intervals {
 		check(item, min == cfg.IntervalMin)
 	}

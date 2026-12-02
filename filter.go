@@ -39,3 +39,18 @@ func isBlockedArt(texts ...string) bool {
 	}
 	return false
 }
+
+// grimPhoto matches photos of destruction and disasters, which make poor
+// wallpapers (NOAA, the parks and Commons have many: tornado damage, wrecks,
+// floods). Used for photo sources only: paintings like "The Destruction of
+// Pompeii" are art, not news.
+var grimPhoto = regexp.MustCompile(`(?i)\b(damaged?|destroyed|destruction|wreck(age|ed|s)?|aftermath|disasters?|collapsed?|devastat\w*|ruined|burn(ed|t) (out|down)|flood(ed|ing)? (damage|victims?)|tornado damage|storm damage|fire damage|evacuat\w*|casualt(y|ies)|rubble)\b`)
+
+func isGrimPhoto(texts ...string) bool {
+	for _, t := range texts {
+		if grimPhoto.MatchString(t) {
+			return true
+		}
+	}
+	return false
+}

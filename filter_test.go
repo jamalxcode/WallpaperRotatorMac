@@ -124,3 +124,16 @@ func TestTitleFromDescription(t *testing.T) {
 		t.Error("photoID")
 	}
 }
+
+func TestGrimPhoto(t *testing.T) {
+	for _, s := range []string{"EF4 damage to a home near Winterset, Iowa", "Wreckage of a fishing boat", "Hurricane aftermath in Florida"} {
+		if !isGrimPhoto(s) {
+			t.Errorf("%q should be skipped", s)
+		}
+	}
+	for _, s := range []string{"Humpback whale breaching", "Sunset in Lost Horse Valley", "Pont Royal and Louvre"} {
+		if isGrimPhoto(s) {
+			t.Errorf("%q should pass", s)
+		}
+	}
+}

@@ -49,6 +49,8 @@ func (MetMuseum) Candidates(ctx context.Context) ([]Image, error) {
 			ArtistDisplayName string `json:"artistDisplayName"`
 			ObjectDate        string `json:"objectDate"`
 			ObjectURL         string `json:"objectURL"`
+			Medium            string `json:"medium"`
+			Culture           string `json:"culture"`
 			Classification    string `json:"classification"`
 			Tags              []struct {
 				Term string `json:"term"`
@@ -75,6 +77,7 @@ func (MetMuseum) Candidates(ctx context.Context) ([]Image, error) {
 			PageURL: o.ObjectURL,
 			Source:  "The Metropolitan Museum of Art",
 			Kind:    KindArt,
+			Desc:    strings.Trim(strings.Join([]string{o.Medium, o.ObjectDate, o.Culture}, ", "), ", "),
 			Probe:   true, // the API gives no sizes
 			Preview: o.PrimaryImageSmall,
 			urls:    func(context.Context) ([]string, error) { return []string{u}, nil },
@@ -138,6 +141,7 @@ func (ArtInstitute) Candidates(ctx context.Context) ([]Image, error) {
 			PageURL: fmt.Sprintf("https://www.artic.edu/artworks/%d", a.ID),
 			Source:  "Art Institute of Chicago",
 			Kind:    KindArt,
+			Desc:    a.Thumbnail.AltText,
 			Preview: base + "/full/500,/0/default.jpg",
 			Headers: aicHeaders,
 			urls:    func(context.Context) ([]string, error) { return []string{full}, nil },
@@ -183,6 +187,8 @@ var (
 	apodCredit = regexp.MustCompile(`(?s)>(?:Image )?Credit[^<]*</th>(.*?)(?:Authors|</tr>)`)
 	// Any of these in the credit row means the picture isn't public domain.
 	apodNotPD = regexp.MustCompile(`(?i)copyright|licen[cs]e|©|&copy;`)
+	// the day's explanation paragraph
+	apodExplanation = regexp.MustCompile(`(?s)Explanation:\s*</strong>(.*?)</p>`)
 	// NASA's resized copy of the picture (used as the preview).
 	apodRendition = regexp.MustCompile(`https://assets\.science\.nasa\.gov/content/dam/science/cds/apod/[^"'?\s]+?/jcr:content/renditions/cq5dam\.web\.1280\.1280\.jpeg`)
 )
@@ -228,6 +234,10 @@ func (APOD) Candidates(ctx context.Context) ([]Image, error) {
 		}
 		credit := stripHTML(cm[1])
 		title := stripHTML(tm[1])
+		explanation := ""
+		if m := apodExplanation.FindStringSubmatch(body); m != nil {
+			explanation = stripHTML(m[1]) // a new string, so the page isn't kept
+		}
 		if isBlocked(title) {
 			continue
 		}
@@ -246,6 +256,7 @@ func (APOD) Candidates(ctx context.Context) ([]Image, error) {
 			PageURL: page,
 			Source:  "NASA Astronomy Picture of the Day",
 			Kind:    KindSpace,
+			Desc:    explanation,
 			Probe:   true,
 			Preview: preview,
 			urls:    func(context.Context) ([]string, error) { return []string{u}, nil },
@@ -272,6 +283,7 @@ func (LiveEarth) Candidates(ctx context.Context) ([]Image, error) {
 	out := []Image{{
 		ID:        "goes19:" + now.Truncate(30*time.Minute).Format("2006-01-02T15:04"),
 		Title:     "Live: the Americas from orbit",
+		Desc:      "North and South America as NOAA's GOES-19 satellite sees them now, updated every 10 minutes. City lights show where it's night.",
 		Credit:    "NOAA GOES-19 · " + time.Now().Format("15:04"),
 		PageURL:   "https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19",
 		Source:    "NOAA",
@@ -292,6 +304,7 @@ func (LiveEarth) Candidates(ctx context.Context) ([]Image, error) {
 			out = append(out, Image{
 				ID:        "epic:" + e.Image,
 				Title:     "Earth from 1.5 million km",
+				Desc:      "The whole sunlit side of Earth, photographed by NASA's EPIC camera on the DSCOVR spacecraft, a million miles away between Earth and the Sun.",
 				Credit:    "NASA EPIC · " + t.Format("2 Jan 15:04") + " UTC",
 				PageURL:   "https://epic.gsfc.nasa.gov/",
 				Source:    "NASA",
@@ -366,7 +379,7 @@ func (Openverse) Candidates(ctx context.Context) ([]Image, error) {
 		title := strings.TrimPrefix(stripHTML(it.Title), "File:") // some titles carry HTML
 		title = regexp.MustCompile(`(?i)\.(jpe?g|png|tiff?)$`).ReplaceAllString(title, "")
 		title = cleanTitle(title, "")
-		if isBlocked(title, strings.Join(tags, " ")) {
+		if isBlocked(title, strings.Join(tags, " ")) || isGrimPhoto(title, strings.Join(tags, " ")) {
 			continue
 		}
 		u := it.URL

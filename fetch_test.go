@@ -187,3 +187,14 @@ func TestBalancedWeights(t *testing.T) {
 		t.Errorf("with no history the weights are unchanged (x10): %v", fresh)
 	}
 }
+
+func TestPictureType(t *testing.T) {
+	for ct, ok := range map[string]bool{
+		"image/jpeg": true, "image/png": true, "": true, "application/octet-stream": true, "image/jpeg; charset=binary": true,
+		"image/webp": false, "image/avif": false, "text/html; charset=utf-8": false, "application/json": false,
+	} {
+		if got := pictureType(ct) == nil; got != ok {
+			t.Errorf("pictureType(%q) ok = %v, want %v", ct, got, ok)
+		}
+	}
+}

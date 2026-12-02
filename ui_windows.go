@@ -507,3 +507,11 @@ func sendCommand(cmd uintptr) bool {
 	postMessage(windows.HWND(h), registerMessage("WallpaperRotator.Command"), cmd, 0)
 	return true
 }
+
+// showDescription shows a few lines about the current picture (Now Showing).
+func showDescription(text string) {
+	uiDo(func() {
+		settingsWin.state.description = text
+		settingsWin.apply()
+	})
+}

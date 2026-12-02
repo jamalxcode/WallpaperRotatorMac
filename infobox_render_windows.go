@@ -62,13 +62,13 @@ func st(size float64, w weight, col color.RGBA, kern float64) textStyle {
 
 func timeIn(zone string, now time.Time) string {
 	if zone == "" {
-		return now.Format("15:04")
+		return now.Format(clockLayout())
 	}
 	loc := cachedLocation(zone)
 	if loc == nil {
 		return "--:--"
 	}
-	return now.In(loc).Format("15:04")
+	return now.In(loc).Format(clockLayout())
 }
 
 var zoneCache sync.Map // zone name → *time.Location (parsing tzdata each minute is wasteful)
@@ -112,8 +112,8 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	c.fillRoundRect(c.base, 0, 0, ibW, ibH, 26, rgba(0.07, 0.075, 0.09, ibPanelAlpha))
 
 	// ---- local time, date and weather
-	timeW := c.text(now.Format("15:04"), ibPad-2, 18, -1, st(46, wSemibold, ibPrimary, 0.5))
-	date := strings.ToUpper(now.Format("Mon 2 Jan 2006"))
+	timeW := c.text(now.Format(clockLayout()), ibPad-2, 18, -1, st(46, wSemibold, ibPrimary, 0.5))
+	date := strings.ToUpper(now.Format(dateLayout()))
 	dateW := c.text(d.City+" · "+date, ibPad, 72, -1, st(17, wRegular, ibSecondary, 1))
 	link(linkClock, ibPad-2, 20, math.Max(timeW, dateW)+2, 76)
 

@@ -525,10 +525,15 @@ func (b *infoBox) refreshWeather() bool {
 	text, icon := weatherText(w.Current.Code, w.Current.IsDay != 0, w.Current.Visibility)
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.data.Temp = fmt.Sprintf("%.0f°C", deg(w.Current.Temp))
+	// °F where the system uses US measurements (Windows region settings).
+	unit, conv := "C", func(c float64) float64 { return c }
+	if useFahrenheit() {
+		unit, conv = "F", func(c float64) float64 { return c*9/5 + 32 }
+	}
+	b.data.Temp = fmt.Sprintf("%.0f°%s", deg(conv(w.Current.Temp)), unit)
 	b.data.Range = text
 	if len(w.Daily.Max) > 0 && len(w.Daily.Min) > 0 {
-		b.data.Range = fmt.Sprintf("%.0f° / %.0f° · %s", deg(w.Daily.Min[0]), deg(w.Daily.Max[0]), text)
+		b.data.Range = fmt.Sprintf("%.0f° / %.0f° · %s", deg(conv(w.Daily.Min[0])), deg(conv(w.Daily.Max[0])), text)
 	}
 	b.data.Icon = icon
 	return true

@@ -46,7 +46,7 @@ func (Wildlife) Candidates(ctx context.Context) ([]Image, error) {
 	subject := ag.subjects[rand.IntN(len(ag.subjects))]
 	search := "hastemplate:" + ag.template + ` filew:>2400 filemime:image/jpeg "` + subject + `"`
 	reject := func(texts ...string) bool {
-		if isBlocked(texts...) {
+		if isBlocked(texts...) || isGrimPhoto(texts...) {
 			return true
 		}
 		for _, t := range texts {

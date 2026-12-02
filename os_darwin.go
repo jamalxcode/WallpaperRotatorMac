@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"fyne.io/systray"
 )
@@ -118,3 +119,15 @@ func menuHeaderAction() { showSettings() }
 
 // showSourceHealth: the Mac window doesn't show source problems (yet).
 func showSourceHealth(string) {}
+
+// startupDelay: macOS starts login items when it's ready; no extra wait.
+func startupDelay() time.Duration { return 0 }
+
+// showPausedIcon: the Mac's menu-bar icon stays the same (the menu says Resume).
+func showPausedIcon(bool) {}
+
+// useFahrenheit: the Mac's box shows °C (its clock and calendar are drawn by AppKit).
+func useFahrenheit() bool { return false }
+
+// showDescription: the Mac window doesn't show descriptions (yet).
+func showDescription(string) {}

@@ -107,6 +107,15 @@ Memory dropped from about 507 MB to 195 MB after the update, but the screen was 
 it hasn't been measured over a full day of changes. Check memory, and how many downloads are still
 thrown away (`skip` lines in the log), after a normal day.
 
+### Done in v1.13.3
+From the third critique: downloads checked by Content-Type before reading, so WebP and GIF files are
+never fetched; photos of damage, wreckage and aftermath filtered; a quiet update check once a week
+(alerts only when there's an update); the info box's clock, date order and temperature unit follow
+Windows' region settings; a pause mark on the tray icon; a 45-second wait after sign-in; and an
+"about this picture" line on Now Showing from sources that describe their pictures, with a
+double-click on the picture to open it full size. Still open from that list: per-monitor pictures and
+a "more like this" button.
+
 ### More variety between sources — partly done in v1.13.2
 v1.13.2 adjusts each source's weight to how many of the last 20 pictures it supplied, and keeps at
 most 20 candidates per refill so one search topic can't fill a long stretch. Still open: a cap on

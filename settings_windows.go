@@ -78,6 +78,7 @@ const (
 	idInfoPosY
 	idInfoPosYHint
 	idHotkeys
+	idDesc
 	idInfoPosLabel
 	idInfoPos
 	idInfoPosHint
@@ -95,7 +96,7 @@ const (
 const (
 	thumbW, thumbH = 440, 248 // the current picture, in DIPs
 	winW           = 500      // client size in DIPs
-	winH           = 512
+	winH           = 566
 )
 
 type fontKind int
@@ -132,6 +133,7 @@ type settingsState struct {
 	folder                    string // where pictures are kept now
 	customFolder              bool
 	health                    string // sources resting after errors
+	description               string // about the current picture
 	infoShift, infoShiftY     float64
 }
 
@@ -264,13 +266,15 @@ func (sw *settingsWindow) build() {
 	c := sw.label(paneNow, idCredit, "", L, 348, inner, 20)
 	c.gray = true
 	// & marks each button's Alt-key shortcut (underlined while Alt is held).
-	sw.button(paneNow, idPrev, "◀  &Previous", L, 376, 104, 30)
-	sw.add(paneNow, "BUTTON", "&Next  ▶", BS_DEFPUSHBUTTON|WS_TABSTOP, 0, idNext, L+110, 376, 104, 30)
-	sw.button(paneNow, idBan, "Never &Show This Again", L+220, 376, 170, 30)
-	sw.button(paneNow, idOpen, "&Open Image Page", L, 412, 140, 30)
-	sw.button(paneNow, idSave, "Save to Pi&ctures", L+146, 412, 140, 30)
-	sw.checkbox(paneNow, idPause, "Pause automatic changes", L, 450, 300, 22)
-	sw.label(paneNow, idNote, "", L, 474, inner, 34).orange = true
+	// a few lines about the picture, when the source has them
+	sw.add(paneNow, "STATIC", "", SS_LEFT|SS_NOPREFIX|0x2000 /*SS_EDITCONTROL: wrap like an edit box*/, 0, idDesc, L, 370, inner, 54).gray = true
+	sw.button(paneNow, idPrev, "◀  &Previous", L, 426, 104, 30)
+	sw.add(paneNow, "BUTTON", "&Next  ▶", BS_DEFPUSHBUTTON|WS_TABSTOP, 0, idNext, L+110, 426, 104, 30)
+	sw.button(paneNow, idBan, "Never &Show This Again", L+220, 426, 170, 30)
+	sw.button(paneNow, idOpen, "&Open Image Page", L, 462, 140, 30)
+	sw.button(paneNow, idSave, "Save to Pi&ctures", L+146, 462, 140, 30)
+	sw.checkbox(paneNow, idPause, "Pause automatic changes", L, 500, 300, 22)
+	sw.label(paneNow, idNote, "", L, 524, inner, 34).orange = true
 
 	// ---- Recent
 	sw.label(paneRecent, idRecentHint, "Your last nine wallpapers, newest first. Click one to open it in Photos; right-click it to put it back on the desktop.", L, 50, inner, 36).gray = true
@@ -559,6 +563,7 @@ func (sw *settingsWindow) apply() {
 	sw.check(idPause, checked(s.paused))
 	sw.set(idNote, s.note)
 	sw.set(idHealth, s.health)
+	sw.set(idDesc, clipWords(s.description, 210)) // three lines
 	if s.interval >= 0 {
 		sendMessage(sw.byID[idInterval].hwnd, CB_SETCURSEL, uintptr(s.interval), 0)
 	}
@@ -1165,6 +1170,10 @@ func (sw *settingsWindow) command(id int, code uint32, h windows.HWND) {
 		}
 	case idFolderDefault:
 		act(func(a *App) { a.SetImageFolder("") })
+	case idThumb:
+		if code == STN_DBLCLK { // double-click: the picture full size in Photos
+			act((*App).OpenCurrentPicture)
+		}
 	default:
 		if id >= idRecent0 && id < idRecent0+recentCount && code == STN_CLICKED {
 			i := id - idRecent0

@@ -63,7 +63,8 @@ func takeSnapshots(dir string) error {
 		hasImage: true, canGoBack: true, interval: 1, weights: []int{3, 2, 1, 3, 2, 2, 2, 2, 2, 2, 0},
 		login: LoginOn, infoBox: true, folder: `D:\WallpaperRotator`, customFolder: true,
 		note: "Paused: on a metered connection.", daStatus: "Not connected.",
-		health: "Smithsonian American Art: daily DEMO_KEY limit reached (resting until 03:05)"}
+		description: "Manet painted this view of fishing boats at Berck, a seaside town on the Channel coast, in the summer of 1873, working outdoors with quick, loose strokes. The canvas stayed in his studio until his death and was shown in the memorial exhibition of 1884.",
+		health:      "Smithsonian American Art: daily DEMO_KEY limit reached (resting until 03:05)"}
 	var err error
 	for _, theme := range []string{"light", "dark"} {
 		forcedTheme = theme

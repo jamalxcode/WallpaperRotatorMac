@@ -92,6 +92,7 @@ func (ClevelandArt) Candidates(ctx context.Context) ([]Image, error) {
 				PageURL: a.URL,
 				Source:  "Cleveland Museum of Art",
 				Kind:    KindArt,
+				Desc:    a.Description,
 				urls:    func(context.Context) ([]string, error) { return []string{u}, nil },
 			})
 		}
@@ -212,6 +213,7 @@ func (s Smithsonian) Candidates(ctx context.Context) ([]Image, error) {
 			PageURL: c.DNR.RecordLink,
 			Source:  "Smithsonian American Art Museum",
 			Kind:    KindArt,
+			Desc:    strings.Join(notes, " "),
 			urls:    func(context.Context) ([]string, error) { return []string{jpg}, nil },
 		})
 	}

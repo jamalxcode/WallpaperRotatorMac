@@ -39,6 +39,7 @@ type Image struct {
 	PageURL string
 	Source  string
 	Kind    string // KindSpace, KindNature, KindPhoto or KindArt (affects safety checks)
+	Desc    string // a description, when the source has one (shown in the window)
 	Probe   bool   // check size with a partial download first (source gives no dimensions)
 	Preview string // small copy (~500px), checked before the full download; "" = none
 	// Headers are sent with the download (some image servers ask for one).
@@ -157,6 +158,7 @@ func (NASA) Candidates(ctx context.Context) ([]Image, error) {
 				PageURL: "https://images.nasa.gov/details/" + url.PathEscape(id),
 				Source:  "NASA",
 				Kind:    KindSpace,
+				Desc:    d.Description,
 				Probe:   true,
 				Preview: nasaPreview(it.Links),
 				urls:    func(ctx context.Context) ([]string, error) { return nasaAssetURLs(ctx, id) },
@@ -269,7 +271,7 @@ func wikimediaBatch(ctx context.Context) ([]Image, error) {
 var commonsDull = regexp.MustCompile(`(?i)\b(maps?|atlas|diagrams?|charts?|plans?|documents?|manuscripts?|letters?|posters?|coats? of arms|flags?|banknotes?|coins?|stamps?|specimens?|skulls?|skeletons?|fossils?|herbarium|title page|engraved portrait)\b`)
 
 func wikimediaReject(texts ...string) bool {
-	if isBlocked(texts...) {
+	if isBlocked(texts...) || isGrimPhoto(texts...) {
 		return true
 	}
 	for _, t := range texts {
@@ -376,6 +378,7 @@ func commonsQuery(ctx context.Context, q url.Values, source string, reject func(
 			PageURL: ii.DescriptionURL,
 			Source:  source,
 			Kind:    kind,
+			Desc:    desc,
 			urls:    func(context.Context) ([]string, error) { return urls, nil },
 		})
 	}

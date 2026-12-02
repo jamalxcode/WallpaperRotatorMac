@@ -81,6 +81,8 @@ type Config struct {
 	InfoBoxShiftY float64 `json:"info_box_shift_y,omitempty"`
 	// TrayIconShown: the tray icon was moved into the taskbar corner once (Windows).
 	TrayIconShown bool `json:"tray_icon_shown,omitempty"`
+	// When updates were last looked for automatically (about once a week).
+	LastUpdateCheck time.Time `json:"last_update_check,omitempty"`
 	// Where the window was last (Windows), so it opens there again.
 	WindowX      int32 `json:"window_x,omitempty"`
 	WindowY      int32 `json:"window_y,omitempty"`
@@ -384,6 +386,8 @@ type Shown struct {
 	PageURL string `json:"page_url"`
 	Source  string `json:"source"`
 	Path    string `json:"path"`
+	// Description is a few sentences about the picture, when the source has them.
+	Description string `json:"description,omitempty"`
 }
 
 const historyLen = 30 // also how many images stay in the cache
