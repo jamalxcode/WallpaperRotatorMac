@@ -6,6 +6,7 @@ import (
 	"image"
 	"log"
 	"math"
+	"runtime/debug"
 	"sync"
 	"time"
 	"unsafe"
@@ -338,6 +339,9 @@ func (b *infoBoxWindow) show(img *image.RGBA, links []linkRect, rect RECT, s flo
 		pSetWindowPos.Call(uintptr(b.hwnd), aboveDesktop(), uintptr(pos.X), uintptr(pos.Y), uintptr(rect.W()), uintptr(rect.H()), SWP_NOACTIVATE|SWP_SHOWWINDOW)
 	}
 	updateLayered(b.hwnd, img, b.parent == 0, rect)
+	// The drawing's memory is garbage now; hand it back to Windows instead of
+	// keeping it reserved until the next redraw a minute from now.
+	go debug.FreeOSMemory()
 
 	// click areas
 	for i, l := range links {

@@ -31,6 +31,9 @@ func main() {
 	// A soft cap: the garbage collector works harder as the app nears it, so a
 	// burst of picture work doesn't leave the process holding memory it no longer uses.
 	debug.SetMemoryLimit(160 << 20)
+	// Collect garbage at half the usual growth: the app is idle almost all the
+	// time, so the extra collections cost little and the heap stays smaller.
+	debug.SetGCPercent(50)
 
 	migrateLegacy()
 	// --image-folder: an absolute path (the app may later start in another folder),

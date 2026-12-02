@@ -303,6 +303,8 @@ version. `make windows` builds `build/WallpaperRotator.exe`. `WallpaperRotator.e
 saves a picture of every tab of the window in light and dark mode (for checking layout changes without
 showing the window), and `--once --dry --source <name>` fetches one picture from one source.
 On Windows, `go vet` needs `-unsafeptr=false` (Win32 message parameters are pointers in integers).
+To profile memory or CPU, start the app with `WR_PPROF=127.0.0.1:6060` set and use
+`go tool pprof http://127.0.0.1:6060/debug/pprof/heap` (off unless that variable is set).
 
 More notes: [docs/CONVERSATION.md](docs/CONVERSATION.md) covers both working sessions, November 2026
 (the Mac features) and December 2026 (the Windows version, new sources, the reviews), with the design

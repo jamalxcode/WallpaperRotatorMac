@@ -115,7 +115,7 @@ func storeSmall(path string, img image.Image) {
 		smallCache.order = append(smallCache.order, path)
 	}
 	smallCache.imgs[path] = img
-	for len(smallCache.order) > 3 { // the current picture and a couple of candidates
+	for len(smallCache.order) > 2 { // the current picture and the candidate being checked
 		delete(smallCache.imgs, smallCache.order[0])
 		smallCache.order = smallCache.order[1:]
 	}

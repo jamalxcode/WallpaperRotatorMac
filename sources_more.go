@@ -207,7 +207,8 @@ func (APOD) Candidates(ctx context.Context) ([]Image, error) {
 		if u, err := url.Parse(final); err != nil || strings.TrimSuffix(u.Path, "/") == "/apod" {
 			continue
 		}
-		img := apodImage.FindString(body)
+		// Clone what's kept: a substring would keep the whole ~270 KB page in memory.
+		img := strings.Clone(apodImage.FindString(body))
 		if img == "" {
 			continue // a video day
 		}
@@ -216,7 +217,7 @@ func (APOD) Candidates(ctx context.Context) ([]Image, error) {
 			img = img[:i]
 		}
 		if m := apodRendition.FindString(body); m != "" {
-			preview = m // a 1280 px copy: shape and repeats are checked before the full download
+			preview = strings.Clone(m) // a 1280 px copy: shape and repeats are checked before the full download
 		}
 		// Fail closed: without a readable credit and title, don't assume public domain.
 		cm := apodCredit.FindStringSubmatch(body)

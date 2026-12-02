@@ -164,10 +164,13 @@ type settingsWindow struct {
 	recent      [recentCount]thumbBitmap
 	recentCache map[string]image.Image
 	recentGen   int // newest loadRecent call; older ones are dropped
-	sentWeights map[int]int
-	shown       atomic.Uintptr // hwnd, readable from any goroutine (alert's owner)
-	dpiNow      atomic.Int32   // the window's DPI, for scaling thumbnails off the UI thread
-	tileCols    atomic.Uint64  // theme tile and background colours, for thumbnails made off the UI thread
+	// the latest Recent list, and whether the Recent tab is on screen (both under mu)
+	pendingPaths, pendingTitles []string
+	recentShowing               bool
+	sentWeights                 map[int]int
+	shown                       atomic.Uintptr // hwnd, readable from any goroutine (alert's owner)
+	dpiNow                      atomic.Int32   // the window's DPI, for scaling thumbnails off the UI thread
+	tileCols                    atomic.Uint64  // theme tile and background colours, for thumbnails made off the UI thread
 }
 
 var settingsWin = &settingsWindow{
@@ -416,9 +419,7 @@ func (sw *settingsWindow) selectPane(p int) {
 			showWindow(c.hwnd, SW_HIDE)
 		}
 	}
-	if p == paneRecent {
-		sw.applyRecent()
-	}
+	sw.applyRecent() // draws the grid on the Recent tab; notes that it's hidden otherwise
 }
 
 // show opens the window. pane -1 = the settings tab used last.
@@ -447,6 +448,9 @@ func (sw *settingsWindow) hide() {
 	if sw.hwnd != 0 {
 		sw.rememberPlace()
 		showWindow(sw.hwnd, SW_HIDE)
+		sw.mu.Lock()
+		sw.recentShowing = false
+		sw.mu.Unlock()
 	}
 }
 
@@ -643,13 +647,24 @@ func (sw *settingsWindow) loadThumb(path string) {
 }
 
 // loadRecent decodes the recent pictures (cached by path) in the background.
+//
+// Only while the Recent tab is on screen: otherwise the list is just noted and
+// decoded when the tab is opened (most changes happen with the window closed).
 func (sw *settingsWindow) loadRecent(paths, titles []string) {
 	paths = append([]string(nil), paths...)
 	titles = append([]string(nil), titles...)
 	sw.mu.Lock()
 	sw.recentGen++
 	gen := sw.recentGen
+	sw.pendingPaths, sw.pendingTitles = paths, titles
+	showing := sw.recentShowing
+	if !showing {
+		sw.recentCache = map[string]image.Image{} // nothing to show: keep no thumbnails
+	}
 	sw.mu.Unlock()
+	if !showing {
+		return
+	}
 	go func() {
 		imgs := make([]image.Image, len(paths))
 		for i, p := range paths {
@@ -701,8 +716,17 @@ func (sw *settingsWindow) loadRecent(paths, titles []string) {
 
 func (sw *settingsWindow) applyRecent() {
 	// Drawn only while the Recent tab is on screen (it's redrawn when opened).
-	if sw.hwnd == 0 || sw.pane != paneRecent || sw.visibleHandle() == 0 {
+	showing := sw.hwnd != 0 && sw.pane == paneRecent && sw.visibleHandle() != 0
+	sw.mu.Lock()
+	wasShowing := sw.recentShowing
+	sw.recentShowing = showing
+	paths, titles := sw.pendingPaths, sw.pendingTitles
+	sw.mu.Unlock()
+	if !showing {
 		return
+	}
+	if !wasShowing && len(paths) > 0 { // just opened: decode the latest list now
+		sw.loadRecent(paths, titles)
 	}
 	for i := range sw.recent {
 		title := ""

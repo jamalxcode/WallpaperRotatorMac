@@ -268,7 +268,9 @@ func (f *Fetcher) previewCheck(ctx context.Context, c Image) error {
 	if resp.StatusCode != 200 {
 		return nil
 	}
-	tmp, err := os.CreateTemp(imagesDir(), "preview-*.part")
+	// In the system's temp folder, not the picture folder: that may be a slow
+	// drive (an SD card), and a preview is gone a moment later anyway.
+	tmp, err := os.CreateTemp("", "wallpaper-preview-*.part")
 	if err != nil {
 		return nil
 	}

@@ -813,6 +813,10 @@ func over(dst, src *image.RGBA) { draw.Draw(dst, dst.Bounds(), src, image.Point{
 func freeDrawingBuffers() {
 	renderMu.Lock()
 	defer renderMu.Unlock()
+	freeDrawingBuffersLocked()
+}
+
+func freeDrawingBuffersLocked() {
 	lastCanvas = nil
 	floatBufs = nil
 }

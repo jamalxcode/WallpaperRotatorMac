@@ -31,6 +31,13 @@ picture tiles. Left: redrawing only the box's clock strip (measured at ~0.1 s a 
 the complexity yet), code signing and a winget listing (need an account), asking for a Smithsonian
 key, notifications, per-monitor pictures, a jump list, and a content check.
 
+**Done in v1.13.1 (measured with `WR_PPROF`):** live memory 62 MB → 22 MB, private memory 181 MB →
+80 MB, working set 177 MB → 103 MB, CPU ~3.2 s → ~0.8 s a minute. The info box no longer keeps
+~34 MB of drawing buffers between its once-a-minute redraws (and hands the memory back after each);
+previews are written to the system temp folder instead of the picture folder (an SD card made each
+preview check slow); the Recent thumbnails are decoded only while that tab is open; the garbage
+collector runs at half the usual heap growth; APOD no longer keeps whole web pages alive.
+
 ### Performance
 
 - **Memory: 180–220 MB for a tray app (M).** Measured with the box on: working set 182 MB after

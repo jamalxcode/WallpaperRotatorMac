@@ -98,6 +98,9 @@ func renderInfoBox(d infoData, s float64, now time.Time, brightness func(x, y, w
 // renderInfoBoxLocked is renderInfoBox for callers already holding renderMu.
 func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x, y, w, h float64) float64) (*image.RGBA, []linkRect) {
 	defer releaseEmojiFont() // the emoji drawn are kept as images; the 13 MB font isn't
+	// The drawing layers (~30 MB at high DPI) are used once a minute for a fraction
+	// of a second: let them go rather than hold them in between.
+	defer freeDrawingBuffersLocked()
 	W, H := int(math.Round(ibW*s)), int(math.Round(ibH*s))
 	c := newCanvas(W, H, s)
 	var links []linkRect
@@ -313,8 +316,7 @@ func (c *canvas) spark(pts []float64, x, y, w, h float64, col color.RGBA) {
 
 // compose stacks the layers: shapes, line shadows, lines, text glow, outline, fills.
 func (c *canvas) compose() *image.RGBA {
-	out := image.NewRGBA(c.base.Bounds())
-	over(out, c.base)
+	out := c.base // composed in place: no extra full-size image
 	m := blur(c.lineShadow, 1.2*c.s)
 	paintMask(out, m, c.w, c.h, 0, 0, white(0, 0.6))
 	putFloats(m)
