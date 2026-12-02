@@ -249,7 +249,23 @@ func wikimediaBatch(ctx context.Context) ([]Image, error) {
 		"gcmsort":            {"sortkey"},
 		"gcmstarthexsortkey": {hex},
 	}
-	return commonsQuery(ctx, q, "Wikimedia Commons", isBlocked)
+	return commonsQuery(ctx, q, "Wikimedia Commons", wikimediaReject)
+}
+
+// Featured pictures include plenty that are fine but make dull wallpapers: old
+// maps (many from the Library of Congress), documents, coins, stamps, specimens.
+var commonsDull = regexp.MustCompile(`(?i)\b(maps?|atlas|diagrams?|charts?|plans?|documents?|manuscripts?|letters?|posters?|coats? of arms|flags?|banknotes?|coins?|stamps?|specimens?|skulls?|skeletons?|fossils?|herbarium|title page|engraved portrait)\b`)
+
+func wikimediaReject(texts ...string) bool {
+	if isBlocked(texts...) {
+		return true
+	}
+	for _, t := range texts {
+		if commonsDull.MatchString(t) {
+			return true
+		}
+	}
+	return false
 }
 
 // commonsQuery runs a Commons API generator query (q supplies the generator
