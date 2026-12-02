@@ -77,6 +77,8 @@ type Config struct {
 	// InfoBoxShift moves the info box left (<0) or right (>0) of centre, as a share
 	// of the display's width (Windows; -0.3 to 0.3).
 	InfoBoxShift float64 `json:"info_box_shift,omitempty"`
+	// InfoBoxShiftY moves it up (<0) or down (>0), as a share of the display's height.
+	InfoBoxShiftY float64 `json:"info_box_shift_y,omitempty"`
 	// TrayIconShown: the tray icon was moved into the taskbar corner once (Windows).
 	TrayIconShown bool `json:"tray_icon_shown,omitempty"`
 	// Where the window was last (Windows), so it opens there again.

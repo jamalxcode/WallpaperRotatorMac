@@ -18,7 +18,19 @@ var snapshotDir string
 
 var forcedTheme string // "light" or "dark" while taking snapshots
 
+var cmdNextFlag, cmdPrevFlag bool
+
 func runPlatformTool() bool {
+	if cmdNextFlag || cmdPrevFlag {
+		cmd := uintptr(cmdNext)
+		if cmdPrevFlag {
+			cmd = cmdPrevious
+		}
+		if !sendCommand(cmd) {
+			fmt.Fprintln(os.Stderr, "Wallpaper Rotator isn't running")
+		}
+		return true
+	}
 	if uninstall {
 		runUninstall()
 		return true
@@ -50,7 +62,8 @@ func takeSnapshots(dir string) error {
 	settingsWin.state = settingsState{title: "Boats at Berck-sur-Mer", credit: "Édouard Manet · Cleveland Museum of Art",
 		hasImage: true, canGoBack: true, interval: 1, weights: []int{3, 2, 1, 3, 2, 2, 2, 2, 2, 2, 0},
 		login: LoginOn, infoBox: true, folder: `D:\WallpaperRotator`, customFolder: true,
-		note: "Paused: on a metered connection.", daStatus: "Not connected."}
+		note: "Paused: on a metered connection.", daStatus: "Not connected.",
+		health: "Smithsonian American Art: daily DEMO_KEY limit reached (resting until 03:05)"}
 	var err error
 	for _, theme := range []string{"light", "dark"} {
 		forcedTheme = theme

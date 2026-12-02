@@ -115,18 +115,39 @@ func fitSize(w, h, maxPx int) (int, int) {
 
 // smallImage returns a copy no larger than maxPx on its longest side, turned
 // upright as the camera's orientation tag says.
+//
+// Small sizes come from one cached 1024-pixel copy per picture, decoded by
+// Windows Imaging Component at that size (see wic_windows.go).
 func smallImage(path string, maxPx int) (image.Image, bool) {
-	img, err := decodeImage(path)
-	if err != nil {
-		return nil, false
+	var base image.Image
+	if maxPx <= cachedPx {
+		if img, ok := cachedSmall(path); ok {
+			base = img
+		}
 	}
-	b := img.Bounds()
+	if base == nil {
+		size := max(maxPx, cachedPx)
+		if img, err := wicDecode(path, size, size); err == nil {
+			base = orient(img, jpegOrientation(path))
+		} else {
+			full, err := decodeImage(path) // Go's decoders, if WIC can't read it
+			if err != nil {
+				return nil, false
+			}
+			b := full.Bounds()
+			w, h := fitSize(b.Dx(), b.Dy(), size)
+			base = orient(scaleTo(full, w, h), jpegOrientation(path))
+		}
+		if size == cachedPx {
+			storeSmall(path, base)
+		}
+	}
+	b := base.Bounds()
 	w, h := fitSize(b.Dx(), b.Dy(), maxPx)
-	var out image.Image = img
-	if w != b.Dx() || h != b.Dy() {
-		out = scaleTo(img, w, h)
+	if w == b.Dx() && h == b.Dy() {
+		return base, true
 	}
-	return orient(out, jpegOrientation(path)), true
+	return scaleTo(base, w, h), true
 }
 
 // fitToScreens shrinks a downloaded JPEG so it just covers the largest display.
@@ -151,13 +172,18 @@ func fitToScreens(path string) bool {
 	if scale > 0.85 { // already about screen size (or smaller): leave it
 		return false
 	}
-	img, err := decodeImage(path)
-	if err != nil {
-		return false
-	}
 	nw, nh := int(math.Ceil(float64(w)*scale)), int(math.Ceil(float64(h)*scale))
-	small := scaleTo(img, nw, nh)
-	img = nil
+	// Decoded straight to the target size by WIC; Go's decoder only as a fallback.
+	var small image.Image
+	if img, err := wicDecode(path, nw, nh); err == nil {
+		small = img
+	} else {
+		img, err := decodeImage(path)
+		if err != nil {
+			return false
+		}
+		small = scaleTo(img, nw, nh)
+	}
 	tmp := path + ".fit"
 	f, err := os.Create(tmp)
 	if err != nil {

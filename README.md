@@ -64,6 +64,14 @@ only the parts that talk to the system are Windows-specific.
   **Uninstall** removes the program, its shortcut and sign-in start (and, if you choose, its settings
   and downloads; pictures you saved are kept).
 - **Stays running:** it starts at sign-in, and Windows restarts it if it ever crashes or hangs.
+- **Shortcuts from anywhere:** Win+Alt+→ / ← for the next and previous picture (if another program
+  already holds those, Win+Alt+Page Down / Page Up, then Ctrl+Win+Alt+→ / ←; the General tab shows
+  which are in use). `WallpaperRotator.exe --next` and `--previous` do the same from a shortcut or
+  script.
+- **Info box position:** Position and Height sliders on the General tab move it left or right and up
+  or down, clear of desktop widgets.
+- **Source problems are shown:** the Sources tab lists any source that's resting after an error (an
+  API that changed, the Smithsonian's daily demo-key limit) and until when.
 - **The window** has the Mac's tabs plus **Recent**, a 3×3 grid of the last nine pictures (click to open,
   right-click to put one back). There's no Dock, so the "Show in menu bar / Dock" options aren't there;
   open the program again to bring up its window.
@@ -143,6 +151,9 @@ pictures, it downloads nothing while the screen is locked, or on Low Power Mode 
 unless you've turned that pause off.
 
 ### Updates
+Since v1.13.0 each release lists the SHA-256 of its downloads (`SHA256SUMS.txt`), and the updater
+refuses a download that doesn't match.
+
 Choose **Check for Updates…** from the Wallpaper Rotator menu, the menu-bar icon, or
 the Dock icon. It asks GitHub for the latest release and, if there's a newer one, can download it,
 replace the app and restart. Your settings, history and saved pictures are kept.
@@ -305,8 +316,8 @@ decisions and what was learned; [docs/DESIGN-IDEAS.md](docs/DESIGN-IDEAS.md) lis
   version of that library could break them.
 - The US market line knows NYSE holidays and early closes for 2026 and 2027 only.
 - **Windows:** the program isn't code-signed, so SmartScreen warns on first start and Smart App
-  Control (when on) blocks it outright. The updaters on both systems only check that a download looks
-  like Wallpaper Rotator; there's no signature to check.
+  Control (when on) blocks it outright. Updates are checked against the release's SHA-256 list, which
+  guards against damaged downloads but not against someone who controls the GitHub account.
 - **Windows:** there's no on-device image check (Apple Vision is Mac-only), so the word filters and
   safe searches are the only content filter.
 - **Windows:** the sliders keep a light track in dark mode (Windows has no dark style for them), and

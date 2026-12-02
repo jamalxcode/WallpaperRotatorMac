@@ -68,9 +68,63 @@ func loadFonts() {
 	fonts.byW[wSemibold] = load("seguisb.ttf", gobold.TTF)
 	fonts.byW[wMedium] = fonts.byW[wSemibold]
 	fonts.byW[wBold] = load("segoeuib.ttf", gobold.TTF)
-	if b, err := os.ReadFile(filepath.Join(fontsDir(), "seguiemj.ttf")); err == nil {
-		fonts.emoji = parseCOLR(b)
+}
+
+// The colour emoji font (Segoe UI Emoji, 13 MB) is loaded only to draw an emoji
+// at a size not drawn before, and let go after each drawing of the box: the box
+// uses a handful of emoji, kept as small ready-made images.
+var emojiFontMu sync.Mutex
+
+func emojiFont() *colrFont {
+	if fonts.emoji == nil {
+		if b, err := os.ReadFile(filepath.Join(fontsDir(), "seguiemj.ttf")); err == nil {
+			fonts.emoji = parseCOLR(b)
+		}
 	}
+	return fonts.emoji
+}
+
+// releaseEmojiFont lets the emoji font go (it's reloaded if ever needed again).
+func releaseEmojiFont() {
+	emojiFontMu.Lock()
+	fonts.emoji = nil
+	emojiFontMu.Unlock()
+}
+
+type emojiKey struct {
+	r  rune
+	px float64
+}
+
+// emojiGlyph is one emoji drawn once: its colours, its shape (for the outline
+// and glow), where its top-left sits relative to the pen, and its advance.
+type emojiGlyph struct {
+	col  *image.RGBA
+	mask *image.Alpha
+	off  image.Point
+	adv  float64
+}
+
+var emojiGlyphs = map[emojiKey]*emojiGlyph{}
+
+func emojiGlyphFor(r rune, px float64) *emojiGlyph {
+	emojiFontMu.Lock()
+	defer emojiFontMu.Unlock()
+	k := emojiKey{r, math.Round(px*4) / 4}
+	if g, ok := emojiGlyphs[k]; ok {
+		return g
+	}
+	e := emojiFont()
+	if e == nil {
+		return nil
+	}
+	pad := int(px/2) + 4
+	size := int(px*1.6) + 2*pad
+	rect := image.Rect(0, 0, size, size)
+	g := &emojiGlyph{col: image.NewRGBA(rect), mask: image.NewAlpha(rect), off: image.Pt(-pad, -(pad + int(px)))}
+	g.adv = renderEmojiInto(e, r, float64(pad), float64(pad+int(px)), k.px, g.col, g.mask)
+	emojiGlyphs[k] = g
+	return g
 }
 
 func face(w weight, sizePx float64) font.Face {
@@ -482,32 +536,31 @@ func isEmoji(r rune) bool {
 }
 
 func emojiAdvance(r rune, px float64) float64 {
-	fonts.once.Do(loadFonts)
-	e := fonts.emoji
-	if e == nil {
-		return px
+	if g := emojiGlyphFor(r, px); g != nil {
+		return g.adv
 	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	gi, err := e.f.GlyphIndex(&e.buf, r)
-	if err != nil || gi == 0 {
-		return px
-	}
-	a, err := e.f.GlyphAdvance(&e.buf, gi, fixed.Int26_6(px*64), font.HintingNone)
-	if err != nil {
-		return px
-	}
-	return float64(a) / 64
+	return px
 }
 
 // drawEmoji draws one emoji with its colour layers at (x, baseline) in pixels.
 // Returns its advance in pixels.
 func (c *canvas) drawEmoji(r rune, x, baseline, px float64, dst *image.RGBA, outlined bool) float64 {
-	fonts.once.Do(loadFonts)
-	e := fonts.emoji
-	if e == nil {
+	g := emojiGlyphFor(r, px)
+	if g == nil {
 		return px
 	}
+	at := image.Pt(int(math.Floor(x)), int(math.Floor(baseline))).Add(g.off)
+	rect := g.col.Bounds().Add(at)
+	draw.Draw(dst, rect, g.col, image.Point{}, draw.Over)
+	if outlined {
+		draw.DrawMask(c.textMask, rect, image.Opaque, image.Point{}, g.mask, image.Point{}, draw.Over)
+	}
+	return g.adv
+}
+
+// renderEmojiInto draws an emoji's colour layers into dst (and its shape into
+// mask) with the pen at (x, baseline). Returns its advance in pixels.
+func renderEmojiInto(e *colrFont, r rune, x, baseline, px float64, dst *image.RGBA, mask *image.Alpha) float64 {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	gi, err := e.f.GlyphIndex(&e.buf, r)
@@ -577,8 +630,8 @@ func (c *canvas) drawEmoji(r rune, x, baseline, px float64, dst *image.RGBA, out
 		rect := image.Rect(x0, y0, x1, y1)
 		m := image.NewAlpha(rect)
 		ras.Draw(m, rect, image.Opaque, image.Point{})
-		if outlined {
-			draw.DrawMask(c.textMask, rect, image.Opaque, image.Point{}, m, rect.Min, draw.Over)
+		if mask != nil {
+			draw.DrawMask(mask, rect, image.Opaque, image.Point{}, m, rect.Min, draw.Over)
 		}
 		draw.DrawMask(dst, rect, image.NewUniform(l.col), image.Point{}, m, rect.Min, draw.Over)
 	}
@@ -755,3 +808,11 @@ func alphaFloats(m *image.Alpha) []float32 {
 
 // over composites src onto dst (both premultiplied).
 func over(dst, src *image.RGBA) { draw.Draw(dst, dst.Bounds(), src, image.Point{}, draw.Over) }
+
+// freeDrawingBuffers lets the box's reusable buffers go while it's off.
+func freeDrawingBuffers() {
+	renderMu.Lock()
+	defer renderMu.Unlock()
+	lastCanvas = nil
+	floatBufs = nil
+}

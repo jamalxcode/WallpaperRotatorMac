@@ -35,6 +35,7 @@ var ui struct {
 	msgShow           uint32 // registered: a second copy asks us to show the window
 	threadID          atomic.Uint32
 	msgQuit           uint32 // registered: the uninstaller asks us to quit
+	msgCommand        uint32 // registered: --next / --previous from another copy
 	msgTaskbarCreated uint32
 }
 
@@ -75,6 +76,7 @@ func uiThread() {
 
 	ui.msgShow = registerMessage("WallpaperRotator.Show")
 	ui.msgQuit = registerMessage("WallpaperRotator.Quit")
+	ui.msgCommand = registerMessage("WallpaperRotator.Command")
 	ui.msgTaskbarCreated = registerMessage("TaskbarCreated")
 	if err := registerClass(controlClass, windowProc(controlProc), loadCursor(IDC_ARROW), 0); err != nil {
 		log.Print("UI: ", err)
@@ -86,6 +88,7 @@ func uiThread() {
 		log.Print("UI: couldn't create the control window; the window and info box won't work")
 	}
 	registerPowerNotifications(ui.control)
+	registerHotkeys(ui.control)
 
 	close(ui.ready)
 
@@ -160,6 +163,15 @@ func controlProc(h windows.HWND, msg uint32, w, l uintptr) uintptr {
 		}
 		return 0
 	}
+	if msg == wmHotkey || (msg == ui.msgCommand && msg != 0) { // a hotkey, or --next / --previous
+		switch w {
+		case cmdNext:
+			act((*App).Next)
+		case cmdPrevious:
+			act((*App).Previous)
+		}
+		return 0
+	}
 	if msg == ui.msgQuit && msg != 0 { // the uninstaller
 		act(func(a *App) { a.Quit("asked to quit by the uninstaller") })
 		return 0
@@ -196,10 +208,10 @@ func settingsInit(sourceLabels, intervalLabels []string) {
 	}
 	if a := theApp; a != nil {
 		a.mu.Lock()
-		shift := a.cfg.InfoBoxShift
+		shift, shiftY := a.cfg.InfoBoxShift, a.cfg.InfoBoxShiftY
 		a.mu.Unlock()
 		infoShift.Lock()
-		infoShift.v = shift
+		infoShift.v, infoShift.y = shift, shiftY
 		infoShift.Unlock()
 	}
 	uiCall(func() { settingsWin.init(sourceLabels, intervalLabels) })
@@ -234,10 +246,11 @@ func settingsSetStatus(title, credit, imagePath string, hasImage, busy, canGoBac
 
 func settingsSetState(intervalIndex int, weights []int, paused bool, login LoginStatus, keepRunning bool, note string) {
 	w := append([]int(nil), weights...)
-	keepAwake, infoBox, custom, shift := false, false, false, 0.0
+	keepAwake, infoBox, custom, shift, shiftY := false, false, false, 0.0, 0.0
 	if a := theApp; a != nil {
 		a.mu.Lock()
 		keepAwake, infoBox, custom, shift = a.cfg.KeepAwake, a.cfg.InfoBox, a.cfg.ImageFolder != "", a.cfg.InfoBoxShift
+		shiftY = a.cfg.InfoBoxShiftY
 		a.mu.Unlock()
 	}
 	folder := filepath.Dir(imagesDir())
@@ -245,7 +258,7 @@ func settingsSetState(intervalIndex int, weights []int, paused bool, login Login
 		s := &settingsWin.state
 		s.interval, s.weights, s.paused, s.login, s.keepRunning, s.note = intervalIndex, w, paused, login, keepRunning, note
 		s.keepAwake, s.infoBox = keepAwake, infoBox
-		s.folder, s.customFolder, s.infoShift = folder, custom, shift
+		s.folder, s.customFolder, s.infoShift, s.infoShiftY = folder, custom, shift, shiftY
 		settingsWin.apply()
 	})
 }
@@ -416,4 +429,81 @@ func pickFolder(owner windows.HWND, title string) string {
 		return ""
 	}
 	return windows.UTF16ToString(path)
+}
+
+// showSourceHealth shows which sources are resting after errors (Sources tab).
+func showSourceHealth(text string) {
+	uiDo(func() {
+		settingsWin.state.health = text
+		settingsWin.apply()
+	})
+}
+
+// Commands from hotkeys and from --next / --previous (the hotkey IDs double as codes).
+const (
+	cmdNext     = 1
+	cmdPrevious = 2
+	wmHotkey    = 0x0312
+)
+
+var pRegisterHotKey = user32.NewProc("RegisterHotKey")
+
+// hotkeyNames are the shortcuts in use, shown on the General tab.
+var hotkeyNames struct {
+	sync.Mutex
+	next, previous string
+}
+
+// registerHotkeys: next and previous picture from anywhere. Each takes the first
+// combination no other program holds (PowerToys and PC makers' tools often
+// take Win+Alt+arrows).
+func registerHotkeys(h windows.HWND) {
+	const modAlt, modCtrl, modWin, modNoRepeat = 0x1, 0x2, 0x8, 0x4000
+	const vkPrior, vkNext, vkLeft, vkRight = 0x21, 0x22, 0x25, 0x27
+	type combo struct {
+		mod, vk uintptr
+		name    string
+	}
+	try := func(id uintptr, combos []combo) string {
+		for _, c := range combos {
+			if r, _, _ := pRegisterHotKey.Call(uintptr(h), id, c.mod|modNoRepeat, c.vk); r != 0 {
+				return c.name
+			}
+		}
+		log.Printf("no free shortcut for %s", map[uintptr]string{cmdNext: "Next", cmdPrevious: "Previous"}[id])
+		return ""
+	}
+	next := try(cmdNext, []combo{{modWin | modAlt, vkRight, "Win+Alt+→"}, {modWin | modAlt, vkNext, "Win+Alt+Page Down"}, {modCtrl | modWin | modAlt, vkRight, "Ctrl+Win+Alt+→"}})
+	prev := try(cmdPrevious, []combo{{modWin | modAlt, vkLeft, "Win+Alt+←"}, {modWin | modAlt, vkPrior, "Win+Alt+Page Up"}, {modCtrl | modWin | modAlt, vkLeft, "Ctrl+Win+Alt+←"}})
+	hotkeyNames.Lock()
+	hotkeyNames.next, hotkeyNames.previous = next, prev
+	hotkeyNames.Unlock()
+	log.Printf("shortcuts: next %q, previous %q", next, prev)
+}
+
+// hotkeyText describes the shortcuts for the window.
+func hotkeyText() string {
+	hotkeyNames.Lock()
+	defer hotkeyNames.Unlock()
+	var parts []string
+	if hotkeyNames.next != "" {
+		parts = append(parts, hotkeyNames.next+" next picture")
+	}
+	if hotkeyNames.previous != "" {
+		parts = append(parts, hotkeyNames.previous+" previous")
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Shortcuts: " + strings.Join(parts, ", ")
+}
+
+// sendCommand asks the running copy to do cmd; false if none is running.
+func sendCommand(cmd uintptr) bool {
+	h, _, _ := pFindWindowW.Call(uintptr(unsafe.Pointer(u16(controlClass))), 0)
+	if h == 0 {
+		return false
+	}
+	postMessage(windows.HWND(h), registerMessage("WallpaperRotator.Command"), cmd, 0)
+	return true
 }

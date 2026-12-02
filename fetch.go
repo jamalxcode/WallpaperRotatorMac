@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -51,6 +52,7 @@ type Fetcher struct {
 	mu      sync.Mutex
 	pool    map[string][]Image
 	backoff map[string]time.Time
+	why     map[string]string // the error behind each source's rest, for the window
 
 	seen   *IDSet   // recently shown, don't repeat
 	banned *IDSet   // "Never show this again", forever
@@ -105,13 +107,21 @@ func (f *Fetcher) next(ctx context.Context, src Source) (Image, bool, error) {
 		if err != nil {
 			wait := errorBackoff
 			switch {
+			case strings.Contains(err.Error(), "daily DEMO_KEY limit"):
+				// a daily allowance: asking again before it resets only wastes requests
+				now := time.Now().UTC()
+				wait = time.Until(time.Date(now.Year(), now.Month(), now.Day()+1, 0, 5, 0, 0, time.UTC))
 			case isRateLimited(err):
 				wait = rateLimitBackoff
 			case isNetworkError(err):
 				wait = networkBackoff
 			}
 			f.backoff[name] = time.Now().Add(wait)
-			return Image{}, false, fmt.Errorf("%s (pausing it %v): %w", name, wait, err)
+			if f.why == nil {
+				f.why = map[string]string{}
+			}
+			f.why[name] = err.Error()
+			return Image{}, false, fmt.Errorf("%s (pausing it %v): %w", name, wait.Round(time.Minute), err)
 		}
 		rand.Shuffle(len(cands), func(i, j int) { cands[i], cands[j] = cands[j], cands[i] })
 		f.pool[name] = cands
@@ -479,4 +489,28 @@ func offlinePick(history []Shown, savedDir, current string, r *rand.Rand) (Shown
 		return Shown{}, false
 	}
 	return opts[r.IntN(len(opts))], true
+}
+
+// Health describes the sources that are resting after an error, for the window,
+// e.g. "Smithsonian: daily DEMO_KEY limit reached (until 03:05)". Empty if none.
+func (f *Fetcher) Health(labels map[string]string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var parts []string
+	for name, until := range f.backoff {
+		why := f.why[name]
+		if time.Now().After(until) || why == "" {
+			continue
+		}
+		if i := strings.LastIndex(why, ": "); i > 0 && len(why)-i < 80 {
+			why = why[i+2:] // the last, plainest part of the error
+		}
+		label := labels[name]
+		if label == "" {
+			label = name
+		}
+		parts = append(parts, fmt.Sprintf("%s: %s (resting until %s)", label, trunc(why, 70), until.Local().Format("15:04")))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, "\n")
 }

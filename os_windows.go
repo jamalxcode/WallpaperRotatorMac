@@ -51,6 +51,8 @@ func platformFlags() {
 	flag.BoolVar(&afterUpdate, "updated", false, "started by the updater (wait for the old copy to quit)")
 	flag.StringVar(&snapshotDir, "snapshot", "", "developer: save pictures of the window's tabs to this folder and exit")
 	flag.BoolVar(&uninstall, "uninstall", false, "remove Wallpaper Rotator (Settings → Apps runs this)")
+	flag.BoolVar(&cmdNextFlag, "next", false, "tell the running copy to show the next picture")
+	flag.BoolVar(&cmdPrevFlag, "previous", false, "tell the running copy to go back to the previous picture")
 }
 
 func lockThread()   { runtime.LockOSThread() }

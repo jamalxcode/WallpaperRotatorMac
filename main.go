@@ -25,9 +25,12 @@ func main() {
 	imageFolder := flag.String("image-folder", "", `keep pictures in this folder from now on ("default" for the app's own)`)
 	platformFlags()
 	flag.Parse()
-	if runPlatformTool() { // developer tools (Windows: --snapshot)
+	if runPlatformTool() { // tools and commands (Windows: --snapshot, --next, --uninstall…)
 		return
 	}
+	// A soft cap: the garbage collector works harder as the app nears it, so a
+	// burst of picture work doesn't leave the process holding memory it no longer uses.
+	debug.SetMemoryLimit(160 << 20)
 
 	migrateLegacy()
 	// --image-folder: an absolute path (the app may later start in another folder),

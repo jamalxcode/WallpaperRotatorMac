@@ -28,7 +28,7 @@ func versionedZipName(v string) string { return "WallpaperRotator-Windows-" + v 
 // installUpdate downloads the release zip, checks the program inside, swaps it
 // in for the running one and restarts. Windows lets a running .exe be renamed
 // (not deleted), so the old copy is moved aside and removed at the next start.
-func installUpdate(zipURL string) error {
+func installUpdate(zipURL, checksum string) error {
 	exe := exePath()
 	if exe == "" || !strings.EqualFold(filepath.Ext(exe), ".exe") {
 		return errors.New("can't find this program's file")
@@ -42,6 +42,9 @@ func installUpdate(zipURL string) error {
 	zipPath := filepath.Join(dir, updateAsset)
 	if err := downloadTo(zipURL, zipPath); err != nil {
 		return fmt.Errorf("download failed: %w", err)
+	}
+	if err := verifyChecksum(zipPath, checksum); err != nil {
+		return err
 	}
 	newExe, err := extractExe(zipPath, dir)
 	if err != nil {

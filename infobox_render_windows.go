@@ -97,6 +97,7 @@ func renderInfoBox(d infoData, s float64, now time.Time, brightness func(x, y, w
 
 // renderInfoBoxLocked is renderInfoBox for callers already holding renderMu.
 func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x, y, w, h float64) float64) (*image.RGBA, []linkRect) {
+	defer releaseEmojiFont() // the emoji drawn are kept as images; the 13 MB font isn't
 	W, H := int(math.Round(ibW*s)), int(math.Round(ibH*s))
 	c := newCanvas(W, H, s)
 	var links []linkRect

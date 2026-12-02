@@ -182,6 +182,8 @@ var (
 	apodCredit = regexp.MustCompile(`(?s)>(?:Image )?Credit[^<]*</th>(.*?)(?:Authors|</tr>)`)
 	// Any of these in the credit row means the picture isn't public domain.
 	apodNotPD = regexp.MustCompile(`(?i)copyright|licen[cs]e|©|&copy;`)
+	// NASA's resized copy of the picture (used as the preview).
+	apodRendition = regexp.MustCompile(`https://assets\.science\.nasa\.gov/content/dam/science/cds/apod/[^"'?\s]+?/jcr:content/renditions/cq5dam\.web\.1280\.1280\.jpeg`)
 )
 
 func (APOD) Candidates(ctx context.Context) ([]Image, error) {
@@ -209,8 +211,12 @@ func (APOD) Candidates(ctx context.Context) ([]Image, error) {
 		if img == "" {
 			continue // a video day
 		}
+		preview := ""
 		if i := strings.Index(img, "/jcr:"); i > 0 {
 			img = img[:i]
+		}
+		if m := apodRendition.FindString(body); m != "" {
+			preview = m // a 1280 px copy: shape and repeats are checked before the full download
 		}
 		// Fail closed: without a readable credit and title, don't assume public domain.
 		cm := apodCredit.FindStringSubmatch(body)
@@ -239,6 +245,7 @@ func (APOD) Candidates(ctx context.Context) ([]Image, error) {
 			Source:  "NASA Astronomy Picture of the Day",
 			Kind:    KindSpace,
 			Probe:   true,
+			Preview: preview,
 			urls:    func(context.Context) ([]string, error) { return []string{u}, nil },
 		})
 	}

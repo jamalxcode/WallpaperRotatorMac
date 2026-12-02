@@ -73,6 +73,11 @@ const (
 	idFolderChange
 	idFolderDefault
 	idSep3
+	idHealth
+	idInfoPosYLabel
+	idInfoPosY
+	idInfoPosYHint
+	idHotkeys
 	idInfoPosLabel
 	idInfoPos
 	idInfoPosHint
@@ -126,7 +131,8 @@ type settingsState struct {
 	daHasSecret, daSkipAI     bool
 	folder                    string // where pictures are kept now
 	customFolder              bool
-	infoShift                 float64
+	health                    string // sources resting after errors
+	infoShift, infoShiftY     float64
 }
 
 type thumbBitmap struct {
@@ -288,6 +294,8 @@ func (sw *settingsWindow) build() {
 		sendMessage(sl.hwnd, TBM_SETPAGESIZE, 0, 1)
 		sw.label(paneSources, idSrcValue0+i, "", L+374, y+5, 70, 22).gray = true
 	}
+	// Sources resting after an error (an API that changed, a used-up daily key).
+	sw.label(paneSources, idHealth, "", L, 126+len(sw.sourceLabels)*32+2, inner, 34).orange = true
 
 	// ---- DeviantArt
 	sw.label(paneDeviant, idDAHelp, "Art on DeviantArt belongs to its artists (not public domain). Get free keys at "+
@@ -315,14 +323,20 @@ func (sw *settingsWindow) build() {
 	sendMessage(pos.hwnd, TBM_SETRANGE, 1, uintptr(12<<16)) // -0.30 … +0.30 in steps of 0.05
 	sendMessage(pos.hwnd, TBM_SETPAGESIZE, 0, 1)
 	sw.label(paneGeneral, idInfoPosHint, "left ← centre → right", L+326, 230, 120, 22).gray = true
-	sw.add(paneGeneral, "STATIC", "", SS_OWNERDRAW, 0, idSep2, L, 266, inner, 2)
-	sw.label(paneGeneral, idFolderLabel, "", L, 278, inner, 36)
-	sw.button(paneGeneral, idFolderChange, "Change…", L, 316, 110, 30)
-	sw.button(paneGeneral, idFolderDefault, "Use Default", L+116, 316, 110, 30)
-	sw.add(paneGeneral, "STATIC", "", SS_OWNERDRAW, 0, idSep3, L, 358, inner, 2)
-	sw.button(paneGeneral, idUpdates, "Check for Updates…", L, 372, 150, 30)
-	sw.button(paneGeneral, idOpenLog, "Open Log", L+156, 372, 100, 30)
-	sw.label(paneGeneral, idVersion, "Wallpaper Rotator "+appVersion(), L, 412, inner, 22).gray = true
+	sw.label(paneGeneral, idInfoPosYLabel, "Height", L, 262, 70, 22)
+	posY := sw.add(paneGeneral, "msctls_trackbar32", "", TBS_AUTOTICKS|WS_TABSTOP, 0, idInfoPosY, L+70, 258, 250, 30)
+	sendMessage(posY.hwnd, TBM_SETRANGE, 1, uintptr(12<<16))
+	sendMessage(posY.hwnd, TBM_SETPAGESIZE, 0, 1)
+	sw.label(paneGeneral, idInfoPosYHint, "up ← middle → down", L+326, 262, 120, 22).gray = true
+	sw.add(paneGeneral, "STATIC", "", SS_OWNERDRAW, 0, idSep2, L, 298, inner, 2)
+	sw.label(paneGeneral, idFolderLabel, "", L, 310, inner, 36)
+	sw.button(paneGeneral, idFolderChange, "Change…", L, 348, 110, 30)
+	sw.button(paneGeneral, idFolderDefault, "Use Default", L+116, 348, 110, 30)
+	sw.add(paneGeneral, "STATIC", "", SS_OWNERDRAW, 0, idSep3, L, 390, inner, 2)
+	sw.button(paneGeneral, idUpdates, "Check for Updates…", L, 404, 150, 30)
+	sw.button(paneGeneral, idOpenLog, "Open Log", L+156, 404, 100, 30)
+	sw.label(paneGeneral, idVersion, "Wallpaper Rotator "+appVersion(), L, 444, inner, 22).gray = true
+	sw.label(paneGeneral, idHotkeys, hotkeyText(), L, 468, inner, 22).gray = true
 
 	sw.layout()
 	sw.applyTheme()
@@ -540,6 +554,7 @@ func (sw *settingsWindow) apply() {
 	sw.enable(idSave, s.hasImage)
 	sw.check(idPause, checked(s.paused))
 	sw.set(idNote, s.note)
+	sw.set(idHealth, s.health)
 	if s.interval >= 0 {
 		sendMessage(sw.byID[idInterval].hwnd, CB_SETCURSEL, uintptr(s.interval), 0)
 	}
@@ -581,6 +596,10 @@ func (sw *settingsWindow) apply() {
 	}
 	sw.enable(idFolderDefault, s.customFolder)
 	setSlider(sw.byID[idInfoPos].hwnd, int(math.Round(s.infoShift/0.05))+6)
+	setSlider(sw.byID[idInfoPosY].hwnd, int(math.Round(s.infoShiftY/0.05))+6)
+	// Screen readers name the picture tiles by their title (owner-drawn, so the
+	// text isn't shown, only announced).
+	sw.set(idThumb, "Current wallpaper: "+s.title)
 	pInvalidateRect.Call(uintptr(sw.byID[idThumb].hwnd), 0, 0)
 }
 
@@ -691,6 +710,7 @@ func (sw *settingsWindow) applyRecent() {
 			title = sw.recentTitle[i]
 		}
 		sw.set(idRecentLabel0+i, title)
+		sw.set(idRecent0+i, title) // the tile's name for screen readers
 		sw.renderThumb(&sw.recent[i], idRecent0+i, true)
 	}
 }
@@ -894,12 +914,17 @@ func (sw *settingsWindow) proc(h windows.HWND, msg uint32, w, l uintptr) uintptr
 		sw.rememberPlace()
 		return 0
 	case WM_HSCROLL:
-		if c := sw.ctlByHandle(windows.HWND(l)); c != nil && c.id == idInfoPos {
+		if c := sw.ctlByHandle(windows.HWND(l)); c != nil && (c.id == idInfoPos || c.id == idInfoPosY) {
 			const tbEndTrack = 8
 			if sliderCommitted(loword(w), tbEndTrack) {
 				v := float64(int(sendMessage(c.hwnd, TBM_GETPOS, 0, 0))-6) * 0.05
-				sw.state.infoShift = v
-				act(func(a *App) { a.SetInfoBoxShift(v) })
+				if c.id == idInfoPos {
+					sw.state.infoShift = v
+					act(func(a *App) { a.SetInfoBoxShift(v) })
+				} else {
+					sw.state.infoShiftY = v
+					act(func(a *App) { a.SetInfoBoxShiftY(v) })
+				}
 			}
 			return 0
 		}

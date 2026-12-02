@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -133,7 +136,7 @@ func (a *App) CheckForUpdates() {
 	}
 	switch alert("A new version is available", msg, "Install and Restart", "View on GitHub", "Later") {
 	case 1:
-		if err := installUpdate(zip); err != nil {
+		if err := installUpdate(zip, r.checksumFor(zip)); err != nil {
 			log.Printf("update failed: %v", err)
 			if alert("The update didn't install", err.Error()+"\n\nYou can download it from GitHub instead.",
 				"Open GitHub", "Cancel") == 1 {
@@ -143,6 +146,66 @@ func (a *App) CheckForUpdates() {
 	case 2:
 		openURL(r.HTMLURL)
 	}
+}
+
+// checksumFor returns the SHA-256 the release lists for the file at zipURL
+// (its SHA256SUMS.txt), or "" if the release has none (releases before 1.13).
+func (r release) checksumFor(zipURL string) string {
+	sumsURL := ""
+	for _, a := range r.Assets {
+		if a.Name == "SHA256SUMS.txt" {
+			sumsURL = a.URL
+		}
+	}
+	if sumsURL == "" {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", sumsURL, nil)
+	if err != nil {
+		return "-" // listed but unreadable: refuse rather than skip
+	}
+	req.Header.Set("User-Agent", userAgent)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return "-"
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	return parseChecksum(string(body), path.Base(zipURL))
+}
+
+// parseChecksum finds name's hash in `sha256sum` output ("<hex>  <name>" lines).
+// "-" means the list exists but doesn't name the file.
+func parseChecksum(sums, name string) string {
+	for _, line := range strings.Split(sums, "\n") {
+		f := strings.Fields(line)
+		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == name && len(f[0]) == 64 {
+			return strings.ToLower(f[0])
+		}
+	}
+	return "-"
+}
+
+// verifyChecksum checks a downloaded file against the release's SHA-256.
+func verifyChecksum(file, want string) error {
+	if want == "" {
+		return nil // an older release without a checksum list
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); got != want {
+		return errors.New("the download doesn't match the release's checksum (damaged or tampered with)")
+	}
+	return nil
 }
 
 // releaseHighlights keeps the bullet points of the release notes' "What's new" list.

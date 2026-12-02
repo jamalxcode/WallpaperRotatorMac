@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestIsNewer(t *testing.T) {
 	cases := []struct {
@@ -51,5 +54,18 @@ func TestZipURL(t *testing.T) {
 	}{Name: updateAsset, URL: "fixed"})
 	if r.zipURL() != "fixed" {
 		t.Error("should prefer the fixed-name zip")
+	}
+}
+
+func TestParseChecksum(t *testing.T) {
+	sums := "abc  other.zip\n" + strings.Repeat("a", 64) + "  WallpaperRotator.zip\n" + strings.Repeat("B", 64) + " *WallpaperRotator-Windows.zip\n"
+	if got := parseChecksum(sums, "WallpaperRotator.zip"); got != strings.Repeat("a", 64) {
+		t.Errorf("got %q", got)
+	}
+	if got := parseChecksum(sums, "WallpaperRotator-Windows.zip"); got != strings.Repeat("b", 64) {
+		t.Errorf("binary-mode line: got %q", got)
+	}
+	if got := parseChecksum(sums, "missing.zip"); got != "-" {
+		t.Errorf("missing file should refuse, got %q", got)
 	}
 }

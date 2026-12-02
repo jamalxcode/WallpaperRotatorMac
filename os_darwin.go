@@ -102,7 +102,7 @@ func trayIcon() []byte { return menuIcon() }
 func savedDirLabel() string { return strings.Replace(savedPicturesDir(), home, "~", 1) }
 
 // infoBoxShiftChanged: the Mac's info box stays centred (the setting is Windows-only).
-func infoBoxShiftChanged(float64) {}
+func infoBoxShiftChanged(x, y float64) {}
 
 // quitApp ends the app. An open alert is closed first: stopping the app during
 // its modal loop would only stop the alert and leave the app running.
@@ -115,3 +115,6 @@ func runPlatformTool() bool { return false }
 
 // menuHeaderAction: the menu's title item opens Settings on the Mac.
 func menuHeaderAction() { showSettings() }
+
+// showSourceHealth: the Mac window doesn't show source problems (yet).
+func showSourceHealth(string) {}

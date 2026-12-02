@@ -25,7 +25,7 @@ func versionedZipName(v string) string { return "WallpaperRotator-" + v + ".zip"
 
 // installUpdate downloads the release zip, checks it, swaps it in for the
 // running app and restarts.
-func installUpdate(zipURL string) error {
+func installUpdate(zipURL, checksum string) error {
 	appPath := bundlePath()
 	if !strings.HasSuffix(appPath, ".app") {
 		return errors.New("this copy isn't running from an app bundle")
@@ -39,6 +39,9 @@ func installUpdate(zipURL string) error {
 	zipPath := filepath.Join(dir, updateAsset)
 	if err := downloadTo(zipURL, zipPath); err != nil {
 		return fmt.Errorf("download failed: %w", err)
+	}
+	if err := verifyChecksum(zipPath, checksum); err != nil {
+		return err
 	}
 	unpacked := filepath.Join(dir, "unpacked")
 	if out, err := exec.Command("/usr/bin/ditto", "-x", "-k", zipPath, unpacked).CombinedOutput(); err != nil {

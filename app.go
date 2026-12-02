@@ -288,6 +288,7 @@ func (a *App) change() {
 		}
 	}()
 	rotateLogIfBig()
+	defer func() { showSourceHealth(a.fetcher.Health(sourceLabels)) }() // after success or failure
 	a.refreshStatusText("Finding a new picture…", "", true)
 
 	a.mu.Lock()
@@ -493,7 +494,20 @@ func (a *App) SetKeepRunning(on bool) { a.update(func(c *Config) { c.KeepRunning
 func (a *App) SetInfoBoxShift(v float64) {
 	v = min(max(v, -0.3), 0.3)
 	a.update(func(c *Config) { c.InfoBoxShift = v })
-	infoBoxShiftChanged(v)
+	a.mu.Lock()
+	y := a.cfg.InfoBoxShiftY
+	a.mu.Unlock()
+	infoBoxShiftChanged(v, y)
+}
+
+// SetInfoBoxShiftY moves the info box up or down from the middle.
+func (a *App) SetInfoBoxShiftY(v float64) {
+	v = min(max(v, -0.3), 0.3)
+	a.update(func(c *Config) { c.InfoBoxShiftY = v })
+	a.mu.Lock()
+	x := a.cfg.InfoBoxShift
+	a.mu.Unlock()
+	infoBoxShiftChanged(x, v)
 }
 
 // SetImageFolder keeps new and saved pictures in dir ("" = the app's own folder).

@@ -54,6 +54,7 @@ func infoBoxSet(on bool, data string) {
 	if !on {
 		b.stopTick()
 		uiDo(b.hideAll)
+		go freeDrawingBuffers()
 		return
 	}
 	if !wasOn {
@@ -124,13 +125,20 @@ func placement() (RECT, float64) {
 	w, h := int32(math.Round(ibW*s)), int32(math.Round(ibH*s))
 	x := f.Left + (f.W()-w)/2 + int32(infoBoxShift()*float64(f.W()))
 	x = min(max(x, f.Left), f.Right-w) // stay on the display
-	y := f.Top + (f.H()-h)/2
+	y := f.Top + (f.H()-h)/2 + int32(infoBoxShiftY()*float64(f.H()))
+	y = min(max(y, f.Top), f.Bottom-h)
 	return RECT{x, y, x + w, y + h}, s
 }
 
 var infoShift struct {
 	sync.Mutex
-	v float64
+	v, y float64
+}
+
+func infoBoxShiftY() float64 {
+	infoShift.Lock()
+	defer infoShift.Unlock()
+	return infoShift.y
 }
 
 // infoBoxShift is how far the box sits left (<0) or right (>0) of centre, as a
@@ -142,9 +150,9 @@ func infoBoxShift() float64 {
 }
 
 // infoBoxShiftChanged moves the box (called by App.SetInfoBoxShift).
-func infoBoxShiftChanged(v float64) {
+func infoBoxShiftChanged(v, y float64) {
 	infoShift.Lock()
-	infoShift.v = v
+	infoShift.v, infoShift.y = v, y
 	infoShift.Unlock()
 	theInfoBoxWin.redraw()
 }

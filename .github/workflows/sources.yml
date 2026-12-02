@@ -1,0 +1,27 @@
+name: Sources
+# Every night, fetch one picture from each source (without setting it), so an API
+# that changed or broke shows up as a failed run instead of silently going quiet.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [NASA, APOD, LiveEarth, Wildlife, Wikimedia, Openverse, Cleveland, Met, ArtInstitute]
+        # Smithsonian is left out: its shared DEMO_KEY runs out daily.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Fetch one picture from ${{ matrix.source }}
+        shell: bash
+        run: go run . --once --dry --source ${{ matrix.source }}

@@ -67,10 +67,12 @@ jobs:
           cd dist
           cp WallpaperRotator-Windows-*.zip WallpaperRotator-Windows.zip
           cp $(ls WallpaperRotator-*.zip | grep -v Windows | head -1) WallpaperRotator.zip
+          # Checksums the app's updater checks before installing anything.
+          sha256sum *.zip > SHA256SUMS.txt
           # GitHub's API sometimes answers 500; try a few times.
           for i in 1 2 3; do
             gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && gh release delete "$GITHUB_REF_NAME" --yes
-            gh release create "$GITHUB_REF_NAME" *.zip \
+            gh release create "$GITHUB_REF_NAME" *.zip SHA256SUMS.txt \
             --title "Wallpaper Rotator ${GITHUB_REF_NAME#v}" \
             --generate-notes \
             --notes "**Mac:** download **WallpaperRotator.zip**, unzip it and drag **WallpaperRotator.app** to Applications. It isn't notarized by Apple, so the first time macOS blocks it: go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. Requires macOS 13 or later (Apple silicon or Intel).

@@ -21,6 +21,16 @@ From a day of the Windows version running on the owner's PC (2 December 2026): 5
 hours from 12 sources, no crashes, no failed changes. Ranked by what the owner cares about most:
 performance, stability, then features.
 
+**Done in v1.13.0:** pictures decoded by Windows Imaging Component at the size needed, once per
+change (one change's small copies: 841 ms and 472 MB allocated → 231 ms and 56 MB); the emoji font
+unloaded after drawing and the box's buffers freed while it's off; a soft memory limit; APOD previews;
+SHA-256-checked updates; a nightly source check in CI and window snapshots on every Windows CI build;
+resting sources shown on the Sources tab, with the Smithsonian's demo key resting until it resets;
+global shortcuts and `--next` / `--previous`; a Height slider for the box; screen-reader names for the
+picture tiles. Left: redrawing only the box's clock strip (measured at ~0.1 s a minute, so not worth
+the complexity yet), code signing and a winget listing (need an account), asking for a Smithsonian
+key, notifications, per-monitor pictures, a jump list, and a content check.
+
 ### Performance
 
 - **Memory: 180–220 MB for a tray app (M).** Measured with the box on: working set 182 MB after
