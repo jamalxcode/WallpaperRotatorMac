@@ -25,6 +25,8 @@ import (
 
 const (
 	minWidth     = 1920
+	matteAspect  = 0.74 // narrowest picture shown on a matte (3:4 portrait)
+	matteMinSide = 1000 // and its shortest side
 	minAspect    = 1.25 // landscape only
 	maxAspect    = 2.6  // skip extreme panoramas
 	maxDownload  = 60 << 20
@@ -64,8 +66,15 @@ type Fetcher struct {
 }
 
 func NewFetcher(seen, banned *IDSet, looks *HashSet) *Fetcher {
-	return &Fetcher{pool: map[string][]Image{}, backoff: map[string]time.Time{}, seen: seen, banned: banned, looks: looks}
+	f := &Fetcher{pool: map[string][]Image{}, backoff: map[string]time.Time{}, seen: seen, banned: banned, looks: looks}
+	shownBefore = func(id string) bool { return !f.usable(id) }
+	return f
 }
+
+// shownBefore tells a source that a picture was already shown or banned, so it
+// can skip it before spending a request on its details (the Met looks up each
+// work separately). Set by NewFetcher.
+var shownBefore = func(string) bool { return false }
 
 // Reset forgets a source's cached results and back-off (e.g. after new keys).
 func (f *Fetcher) Reset(name string) {
@@ -78,11 +87,15 @@ func (f *Fetcher) Reset(name string) {
 func (f *Fetcher) usable(id string) bool { return !f.seen.Has(id) && !f.banned.Has(id) }
 
 // next pops an unused candidate for src, refilling from its API if needed.
+// Only pictures not shown or banned are kept from a batch, before it's cut to
+// poolMax: cutting first used to throw away the new ones and leave a batch of
+// repeats, after which the source rested without a word and NASA (which always
+// has pictures) took its turns.
 func (f *Fetcher) next(ctx context.Context, src Source) (Image, bool, error) {
 	name := src.Name()
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for refilled := false; ; {
+	for batches := 0; ; batches++ {
 		for len(f.pool[name]) > 0 {
 			c := f.pool[name][0]
 			f.pool[name] = f.pool[name][1:]
@@ -90,17 +103,22 @@ func (f *Fetcher) next(ctx context.Context, src Source) (Image, bool, error) {
 				return c, true, nil
 			}
 		}
-		if refilled {
-			// A fresh batch held nothing new (all seen or banned): rest the source
-			// instead of asking its API again on every change.
-			f.backoff[name] = time.Now().Add(errorBackoff)
-			return Image{}, false, nil
-		}
 		if time.Now().Before(f.backoff[name]) {
 			return Image{}, false, nil
 		}
+		if batches == freshBatches {
+			// Fresh batches held nothing new (all shown recently or banned): rest
+			// the source, and say so in the log and on the Sources tab.
+			f.rest(name, errorBackoff, errNothingNew.Error())
+			return Image{}, false, fmt.Errorf("%s (pausing it %v): %w", name, errorBackoff.Round(time.Minute), errNothingNew)
+		}
 		cands, err := src.Candidates(ctx)
-		refilled = true
+		var wait restUntil
+		if errors.As(err, &wait) {
+			// The source has nothing new until then by design: wait quietly.
+			f.backoff[name] = time.Time(wait)
+			return Image{}, false, nil
+		}
 		if err == nil && len(cands) == 0 {
 			// Nothing usable (all filtered out, or a source swallowing its own
 			// errors): rest it like a failure instead of asking again every change.
@@ -118,22 +136,50 @@ func (f *Fetcher) next(ctx context.Context, src Source) (Image, bool, error) {
 			case isNetworkError(err):
 				wait = networkBackoff
 			}
-			f.backoff[name] = time.Now().Add(wait)
-			if f.why == nil {
-				f.why = map[string]string{}
-			}
-			f.why[name] = err.Error()
+			f.rest(name, wait, err.Error())
 			return Image{}, false, fmt.Errorf("%s (pausing it %v): %w", name, wait.Round(time.Minute), err)
 		}
-		rand.Shuffle(len(cands), func(i, j int) { cands[i], cands[j] = cands[j], cands[i] })
+		fresh := cands[:0]
+		for _, c := range cands {
+			if f.usable(c.ID) {
+				fresh = append(fresh, c)
+			}
+		}
+		rand.Shuffle(len(fresh), func(i, j int) { fresh[i], fresh[j] = fresh[j], fresh[i] })
 		// At most a handful from one search, so one topic (a run of space-station
 		// photos, a photographer's series) can't fill a long stretch.
-		if len(cands) > poolMax {
-			cands = cands[:poolMax]
+		if len(fresh) > poolMax {
+			fresh = fresh[:poolMax]
 		}
-		f.pool[name] = cands
+		f.pool[name] = fresh
 	}
 }
+
+// rest pauses a source until wait has passed, remembering why for the window.
+// Called with f.mu held.
+func (f *Fetcher) rest(name string, wait time.Duration, why string) {
+	f.backoff[name] = time.Now().Add(wait)
+	if f.why == nil {
+		f.why = map[string]string{}
+	}
+	f.why[name] = why
+}
+
+// freshBatches is how many batches in a row may hold only repeats before a
+// source rests (sources search a random page each time, so a second try often
+// finds new pictures).
+const freshBatches = 2
+
+// restUntil is returned by a source that has nothing new until a set time (a
+// live view that barely changes): it rests until then without an error.
+type restUntil time.Time
+
+func (r restUntil) Error() string {
+	return "nothing new until " + time.Time(r).Local().Format("15:04")
+}
+
+// errNothingNew: a source's searches turned up only pictures shown recently.
+var errNothingNew = errors.New("out of new pictures (every result was shown recently)")
 
 // weightedOrder returns sources with weight > 0, ordered by a weighted random
 // draw without replacement (heavier sources tend to come first).
@@ -201,7 +247,7 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 			}
 			for _, u := range urls {
 				if c.Probe && !c.Letterbox {
-					if err := probe(ctx, u, c.Headers); errors.Is(err, errUnsuitable) {
+					if err := probe(ctx, u, c.Headers, c.Matte); errors.Is(err, errUnsuitable) {
 						lastErr = err
 						log.Printf("skip %s: %v (probed)", c.ID, err)
 						break
@@ -220,6 +266,10 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 				}
 				if err == nil && f.check != nil {
 					err = f.check(path, c)
+				}
+				// The matte goes on last, so the repeat and people checks saw the picture itself.
+				if err == nil && c.Matte {
+					path, err = matteIfNeeded(path)
 				}
 				if err != nil && path != "" {
 					os.Remove(path)
@@ -251,7 +301,7 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 	return Image{}, "", lastErr
 }
 
-var errSourcesResting = errors.New("every source is resting after errors")
+var errSourcesResting = errors.New("no source has a new picture right now (resting after errors, or out of new ones)")
 
 // previewCheck fingerprints the candidate's small preview, so a repeat is
 // skipped for ~20 KB instead of a multi-megabyte download. Only a confirmed
@@ -301,7 +351,11 @@ func (f *Fetcher) judgePreview(path string, c Image) error {
 		fh.Close()
 		if err == nil && cfg.Height > 0 {
 			ar := float64(cfg.Width) / float64(cfg.Height)
-			if ar < minAspect-0.02 || ar > maxAspect+0.02 { // allow for rounding in small sizes
+			low := minAspect
+			if c.Matte {
+				low = matteAspect
+			}
+			if ar < low-0.02 || ar > maxAspect+0.02 { // allow for rounding in small sizes
 				return fmt.Errorf("%w: shape %dx%d", errUnsuitable, cfg.Width, cfg.Height)
 			}
 		}
@@ -329,7 +383,7 @@ func isNetworkError(err error) bool {
 
 // probe reads just the start of an image to check its size before a full
 // download. A nil result means "looks fine or couldn't tell"; download anyway.
-func probe(ctx context.Context, u string, headers map[string]string) error {
+func probe(ctx context.Context, u string, headers map[string]string, matte bool) error {
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
 		return err
@@ -355,7 +409,20 @@ func probe(ctx context.Context, u string, headers map[string]string) error {
 	if err != nil {
 		return nil // header didn't fit; let the full download decide
 	}
+	if matte && matteShape(cfg.Width, cfg.Height) {
+		return nil
+	}
 	return shapeErr(cfg.Width, cfg.Height)
+}
+
+// matteShape: not screen-shaped, but fine on a matte (square to 3:4 portrait,
+// large enough to stay sharp).
+func matteShape(w, h int) bool {
+	if h <= 0 || min(w, h) < matteMinSide {
+		return false
+	}
+	ar := float64(w) / float64(h)
+	return ar >= matteAspect && ar <= maxAspect
 }
 
 func shapeErr(w, h int) error {
@@ -420,7 +487,7 @@ func download(ctx context.Context, u string, c Image) (string, error) {
 		err = errors.New("too large")
 	}
 	if err == nil {
-		err = checkImageFile(tmp, c.Letterbox)
+		err = checkImageFile(tmp, c.Letterbox, c.Matte)
 	}
 	if err != nil {
 		os.Remove(tmp)
@@ -435,7 +502,7 @@ func download(ctx context.Context, u string, c Image) (string, error) {
 
 // checkImageFile makes sure a download is a readable picture of a usable shape
 // (anyShape: only that it's readable and large enough, for letterboxed ones).
-func checkImageFile(path string, anyShape bool) error {
+func checkImageFile(path string, anyShape, matte bool) error {
 	fh, err := os.Open(path)
 	if err != nil {
 		return err
@@ -452,6 +519,9 @@ func checkImageFile(path string, anyShape bool) error {
 		if min(cfg.Width, cfg.Height) < 1000 {
 			return fmt.Errorf("%w: too small (%dx%d)", errUnsuitable, cfg.Width, cfg.Height)
 		}
+		return nil
+	}
+	if matte && matteShape(cfg.Width, cfg.Height) {
 		return nil
 	}
 	return shapeErr(cfg.Width, cfg.Height)

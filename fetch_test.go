@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"math/rand/v2"
@@ -12,7 +13,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 type fakeSource string
@@ -107,13 +110,13 @@ func TestProbe(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if err := probe(context.Background(), srv.URL+"/wide.jpg", nil); err != nil {
+	if err := probe(context.Background(), srv.URL+"/wide.jpg", nil, false); err != nil {
 		t.Errorf("wide image: %v", err)
 	}
 	if !sawRange {
 		t.Error("probe should send a Range header")
 	}
-	if err := probe(context.Background(), srv.URL+"/square.jpg", nil); !errors.Is(err, errUnsuitable) {
+	if err := probe(context.Background(), srv.URL+"/square.jpg", nil, false); !errors.Is(err, errUnsuitable) {
 		t.Errorf("square image: got %v, want errUnsuitable", err)
 	}
 }
@@ -123,10 +126,10 @@ func TestCheckImageFile(t *testing.T) {
 	good, bad := filepath.Join(dir, "good.jpg"), filepath.Join(dir, "bad.jpg")
 	os.WriteFile(good, jpegBytes(t, 1920, 1080), 0o644)
 	os.WriteFile(bad, []byte("not an image"), 0o644)
-	if err := checkImageFile(good, false); err != nil {
+	if err := checkImageFile(good, false, false); err != nil {
 		t.Errorf("good image: %v", err)
 	}
-	if err := checkImageFile(bad, false); !errors.Is(err, errUnsuitable) {
+	if err := checkImageFile(bad, false, false); !errors.Is(err, errUnsuitable) {
 		t.Errorf("garbage file: got %v, want errUnsuitable", err)
 	}
 }
@@ -196,5 +199,90 @@ func TestPictureType(t *testing.T) {
 		if got := pictureType(ct) == nil; got != ok {
 			t.Errorf("pictureType(%q) ok = %v, want %v", ct, got, ok)
 		}
+	}
+}
+
+// batchSource returns the same batch every time.
+type batchSource struct {
+	name  string
+	batch []Image
+	calls int
+}
+
+func (b *batchSource) Name() string { return b.name }
+func (b *batchSource) Candidates(context.Context) ([]Image, error) {
+	b.calls++
+	return append([]Image(nil), b.batch...), nil
+}
+
+func TestNextKeepsNewPicturesBeyondTheCut(t *testing.T) {
+	seen := loadIDSet("", 1000)
+	src := &batchSource{name: "DA"}
+	for i := 0; i < 60; i++ {
+		id := fmt.Sprintf("da:%d", i)
+		src.batch = append(src.batch, Image{ID: id})
+		if i < 58 {
+			seen.Add(id) // only the last two are new
+		}
+	}
+	f := NewFetcher(seen, loadIDSet("", 10), nil)
+	got := map[string]bool{}
+	for i := 0; i < 2; i++ {
+		c, ok, err := f.next(context.Background(), src)
+		if !ok || err != nil {
+			t.Fatalf("pick %d: ok=%v err=%v", i, ok, err)
+		}
+		seen.Add(c.ID)
+		got[c.ID] = true
+	}
+	if !got["da:58"] || !got["da:59"] {
+		t.Errorf("got %v, want the two new pictures", got)
+	}
+	// Now everything is shown: the source rests and says why.
+	_, ok, err := f.next(context.Background(), src)
+	if ok || !errors.Is(err, errNothingNew) {
+		t.Fatalf("exhausted: ok=%v err=%v", ok, err)
+	}
+	if h := f.Health(nil); !strings.Contains(h, "out of new pictures") {
+		t.Errorf("health = %q", h)
+	}
+}
+
+func TestMatte(t *testing.T) {
+	if !matteShape(3000, 4000) || !matteShape(2000, 2000) || matteShape(2000, 4000) || matteShape(800, 800) {
+		t.Error("matteShape")
+	}
+	src := image.NewRGBA(image.Rect(0, 0, 900, 1200)) // 3:4 portrait, white
+	for i := range src.Pix {
+		src.Pix[i] = 255
+	}
+	m := matte(src)
+	b := m.Bounds()
+	if b.Dy() != 1296 || b.Dx() != 2073 {
+		t.Fatalf("canvas %v", b)
+	}
+	if c := m.RGBAAt(b.Dx()/2, b.Dy()/2); c.R != 255 {
+		t.Errorf("centre %v, want the picture", c)
+	}
+	if c := m.RGBAAt(10, b.Dy()/2); c.R == 255 || c.R < 100 {
+		t.Errorf("edge %v, want a darkened blur of the picture", c)
+	}
+}
+
+type restingSource struct{ until time.Time }
+
+func (restingSource) Name() string { return "LiveEarth" }
+func (r restingSource) Candidates(context.Context) ([]Image, error) {
+	return nil, restUntil(r.until)
+}
+
+func TestRestUntilIsQuiet(t *testing.T) {
+	f := NewFetcher(loadIDSet("", 10), loadIDSet("", 10), nil)
+	until := time.Now().Add(2 * time.Hour)
+	if _, ok, err := f.next(context.Background(), restingSource{until}); ok || err != nil {
+		t.Fatalf("ok=%v err=%v, want a quiet rest", ok, err)
+	}
+	if !f.backoff["LiveEarth"].Equal(until) || f.Health(nil) != "" {
+		t.Errorf("backoff %v, health %q", f.backoff["LiveEarth"], f.Health(nil))
 	}
 }

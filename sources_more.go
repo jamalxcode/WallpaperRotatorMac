@@ -12,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -38,8 +39,16 @@ func (MetMuseum) Candidates(ctx context.Context) ([]Image, error) {
 	}
 	rand.Shuffle(len(s.ObjectIDs), func(i, j int) { s.ObjectIDs[i], s.ObjectIDs[j] = s.ObjectIDs[j], s.ObjectIDs[i] })
 	var out []Image
-	// Each object is its own request, so look at a handful per refill.
-	for _, id := range s.ObjectIDs[:min(len(s.ObjectIDs), 10)] {
+	// Each object is its own request, so look at a handful of new ones per refill
+	// (picking before skipping the ones shown left only repeats after a while).
+	looked := 0
+	for _, id := range s.ObjectIDs {
+		if shownBefore(fmt.Sprintf("met:%d", id)) {
+			continue
+		}
+		if looked++; looked > 10 {
+			break
+		}
 		var o struct {
 			ObjectID          int    `json:"objectID"`
 			IsPublicDomain    bool   `json:"isPublicDomain"`
@@ -79,6 +88,7 @@ func (MetMuseum) Candidates(ctx context.Context) ([]Image, error) {
 			Kind:    KindArt,
 			Desc:    strings.Trim(strings.Join([]string{o.Medium, o.ObjectDate, o.Culture}, ", "), ", "),
 			Probe:   true, // the API gives no sizes
+			Matte:   true, // many paintings are portrait or square
 			Preview: o.PrimaryImageSmall,
 			urls:    func(context.Context) ([]string, error) { return []string{u}, nil },
 		})
@@ -125,7 +135,8 @@ func (ArtInstitute) Candidates(ctx context.Context) ([]Image, error) {
 	}
 	var out []Image
 	for _, a := range r.Data {
-		if !a.PublicDomain || a.ImageID == "" || a.Thumbnail == nil || !goodShape(a.Thumbnail.Width, a.Thumbnail.Height) {
+		if !a.PublicDomain || a.ImageID == "" || a.Thumbnail == nil ||
+			!(goodShape(a.Thumbnail.Width, a.Thumbnail.Height) || matteShape(a.Thumbnail.Width, a.Thumbnail.Height)) {
 			continue
 		}
 		if !artOK(a.Title, a.Thumbnail.AltText) {
@@ -142,6 +153,7 @@ func (ArtInstitute) Candidates(ctx context.Context) ([]Image, error) {
 			Source:  "Art Institute of Chicago",
 			Kind:    KindArt,
 			Desc:    a.Thumbnail.AltText,
+			Matte:   true, // portrait and square works go on a matte
 			Preview: base + "/full/500,/0/default.jpg",
 			Headers: aicHeaders,
 			urls:    func(context.Context) ([]string, error) { return []string{full}, nil },
@@ -258,6 +270,7 @@ func (APOD) Candidates(ctx context.Context) ([]Image, error) {
 			Kind:    KindSpace,
 			Desc:    explanation,
 			Probe:   true,
+			Matte:   true, // most APOD pictures are square or portrait
 			Preview: preview,
 			urls:    func(context.Context) ([]string, error) { return []string{u}, nil },
 		})
@@ -278,21 +291,50 @@ type LiveEarth struct{}
 
 func (LiveEarth) Name() string { return "LiveEarth" }
 
+// The views barely change from hour to hour (26 near-identical EPIC frames and
+// 109 GOES views in two days), so each is offered at most this often.
+const (
+	goesEvery = 3 * time.Hour
+	epicEvery = 6 * time.Hour
+)
+
+var liveEarthLast struct {
+	sync.Mutex
+	goes, epic time.Time
+}
+
 func (LiveEarth) Candidates(ctx context.Context) ([]Image, error) {
+	liveEarthLast.Lock()
+	defer liveEarthLast.Unlock()
 	now := time.Now().UTC()
-	out := []Image{{
-		ID:        "goes19:" + now.Truncate(30*time.Minute).Format("2006-01-02T15:04"),
-		Title:     "Live: the Americas from orbit",
-		Desc:      "North and South America as NOAA's GOES-19 satellite sees them now, updated every 10 minutes. City lights show where it's night.",
-		Credit:    "NOAA GOES-19 · " + time.Now().Format("15:04"),
-		PageURL:   "https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19",
-		Source:    "NOAA",
-		Kind:      KindSpace,
-		Letterbox: true,
-		urls: func(context.Context) ([]string, error) {
-			return []string{"https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/GEOCOLOR/1808x1808.jpg"}, nil
-		},
-	}}
+	goesDue, epicDue := now.Sub(liveEarthLast.goes) >= goesEvery, now.Sub(liveEarthLast.epic) >= epicEvery
+	if !goesDue && !epicDue {
+		next := liveEarthLast.goes.Add(goesEvery)
+		if e := liveEarthLast.epic.Add(epicEvery); e.Before(next) {
+			next = e
+		}
+		return nil, restUntil(next)
+	}
+	var out []Image
+	if goesDue {
+		liveEarthLast.goes = now
+		out = append(out, Image{
+			ID:        "goes19:" + now.Truncate(30*time.Minute).Format("2006-01-02T15:04"),
+			Title:     "Live: the Americas from orbit",
+			Desc:      "North and South America as NOAA's GOES-19 satellite sees them now, updated every 10 minutes. City lights show where it's night.",
+			Credit:    "NOAA GOES-19 · " + time.Now().Format("15:04"),
+			PageURL:   "https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19",
+			Source:    "NOAA",
+			Kind:      KindSpace,
+			Letterbox: true,
+			urls: func(context.Context) ([]string, error) {
+				return []string{"https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/GEOCOLOR/1808x1808.jpg"}, nil
+			},
+		})
+	}
+	if !epicDue {
+		return out, nil
+	}
 	var epic []struct {
 		Image string `json:"image"`
 		Date  string `json:"date"`
@@ -300,6 +342,7 @@ func (LiveEarth) Candidates(ctx context.Context) ([]Image, error) {
 	if err := getJSON(ctx, "https://epic.gsfc.nasa.gov/api/natural", &epic); err == nil && len(epic) > 0 {
 		e := epic[rand.IntN(len(epic))]
 		if t, err := time.Parse("2006-01-02 15:04:05", e.Date); err == nil {
+			liveEarthLast.epic = now
 			u := fmt.Sprintf("https://epic.gsfc.nasa.gov/archive/natural/%s/png/%s.png", t.Format("2006/01/02"), e.Image)
 			out = append(out, Image{
 				ID:        "epic:" + e.Image,

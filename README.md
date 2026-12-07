@@ -126,6 +126,11 @@ Grouped by what each part is for:
 While changes are paused (by hand, or automatically while the screen is locked, on Low Power Mode or
 a hotspot) the menu-bar icon gets a small pause mark in its corner.
 
+**Shortcuts from anywhere:** ⌃⌥⌘→ next picture, ⌃⌥⌘← previous (if another app holds those,
+⌃⌥⌘] / ⌃⌥⌘[, then ⌃⌥Page Down / Page Up; Settings → General shows which are in use). From a script,
+`/Applications/WallpaperRotator.app/Contents/MacOS/WallpaperRotator --next` (or `--previous`) asks the
+running app to do the same.
+
 **Keep Screen On** stops the display and the Mac from sleeping (it runs macOS's `caffeinate`). A ☕
 shows next to the menu-bar icon while it's on, and it's remembered across restarts and updates.
 
@@ -190,7 +195,12 @@ replace the app and restart. Your settings, history and saved pictures are kept.
   and not at all while the screen is asleep or locked.
 - **Works offline.** With no internet it rotates through recent pictures and your saved favourites.
 - Each source's search results are cached and used up one at a time, so every API is queried rarely.
-  A source that fails is paused for 15 minutes, or for 2 hours if it reports a rate limit.
+  Only pictures you haven't seen are kept from each search. A source that fails is paused for 15
+  minutes, or for 2 hours if it reports a rate limit; one whose searches turn up only pictures you've
+  already seen is paused for 15 minutes too, and both show on the Sources tab ("out of new pictures").
+- **Sliders mean what they say.** Each source's share follows its slider and how many of the last 20
+  pictures it supplied. Before v1.15.0 a source that ran out of new pictures stepped aside silently, and
+  NASA (which always has some) filled 57% of the pictures at "Rarely".
 
 ## Sources
 | Source | What you get | License |
@@ -203,9 +213,12 @@ replace the app and restart. Your settings, history and saved pictures are kept.
 | [The Met](https://www.metmuseum.org/art/collection) | Landscape and seascape paintings | Public domain (Open Access) |
 | [Art Institute of Chicago](https://www.artic.edu/collection) | Paintings: Monet, Van Gogh, Seurat, Cazin… | Public domain |
 | [NASA Astronomy Picture of the Day](https://apod.nasa.gov) | Galaxies, nebulae, eclipses since 2010 | Only days whose credit doesn't say "Copyright" |
-| **Live Earth**: [NOAA GOES-19](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19), [NASA EPIC](https://epic.gsfc.nasa.gov) | The Americas right now (city lights at night), or the whole sunlit Earth from 1.5 million km; shown whole on black | Public domain |
+| **Live Earth**: [NOAA GOES-19](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19), [NASA EPIC](https://epic.gsfc.nasa.gov) | The Americas right now (city lights at night, at most every 3 hours), or the whole sunlit Earth from 1.5 million km (at most every 6 hours); shown whole on black | Public domain |
 | [Openverse](https://openverse.org) | Fun subjects: red pandas, puffins, lantern festivals, ice caves… | Only CC0 and public-domain-mark photos |
 | [DeviantArt](https://www.deviantart.com) *(optional)* | Fantasy landscapes, space art, concept art, pixel art | © the artists, credited |
+
+**Square and portrait pictures** from the Met, the Art Institute and APOD (down to 3:4) aren't skipped:
+they're shown whole in the middle of the screen, on a soft, darkened, blurred copy of themselves.
 
 The Smithsonian uses the shared `DEMO_KEY` (about 50 requests a day). For more, add a free
 [api.data.gov](https://api.data.gov/signup) key to `config.json` as `"smithsonian_api_key"`.
@@ -288,6 +301,7 @@ zipped Mac app and Windows program, which **Check for Updates…** then offers t
 | `update.go` + `update_darwin.go` / `update_windows.go` | Check for Updates: GitHub release, download, replace, restart |
 | `os_darwin.go` / `os_windows.go` | Per-OS paths, opening links and files, single-instance lock, menu wording, time zone |
 | `letterbox.go` | Puts round Earth views on a black screen-shaped canvas |
+| `matte.go` | Puts square and portrait art on a blurred copy of itself |
 | `secret.go` | DeviantArt secret file (and the one-time move out of the Keychain) |
 | `quitlog.go` | Logs why the app quit, and notices a run that ended without quitting |
 | `dedupe.go` | Picture fingerprints (from small copies or source previews), so repeats and re-uploads are skipped |

@@ -92,7 +92,9 @@ func (d DeviantArt) Candidates(ctx context.Context) ([]Image, error) {
 	}
 	tag := deviantTags[rand.IntN(len(deviantTags))]
 	var out []Image
-	for _, offset := range []int{rand.IntN(4) * 50, 0} {
+	// A random page among a tag's first 800 popular results: the first 200 wore
+	// out within weeks, leaving every batch already shown.
+	for _, offset := range []int{rand.IntN(16) * 50, rand.IntN(4) * 50} {
 		q := url.Values{
 			"tag":            {tag},
 			"limit":          {"50"},

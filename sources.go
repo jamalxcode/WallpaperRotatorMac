@@ -47,6 +47,10 @@ type Image struct {
 	// Letterbox: any shape is fine; the picture is centred on a black, screen-shaped
 	// canvas instead of filling the screen (whole-Earth views are round).
 	Letterbox bool
+	// Matte: a square or portrait picture (down to 3:4) is shown in the middle of
+	// a softly blurred, darkened copy of itself instead of being skipped. For art
+	// and APOD, whose best pictures are often not screen-shaped.
+	Matte bool
 	// urls returns download URLs in order of preference (may need a network call).
 	urls func(ctx context.Context) ([]string, error)
 }
@@ -413,6 +417,9 @@ var (
 	// "iss068e050817 (Feb. 9, 2023) --- " at the start of NASA descriptions
 	descPrefix  = regexp.MustCompile(`^\s*\S*\d\S*\s*(\([^)]{0,40}\))?\s*-{2,3}\s*`)
 	sentenceEnd = regexp.MustCompile(`[.!?](\s|$)`)
+	// A press-release dateline: "CAPE CANAVERAL, Fla. --", "KENNEDY SPACE CENTER, FLA. –".
+	// Its "Fla." used to end the title there, giving 97 pictures called "CAPE CANAVERAL, Fla".
+	dateline = regexp.MustCompile(`^\s*[A-Z][A-Z .'&-]{2,}(,\s*[A-Za-z][A-Za-z.]{1,11})?\s*(-{2,3}|–|—)\s*`)
 )
 
 // titleFromDescription makes a short title from a description: the first
@@ -420,6 +427,7 @@ var (
 // skipped date), cut at a word boundary if it's long. "" if there's nothing usable.
 func titleFromDescription(desc string) string {
 	d := strings.TrimSpace(descPrefix.ReplaceAllString(desc, ""))
+	d = strings.TrimSpace(dateline.ReplaceAllString(d, ""))
 	if loc := sentenceEnd.FindStringIndex(d); loc != nil && loc[0] >= 15 {
 		d = d[:loc[0]]
 	}

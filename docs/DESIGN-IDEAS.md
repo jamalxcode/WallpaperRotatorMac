@@ -15,15 +15,41 @@ to the market rows. December 2026 (v1.11.0–v1.12.0) added the Windows version,
 Art Institute of Chicago, APOD, Live Earth, Openverse), a picture folder setting, and two code reviews'
 worth of stability fixes; see [the Windows critique](#windows-critique-december-2026) below. v1.10.1
 centred the picture tab and feathered its border, and v1.14.0 brought four Windows features to the
-Mac: picture descriptions, source health, the pause mark and region formats.
+Mac: picture descriptions, source health, the pause mark and region formats. After that the Mac got
+the global shortcuts, and the 7 December critique's fixes (see below).
+
+## Mac critique (7 December 2026)
+
+From five days of the app running on the owner's Mac: about 2,000 pictures logged over 5–7 December.
+
+- **Sliders ignored — fixed.** NASA's image library supplied 1,154 pictures (57%) at "Rarely", while
+  DeviantArt at "Very often" supplied 4 and Commons 1. Each batch was cut to 20 *before* dropping
+  pictures already seen, so new ones were thrown away; the source then rested 15 minutes without a
+  word, and NASA, which always has pictures, took its turns. Now new pictures are kept first, a second
+  batch is tried, and an exhausted source says so in the log and on the Sources tab. The Met had the
+  same bug inside its search (10 works picked before skipping seen ones); DeviantArt now reads
+  further into each tag (800 results, not 200).
+- **Dateline titles — fixed.** "CAPE CANAVERAL, Fla" (97 pictures), "KENNEDY SPACE CENTER, FLA" (73):
+  NASA's title was a photo ID, and the description's dateline ended the "first sentence" at "Fla.".
+- **Wasted shape checks — fixed.** 324 Met previews and 252 APOD probes were rejected as square or
+  portrait. Those sources and the Art Institute now put such pictures (down to 3:4) on a blurred,
+  darkened copy of themselves.
+- **The same Earth photo — fixed.** EPIC (26) and GOES (109) views barely change hour to hour; GOES now
+  comes at most every 3 hours and EPIC every 6.
+- **Memory — fine.** 184 MB footprint after five days, 3.5 MB of Go heap, ~0.3 s CPU a minute. The
+  1.28 GB "resident" figure is mostly shared system libraries.
+
+Still open from it:
+
+- **Measure the source mix again (S)** after a day on the new build.
+- **A cap on one subject per hour (S–M):** NASA's searches still bring runs of one launch or one
+  eclipse (29 "2024 Total Solar Eclipse", 29 "Artemis II Launch").
 
 ## Windows features the Mac doesn't have yet
 
 Compared on 2 December 2026 by looking for the Mac's empty stand-ins (`os_darwin.go`) where Windows
-does something. Four were brought over in v1.14.0; these are left:
+does something. Four were brought over in v1.14.0 and the global shortcuts after it; these are left:
 
-- **Global shortcuts (S–M):** next and previous from anywhere (Carbon `RegisterEventHotKey`), with
-  `--next` / `--previous` telling the running copy. Windows uses Win+Alt+arrows with fallbacks.
 - **Info box position and height (S–M):** the settings (`info_box_shift`, `info_box_shift_y`) are
   already shared; the Mac needs the window code (`infoBoxShiftChanged`) and sliders in Settings → General.
 - **`--snapshot` (M):** draw each Settings tab, light and dark, to PNG files, so Mac layout changes can

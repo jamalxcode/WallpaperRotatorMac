@@ -325,7 +325,7 @@ func (a *App) change() {
 	}
 
 	offline := false
-	if err != nil && (!online || isNetworkError(err) || errors.Is(err, errSourcesResting)) {
+	if err != nil && (!online || isNetworkError(err) || errors.Is(err, errSourcesResting) || errors.Is(err, errNothingNew)) {
 		// No internet: rotate through pictures already on disk.
 		var ok bool
 		shown, ok = offlinePick(a.history.All(), savedPicturesDir(), a.cur().Path, rand.New(rand.NewPCG(rand.Uint64(), 1)))

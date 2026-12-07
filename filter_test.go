@@ -137,3 +137,15 @@ func TestGrimPhoto(t *testing.T) {
 		}
 	}
 }
+
+func TestTitleSkipsDateline(t *testing.T) {
+	for in, want := range map[string]string{
+		"CAPE CANAVERAL, Fla. -- The United Launch Alliance Atlas V-551 launch vehicle carrying NASA's Juno probe lifts off. Liftoff was at noon.": "The United Launch Alliance Atlas V-551 launch vehicle carrying NASA's Juno probe lifts off",
+		"VANDENBERG AIR FORCE BASE, Calif. – A Delta II rocket rises from the pad.":                                                                "A Delta II rocket rises from the pad",
+		"Saturn's rings glow in this view from Cassini. More text.":                                                                                "Saturn's rings glow in this view from Cassini",
+	} {
+		if got := titleFromDescription(in); got != want {
+			t.Errorf("titleFromDescription(%.30q…) = %q, want %q", in, got, want)
+		}
+	}
+}

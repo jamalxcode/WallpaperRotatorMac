@@ -8,7 +8,7 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 ## December 2026: Windows features on the Mac
 
 The Mac session that ran on from November, picked up on 1–2 December after the Windows version was
-merged. Releases v1.10.1 and v1.14.0.
+merged, and on 7 December. Releases v1.10.1 and v1.14.0, then the shortcuts and critique fixes.
 
 ### What was asked and built
 
@@ -18,6 +18,9 @@ merged. Releases v1.10.1 and v1.14.0.
 | — | "I created a PC version… is there anything useful the Mac version can use from the Windows version?" | Most of it was already on the Mac: shared code, and this Mac had updated itself to 1.13.4. The rest was found by looking for the Mac's empty stand-ins in `os_darwin.go` where Windows does something. |
 | 1.14.0 | "Yes, do the four." | Now Showing shows up to four lines of the source's description; the Sources tab lists sources resting after errors and until when; the menu-bar icon gets the pause mark (its drawing moved to `icon.go`, shared); the info box follows the Mac's 12/24-hour, date order and °C/°F settings, and the prices time follows the clock setting on both systems. |
 | — | "Update repo, design, convo, readme." | This section, the README and the design ideas. |
+| — | "Yes, add shortcuts." | ⌃⌥⌘→ / ⌃⌥⌘← from anywhere (Carbon hot keys, so no Accessibility permission), with fallbacks shown in Settings → General, and `--next` / `--previous` for scripts via a distributed notification. `--next` was checked on the running app; a real key press wasn't, since macOS doesn't let scripts send keystrokes. |
+| — | "Critique the app, how can it be made better?" | Measured from five days of the log: NASA 57% at "Rarely", DeviantArt 4 pictures at "Very often", 97 pictures titled "CAPE CANAVERAL, Fla", 576 square/portrait rejections, 135 near-identical live Earth views. Memory was fine (184 MB). |
+| — | "Fix it all." | New pictures kept before a batch is cut and an exhausted source logged and shown; the Met skips seen works before looking them up; DeviantArt reads 800 results per tag; dateline titles skipped; square and portrait art and APOD on a blurred matte; live Earth views spaced 3 and 6 hours apart; a clearer message when no source has anything new. |
 
 ### Decisions
 
@@ -39,6 +42,13 @@ merged. Releases v1.10.1 and v1.14.0.
   command line doesn't work here: Go's flag parser rejects it and the app exits before starting.
 - **The repo has a gofmt check in CI.** A file left with a trailing blank line failed the Mac job;
   run `gofmt -l .` before committing.
+- **Cut a list after filtering it, not before.** Both the shared pool (cut to 20) and the Met (10 of
+  100) picked first and dropped repeats second, so a source with plenty of new pictures looked empty.
+  The silent rest that followed hid it; only counting sources in the log showed it.
+- **A shape check is a decision about presentation.** Rejecting square art threw away most of APOD
+  and many Met paintings; a blurred matte made them usable with no extra download.
+- **Resident memory overstates a Mac app.** RSS was 1.28 GB, but `footprint` showed 184 MB: the rest
+  was shared libraries and purgeable graphics buffers.
 - **A wrapping label set to truncate the tail stays on one line.** For a multi-line description, use
   word wrapping with `truncatesLastVisibleLine`.
 
