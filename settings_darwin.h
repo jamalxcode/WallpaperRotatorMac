@@ -53,6 +53,8 @@ void wcSetDeviantArt(const char *clientID, int hasSecret, int skipAI, const char
 void wcSetDeviantStatus(const char *status);
 // Show the window when the app is opened again (Finder, Launchpad, Spotlight).
 void wcInstallReopenHandlers(void);
+// --next / --previous: tell the running copy ("next" or "previous").
+void wcPostCommandToRunningInstance(const char *command);
 // Used by a second copy of the app to ask the running one to show its window.
 void wcPostShowToRunningInstance(void);
 // Ends an open alert (so quitting isn't swallowed by it). Any thread.

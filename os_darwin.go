@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"flag"
+	"fmt"
 	"image/png"
 	"os"
 	"os/exec"
@@ -39,7 +41,12 @@ func appSupportDir() string {
 func appLogPath() string  { return filepath.Join(home, "Library", "Logs", "WallpaperRotator.log") }
 func picturesDir() string { return filepath.Join(home, "Pictures") }
 
-func platformFlags() {}
+var cmdNextFlag, cmdPrevFlag bool
+
+func platformFlags() {
+	flag.BoolVar(&cmdNextFlag, "next", false, "tell the running copy to show the next picture")
+	flag.BoolVar(&cmdPrevFlag, "previous", false, "tell the running copy to go back to the previous picture")
+}
 
 // migrateLegacy moves data from the old "Wallpaper Changer" install, once.
 func migrateLegacy() {
@@ -52,6 +59,20 @@ func migrateLegacy() {
 	_ = os.Remove(filepath.Join(home, "Library", "Logs", "WallpaperChanger.log"))
 	// The old app could write a LaunchAgent; login is now handled by SMAppService.
 	_ = os.Remove(filepath.Join(home, "Library", "LaunchAgents", legacyBundleID+".plist"))
+}
+
+// otherCopyRunning: true when another copy holds the app lock (tested without keeping it).
+func otherCopyRunning() bool {
+	lock, err := os.OpenFile(filepath.Join(supportDir, "app.lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return false
+	}
+	defer lock.Close()
+	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		return true
+	}
+	_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	return false
 }
 
 // acquireSingleInstance takes the app lock; false if another copy holds it.
@@ -115,7 +136,22 @@ func quitApp() {
 	systray.Quit()
 }
 
-func runPlatformTool() bool { return false }
+// runPlatformTool handles --next / --previous: the running copy does the work.
+func runPlatformTool() bool {
+	if !cmdNextFlag && !cmdPrevFlag {
+		return false
+	}
+	if !otherCopyRunning() {
+		fmt.Fprintln(os.Stderr, "Wallpaper Rotator isn't running")
+		return true
+	}
+	cmd := "next"
+	if cmdPrevFlag {
+		cmd = "previous"
+	}
+	askRunningInstance(cmd)
+	return true
+}
 
 // menuHeaderAction: the menu's title item opens Settings on the Mac.
 func menuHeaderAction() { showSettings() }

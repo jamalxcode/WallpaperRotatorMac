@@ -1,7 +1,7 @@
 package main
 
 /*
-#cgo LDFLAGS: -framework Cocoa
+#cgo LDFLAGS: -framework Cocoa -framework Carbon
 #include <stdlib.h>
 #include "settings_darwin.h"
 */
@@ -221,4 +221,22 @@ func showDescription(text string) {
 // showSourceHealth shows which sources are resting after errors (Sources tab).
 func showSourceHealth(text string) {
 	withCString(text, func(t *C.char) { C.wcSetSourceHealth(t) })
+}
+
+// goHotkeysRegistered logs which global shortcuts this Mac gave the app (the
+// first combination nobody else holds).
+//
+//export goHotkeysRegistered
+func goHotkeysRegistered(next, prev *C.char) {
+	n, p := C.GoString(next), C.GoString(prev)
+	if n == "" || p == "" {
+		log.Printf("shortcuts: some are taken by other apps (next %q, previous %q)", n, p)
+		return
+	}
+	log.Printf("shortcuts: next %s, previous %s", n, p)
+}
+
+// askRunningInstance tells the running copy to show the next or previous picture.
+func askRunningInstance(command string) {
+	withCString(command, func(c *C.char) { C.wcPostCommandToRunningInstance(c) })
 }

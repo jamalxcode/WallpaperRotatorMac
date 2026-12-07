@@ -1,4 +1,5 @@
 #import <Cocoa/Cocoa.h>
+#import <Carbon/Carbon.h>
 #import <objc/runtime.h>
 #include "settings_darwin.h"
 #include "_cgo_export.h"
@@ -24,6 +25,10 @@ static NSImage *smallCopy(NSString *path, CGFloat maxPx) {
 }
 
 static NSString *const kShowNotification = @"com.jamalxcode.wallpaperrotator.showSettings";
+// --next / --previous from another copy: the object is "next" or "previous".
+static NSString *const kCommandNotification = @"com.jamalxcode.wallpaperrotator.command";
+// The global shortcuts in use, shown on the General tab ("" until registered).
+static NSString *gHotkeyText = @"";
 static NSArray<NSString *> *weightNames(void) {
 	return @[ @"Off", @"Rarely", @"Sometimes", @"Normal", @"Often", @"Very often" ];
 }
@@ -61,7 +66,7 @@ static NSArray<NSString *> *weightNames(void) {
 @property(strong) NSArray<NSString *> *sourceLabels, *intervalLabels;
 @property(strong) WCWindow *window;
 @property(strong) NSImageView *thumb;
-@property(strong) NSTextField *titleLabel, *creditLabel, *noteLabel, *descLabel, *healthLabel;
+@property(strong) NSTextField *titleLabel, *creditLabel, *noteLabel, *descLabel, *healthLabel, *hotkeyLabel;
 @property(strong) NSButton *prevButton, *nextButton, *banButton, *openButton, *saveButton;
 @property(strong) NSButton *pauseBox, *keepRunningBox, *loginBox, *infoBoxBox;
 @property(strong) NSPopUpButton *intervalPopup;
@@ -264,6 +269,9 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 	          @"in the middle of the main display over every wallpaper. Windows and desktop icons stay on top.",
 	          11, NO, NSColor.secondaryLabelColor);
 	infoHelp.preferredMaxLayoutWidth = inner;
+	self.hotkeyLabel = label(gHotkeyText, 11, NO, NSColor.secondaryLabelColor);
+	self.hotkeyLabel.preferredMaxLayoutWidth = inner;
+	self.hotkeyLabel.hidden = gHotkeyText.length == 0;
 	NSStackView *generalPane = pane(@[
 		self.loginBox,
 		self.keepRunningBox,
@@ -274,6 +282,8 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 		separator(),
 		self.infoBoxBox,
 		infoHelp,
+		separator(),
+		self.hotkeyLabel,
 	]);
 
 	self.panes = @[ nowPane, sourcesPane, daPane, generalPane ];
@@ -488,6 +498,10 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 	[self show];
 }
 - (void)showFromNotification:(NSNotification *)n { [self show]; }
+- (void)commandFromNotification:(NSNotification *)n {
+	if ([n.object isEqual:@"next"]) goSettingsAction(WCActionNext, 0, 0);
+	else if ([n.object isEqual:@"previous"]) goSettingsAction(WCActionPrevious, 0, 0);
+}
 // Main window of the app: zooming isn't offered because it has a fixed size.
 - (BOOL)windowShouldZoom:(NSWindow *)w toFrame:(NSRect)f { return NO; }
 @end
@@ -787,6 +801,46 @@ void wcSetDeviantStatus(const char *status) {
 	}
 }
 
+// ---- Global shortcuts: next and previous picture from anywhere (Carbon hot keys
+// need no Accessibility permission). Each takes the first combination no other app
+// holds; macOS's own shortcuts aren't reported, so the first choices avoid them.
+static OSStatus hotkeyPressed(EventHandlerCallRef next, EventRef e, void *data) {
+	EventHotKeyID hk;
+	if (GetEventParameter(e, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof hk, NULL, &hk) == noErr)
+		goSettingsAction(hk.id == 2 ? WCActionPrevious : WCActionNext, 0, 0);
+	return noErr;
+}
+
+static void registerHotkeys(void) {
+	static BOOL done;
+	if (done) return;
+	done = YES;
+	EventTypeSpec type = {kEventClassKeyboard, kEventHotKeyPressed};
+	InstallApplicationEventHandler(&hotkeyPressed, 1, &type, NULL, NULL);
+	const UInt32 cao = controlKey | optionKey | cmdKey, ca = controlKey | optionKey;
+	struct combo { UInt32 key, mods; NSString *name; };
+	NSString * (^try)(UInt32, const struct combo *, int) = ^NSString *(UInt32 id, const struct combo *c, int n) {
+		for (int i = 0; i < n; i++) {
+			EventHotKeyRef ref;
+			EventHotKeyID hk = {'WRot', id};
+			if (RegisterEventHotKey(c[i].key, c[i].mods, hk, GetApplicationEventTarget(), 0, &ref) == noErr) return c[i].name;
+		}
+		return @"";
+	};
+	struct combo nexts[] = {{kVK_RightArrow, cao, @"⌃⌥⌘→"}, {kVK_ANSI_RightBracket, cao, @"⌃⌥⌘]"}, {kVK_PageDown, ca, @"⌃⌥Page Down"}};
+	struct combo prevs[] = {{kVK_LeftArrow, cao, @"⌃⌥⌘←"}, {kVK_ANSI_LeftBracket, cao, @"⌃⌥⌘["}, {kVK_PageUp, ca, @"⌃⌥Page Up"}};
+	NSString *n = try(1, nexts, 3), *p = try(2, prevs, 3);
+	NSMutableArray *parts = [NSMutableArray array];
+	if (n.length) [parts addObject:[n stringByAppendingString:@" next picture"]];
+	if (p.length) [parts addObject:[p stringByAppendingString:@" previous"]];
+	gHotkeyText = parts.count ? [@"Shortcuts from anywhere: " stringByAppendingString:[parts componentsJoinedByString:@", "]] : @"";
+	goHotkeysRegistered((char *)n.UTF8String, (char *)p.UTF8String);
+	if (gController.hotkeyLabel) {
+		gController.hotkeyLabel.stringValue = gHotkeyText;
+		gController.hotkeyLabel.hidden = gHotkeyText.length == 0;
+	}
+}
+
 void wcInstallReopenHandlers(void) {
 	onMain(^{
 		[[NSAppleEventManager sharedAppleEventManager] setEventHandler:gController
@@ -797,7 +851,21 @@ void wcInstallReopenHandlers(void) {
 		                                                    selector:@selector(showFromNotification:)
 		                                                        name:kShowNotification
 		                                                      object:nil];
+		[[NSDistributedNotificationCenter defaultCenter] addObserver:gController
+		                                                    selector:@selector(commandFromNotification:)
+		                                                        name:kCommandNotification
+		                                                      object:nil];
+		registerHotkeys();
 	});
+}
+
+void wcPostCommandToRunningInstance(const char *command) {
+	@autoreleasepool {
+	[[NSDistributedNotificationCenter defaultCenter] postNotificationName:kCommandNotification
+	                                                               object:str(command)
+	                                                             userInfo:nil
+	                                                   deliverImmediately:YES];
+	}
 }
 
 void wcPostShowToRunningInstance(void) {
