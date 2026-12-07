@@ -37,7 +37,9 @@ From five days of the app running on the owner's Mac: about 2,000 pictures logge
 - **The same Earth photo — fixed.** EPIC (26) and GOES (109) views barely change hour to hour; GOES now
   comes at most every 3 hours and EPIC every 6.
 - **Memory — fine.** 184 MB footprint after five days, 3.5 MB of Go heap, ~0.3 s CPU a minute. The
-  1.28 GB "resident" figure is mostly shared system libraries.
+  1.28 GB "resident" figure is mostly shared system libraries. The 770 graphics buffers (IOSurfaces) grow by
+  about two per picture change, but their memory in use stayed at 18 MB over 8 minutes of changes and
+  after five days: system-side mappings macOS can reclaim, not a leak in the app.
 
 Still open from it:
 
