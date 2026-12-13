@@ -128,11 +128,12 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	}
 	weatherLeft := right - math.Max(tempW, rangeW)
 	if e := weatherEmoji[d.Icon]; e != "" {
-		iconRight := right - math.Max(rangeW, 120) - 22
+		// Just left of the temperature, so it stays clear of the 📰 however long the forecast line is.
+		iconRight := right - tempW - 14
 		ew := c.measure(e, st(30, wRegular, ibPrimary, 0))
 		c.text(e, iconRight-ew, 26, -1, st(30, wRegular, ibPrimary, 0))
 		link(linkWeather, iconRight-ew, 24, right-iconRight+ew, 70)
-		weatherLeft = iconRight - ew
+		weatherLeft = math.Min(iconRight-ew, right-rangeW)
 	} else if d.Temp != "" {
 		link(linkWeather, right-math.Max(tempW, rangeW), 24, math.Max(tempW, rangeW), 70)
 	}
@@ -152,6 +153,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	step := math.Max(56, math.Min(80, (gapEnd-timeRight-56)/(n-1)))
 	for i, m := range media {
 		cx := gapMid + (float64(i)-(n-1)/2)*step
+		c.halo(cx, 26+29, 40)
 		ew := c.text(m.e, cx, 26, 0, st(46, wRegular, ibPrimary, 0))
 		link(m.k, cx-ew/2, 26, ew, 52)
 	}
@@ -284,6 +286,29 @@ func (c *canvas) month(first time.Time, today int, x0, width float64) {
 			w = wBold
 		}
 		c.text(fmt.Sprint(day), cellX+cellW/2, cellY+(rowH-17)/2, 0, st(13, w, ibPrimary, 0))
+	}
+}
+
+// halo paints a soft white aura (centre cx, cy, radius r, in points) behind a
+// clickable emoji, so it reads as a button on any picture.
+func (c *canvas) halo(cx, cy, r float64) {
+	b := c.base.Bounds()
+	x0, x1 := int((cx-r)*c.s), int(math.Ceil((cx+r)*c.s))
+	y0, y1 := int((cy-r)*c.s), int(math.Ceil((cy+r)*c.s))
+	for y := max(y0, b.Min.Y); y < min(y1, b.Max.Y); y++ {
+		for x := max(x0, b.Min.X); x < min(x1, b.Max.X); x++ {
+			d := math.Hypot((float64(x)+0.5)/c.s-cx, (float64(y)+0.5)/c.s-cy) / r
+			if d >= 1 {
+				continue
+			}
+			a := 0.5 * math.Exp(-5*d*d) // a soft bell, next to nothing at the edge
+			i := c.base.PixOffset(x, y)
+			p := c.base.Pix[i : i+4 : i+4]
+			for k := 0; k < 3; k++ {
+				p[k] = uint8(255*a + float64(p[k])*(1-a))
+			}
+			p[3] = uint8(255*a + float64(p[3])*(1-a))
+		}
 	}
 }
 

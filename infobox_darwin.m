@@ -145,6 +145,19 @@ static CGFloat text(NSString *s, CGFloat x, CGFloat y, int align, NSDictionary *
 	return sz.width;
 }
 
+// A soft white aura around a clickable emoji, following its shape, so it reads as a
+// button on any picture: the emoji's own blurred shadow in white, laid down three times.
+static void aura(NSString *e, CGFloat cx, CGFloat y, NSDictionary *a) {
+	NSShadow *sh = [NSShadow new];
+	sh.shadowColor = [NSColor colorWithWhite:1 alpha:1];
+	sh.shadowOffset = NSZeroSize;
+	sh.shadowBlurRadius = 20;
+	NSMutableDictionary *m = [a mutableCopy];
+	m[NSShadowAttributeName] = sh;
+	CGFloat left = cx - [e sizeWithAttributes:a].width / 2;
+	for (int i = 0; i < 3; i++) [e drawAtPoint:NSMakePoint(left, y) withAttributes:m];
+}
+
 // Values from the JSON, ignoring nulls and wrong types.
 static NSString *str(NSDictionary *d, NSString *k) {
 	id v = d[k];
@@ -343,9 +356,10 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 		if (img) {
 			[NSGraphicsContext saveGraphicsState];
 			[textShadow() set];
-			CGFloat iconRight = right - MAX(rangeW, 120) - 22;
+			// Just left of the temperature, so it stays clear of the 📰 however long the forecast line is.
+			CGFloat iconRight = right - tempW - 14;
 			link(WCLinkWeather, NSMakeRect(iconRight - img.size.width, 24, right - iconRight + img.size.width, 70));
-			weatherLeft = iconRight - img.size.width;
+			weatherLeft = MIN(iconRight - img.size.width, right - rangeW);
 			[img drawInRect:NSMakeRect(iconRight - img.size.width, 44 - img.size.height / 2, img.size.width, img.size.height) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 			[NSGraphicsContext restoreGraphicsState];
 		}
@@ -365,6 +379,7 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 		NSString *e = media[i][0];
 		NSSize sz = [e sizeWithAttributes:emoji];
 		CGFloat cx = gapMid + (i - (n - 1) / 2) * step;
+		aura(e, cx, 26, emoji);
 		text(e, cx, 26, 0, emoji);
 		link([media[i][1] integerValue], NSMakeRect(cx - sz.width / 2, 26, sz.width, sz.height));
 	}
