@@ -194,7 +194,7 @@ library update can't break them silently.
   subject. The app already analyses every picture, so a detail map is cheap.
 - **More cards (S–M each):** the next calendar event, prayer times, sunrise and sunset, a heat.sala.company
   headline or a prediction-market figure.
-- **sala.company shortcuts (S–M):** choose which sites get an emoji (📺 video, 📻 radio, 🔥 heat,
+- **sala.company shortcuts (S–M):** choose which sites get an emoji (📺 video, 📻 radio, 📰 news, 🔥 heat,
   🗺 maps…), and show what's on: the station playing on radio.sala.company under 📻, or the latest video
   under 📺.
 - **Chart data from heat (S):** if heat.sala.company kept a day of prices per symbol, the mini charts

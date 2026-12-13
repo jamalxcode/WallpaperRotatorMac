@@ -152,8 +152,8 @@ General) for a panel in the middle of the main display, over every wallpaper:
   Each row has a tiny chart: the last 24 hours for BTC and XAUT, the latest session for the funds and
   oil (from Yahoo Finance's public chart data, since heat keeps daily closes only), and the last month
   for the yields;
-- a large 📺 and 📻 linking to [video.sala.company](https://video.sala.company/) and
-  [radio.sala.company](https://radio.sala.company/);
+- a large 📺, 📻 and 📰 linking to [video.sala.company](https://video.sala.company/),
+  [radio.sala.company](https://radio.sala.company/) and [news.sala.company](https://news.sala.company/);
 - the title and credit of the picture on your desktop, on a solid tab centred under the box, with a
   soft shadow and a border that fades into the picture: white with black letters where the picture
   behind it is bright, black with white letters where it is dark.

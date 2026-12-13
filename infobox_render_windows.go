@@ -34,6 +34,7 @@ const (
 	linkHeat
 	linkVideo
 	linkRadio
+	linkNews
 )
 
 type linkRect struct {
@@ -136,22 +137,21 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 		link(linkWeather, right-math.Max(tempW, rangeW), 24, math.Max(tempW, rangeW), 70)
 	}
 
-	// ---- TV and radio, centred between the time and the weather
+	// ---- TV, radio and newspaper, centred between the time and the weather
 	timeRight := ibPad + math.Max(timeW, dateW)
 	gapEnd := right
 	if weatherLeft > timeRight {
 		gapEnd = weatherLeft
 	}
 	gapMid := (timeRight + gapEnd) / 2
-	step := math.Max(56, math.Min(80, weatherLeft-timeRight-56))
-	for i, m := range []struct {
+	media := []struct {
 		e string
 		k infoLink
-	}{{"📺", linkVideo}, {"📻", linkRadio}} {
-		cx := gapMid - step/2
-		if i == 1 {
-			cx = gapMid + step/2
-		}
+	}{{"📺", linkVideo}, {"📻", linkRadio}, {"📰", linkNews}}
+	n := float64(len(media))
+	step := math.Max(56, math.Min(80, (gapEnd-timeRight-56)/(n-1)))
+	for i, m := range media {
+		cx := gapMid + (float64(i)-(n-1)/2)*step
 		ew := c.text(m.e, cx, 26, 0, st(46, wRegular, ibPrimary, 0))
 		link(m.k, cx-ew/2, 26, ew, 52)
 	}

@@ -19,7 +19,7 @@ static const CGFloat kScaleRefW = 828;
 static const CGFloat kScreenShare = 0.44, kPanelAlpha = 0.22;
 
 // Parts of the box that open something when clicked.
-typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCLinkVideo, WCLinkRadio };
+typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCLinkVideo, WCLinkRadio, WCLinkNews };
 
 @interface WCInfoView : NSView
 @property(copy) NSDictionary *data;
@@ -352,17 +352,19 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	}
 	if (temp.length && !icon.length) link(WCLinkWeather, NSMakeRect(right - MAX(tempW, rangeW), 24, MAX(tempW, rangeW), 70));
 
-	// ---- Large TV and radio, centred in the gap between the time and the weather:
-	// video.sala.company, radio.sala.company
+	// ---- Large TV, radio and newspaper, centred in the gap between the time and the weather:
+	// video.sala.company, radio.sala.company, news.sala.company
 	NSDictionary *emoji = attrs([NSFont systemFontOfSize:46], primary(), 0);
-	NSArray *media = @[ @[ @"📺", @(WCLinkVideo) ], @[ @"📻", @(WCLinkRadio) ] ];
+	NSArray *media = @[ @[ @"📺", @(WCLinkVideo) ], @[ @"📻", @(WCLinkRadio) ], @[ @"📰", @(WCLinkNews) ] ];
 	CGFloat timeRight = kPad + MAX(timeW, dateW);
-	CGFloat gapMid = (timeRight + (weatherLeft > timeRight ? weatherLeft : right)) / 2;
-	CGFloat step = MAX(56, MIN(80, weatherLeft - timeRight - 56)); // centre-to-centre, tighter when space is short
+	CGFloat gapEnd = weatherLeft > timeRight ? weatherLeft : right;
+	CGFloat gapMid = (timeRight + gapEnd) / 2;
+	CGFloat n = media.count;
+	CGFloat step = MAX(56, MIN(80, (gapEnd - timeRight - 56) / (n - 1))); // centre-to-centre, tighter when space is short
 	for (NSUInteger i = 0; i < media.count; i++) {
 		NSString *e = media[i][0];
 		NSSize sz = [e sizeWithAttributes:emoji];
-		CGFloat cx = gapMid + (i == 0 ? -step / 2 : step / 2);
+		CGFloat cx = gapMid + (i - (n - 1) / 2) * step;
 		text(e, cx, 26, 0, emoji);
 		link([media[i][1] integerValue], NSMakeRect(cx - sz.width / 2, 26, sz.width, sz.height));
 	}
@@ -534,6 +536,9 @@ static void openLink(WCLink kind) {
 		return;
 	case WCLinkRadio:
 		[ws openURL:[NSURL URLWithString:@"https://radio.sala.company/"]];
+		return;
+	case WCLinkNews:
+		[ws openURL:[NSURL URLWithString:@"https://news.sala.company/"]];
 		return;
 	case WCLinkHeat:
 		[ws openURL:[NSURL URLWithString:@"https://heat.sala.company/"]];
