@@ -173,6 +173,11 @@ Choose **Check for Updates…** from the Wallpaper Rotator menu, the menu-bar ic
 the Dock icon. It asks GitHub for the latest release and, if there's a newer one, can download it,
 replace the app and restart. Your settings, history and saved pictures are kept.
 
+If GitHub's API says "Forbidden" (it allows 60 requests an hour per internet address, shared by
+everything on the network), the app, since v1.15.3, reads the newest version from the
+[latest release page](https://github.com/jamalxcode/WallpaperRotatorMac/releases/latest) instead.
+On an older version, wait an hour and try again, or use the download link above.
+
 > **Can't see the menu-bar icon?** On MacBooks with a notch, macOS hides icons that don't fit.
 > Click the Dock icon to open the window, or ⌘-drag other icons off the menu bar.
 
