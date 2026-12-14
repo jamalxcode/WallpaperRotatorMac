@@ -69,3 +69,13 @@ func TestParseChecksum(t *testing.T) {
 		t.Errorf("missing file should refuse, got %q", got)
 	}
 }
+
+func TestReleaseAtFindsDownloads(t *testing.T) {
+	r := releaseAt("v1.15.2")
+	if got, want := r.zipURL(), releasesPage+"/download/v1.15.2/"+updateAsset; got != want {
+		t.Fatalf("zipURL = %q, want %q", got, want)
+	}
+	if r.HTMLURL != releasesPage+"/tag/v1.15.2" {
+		t.Fatalf("HTMLURL = %q", r.HTMLURL)
+	}
+}

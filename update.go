@@ -78,7 +78,64 @@ func isNewer(latest, current string) bool {
 	return false
 }
 
+// fetchLatestRelease asks GitHub's API for the latest release (with its notes).
+// The API allows only 60 requests an hour per internet address, shared by every
+// program on the network, so when it refuses, the release page's redirect gives
+// the version instead, and the downloads are found at their usual addresses.
 func fetchLatestRelease(ctx context.Context) (release, error) {
+	r, err := fetchLatestFromAPI(ctx)
+	if err == nil {
+		return r, nil
+	}
+	log.Printf("update check: %v; trying the releases page", err)
+	if r2, err2 := fetchLatestFromPage(ctx); err2 == nil {
+		return r2, nil
+	} else {
+		log.Printf("update check: releases page: %v", err2)
+	}
+	return r, err
+}
+
+// fetchLatestFromPage reads the tag from github.com/…/releases/latest, which
+// redirects to …/releases/tag/vX.Y.Z and has no hourly limit.
+func fetchLatestFromPage(ctx context.Context) (release, error) {
+	var r release
+	req, err := http.NewRequestWithContext(ctx, "GET", releasesPage+"/latest", nil)
+	if err != nil {
+		return r, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	c := *httpClient
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := c.Do(req)
+	if err != nil {
+		return r, err
+	}
+	resp.Body.Close()
+	loc := resp.Header.Get("Location")
+	const tagPath = "/releases/tag/"
+	i := strings.Index(loc, tagPath)
+	if resp.StatusCode/100 != 3 || i < 0 {
+		return r, fmt.Errorf("GitHub answered %s", resp.Status)
+	}
+	return releaseAt(loc[i+len(tagPath):]), nil
+}
+
+// releaseAt describes release tag without the API: its page, this OS's zip and
+// the checksum list, at GitHub's standard download addresses.
+func releaseAt(tag string) release {
+	r := release{Tag: tag, HTMLURL: releasesPage + "/tag/" + tag}
+	for _, name := range []string{updateAsset, "SHA256SUMS.txt"} {
+		r.Assets = append(r.Assets, struct {
+			Name string `json:"name"`
+			URL  string `json:"browser_download_url"`
+			Size int64  `json:"size"`
+		}{Name: name, URL: releasesPage + "/download/" + tag + "/" + name})
+	}
+	return r
+}
+
+func fetchLatestFromAPI(ctx context.Context) (release, error) {
 	var r release
 	req, err := http.NewRequestWithContext(ctx, "GET", latestAPI, nil)
 	if err != nil {
