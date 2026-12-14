@@ -8,7 +8,9 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 ## December 2026: Windows features on the Mac
 
 The Mac session that ran on from November, picked up on 1–2 December after the Windows version was
-merged, and on 7 December. Releases v1.10.1 and v1.14.0, then the shortcuts and critique fixes.
+merged, on 7 December, and 13–14 December. Releases v1.10.1 and v1.14.0, then the shortcuts and
+critique fixes (v1.15.0), the 📰 news link, the emoji glow and an update check that survives GitHub's
+rate limit (v1.15.1–v1.15.3).
 
 ### What was asked and built
 
@@ -21,6 +23,11 @@ merged, and on 7 December. Releases v1.10.1 and v1.14.0, then the shortcuts and 
 | — | "Yes, add shortcuts." | ⌃⌥⌘→ / ⌃⌥⌘← from anywhere (Carbon hot keys, so no Accessibility permission), with fallbacks shown in Settings → General, and `--next` / `--previous` for scripts via a distributed notification. `--next` was checked on the running app; a real key press wasn't, since macOS doesn't let scripts send keystrokes. |
 | — | "Critique the app, how can it be made better?" | Measured from five days of the log: NASA 57% at "Rarely", DeviantArt 4 pictures at "Very often", 97 pictures titled "CAPE CANAVERAL, Fla", 576 square/portrait rejections, 135 near-identical live Earth views. Memory was fine (184 MB). |
 | — | "Fix it all." | New pictures kept before a batch is cut and an exhausted source logged and shown; the Met skips seen works before looking them up; DeviantArt reads 800 results per tag; dateline titles skipped; square and portrait art and APOD on a blurred matte; live Earth views spaced 3 and 6 hours apart; a clearer message when no source has anything new. |
+| 1.15.0 | "Yes, publish v1.15.0." | The shortcuts and critique fixes released. The CI run on the last docs commit showed as failed only because GitHub had no Mac runner free; the release itself built fine. |
+| 1.15.1 | "Let's add https://news.sala.company/ next to radio.sala.company." | A 📰 after 📻 on both systems. The three emoji are spaced evenly between the time and the weather (80 pt apart, closer when space is short). |
+| 1.15.2 | "The cloud icon is too close to the news, move it more to the right; also give video, radio, news an aura glow… to make it look like they can be clicked." | The weather icon sits just left of the temperature instead of being placed by the forecast line's length. On the Mac each emoji gets a white glow that follows its shape (its own shadow in white, blurred 20 pt, drawn three times); Windows gets a soft round glow behind each. |
+| 1.15.3 | "On another computer I tried Check for Updates, and it said GitHub said Forbidden, fix it." | GitHub's API allows 60 unsigned requests an hour per internet address, and this network had used them all. When the API refuses, the app now reads the newest tag from where github.com/…/releases/latest redirects, and fetches the zip and SHA256SUMS.txt from their standard download addresses; the checksum check still runs. |
+| — | "Is there a link on the README?" | Yes: the download links point at releases/latest, so they always give the newest version. A note on the "Forbidden" fallback was added under Updates. |
 
 ### Decisions
 
@@ -30,6 +37,12 @@ merged, and on 7 December. Releases v1.10.1 and v1.14.0, then the shortcuts and 
   the owner hasn't asked for.
 - **Take only the order of the date from the region.** The box's names stay English; the region's
   own punctuation and characters (年, ،) would clash with them, so only day/month/year order is used.
+- **A glow that follows the shape, not a disc.** The first try put a radial gradient behind each
+  emoji; at 46 pt they're only ~70 pt apart, so the discs overlapped and read as grey buttons. The
+  emoji's own white shadow outlines each one and leaves the gaps clear.
+- **Keep the API for the update check, with a fallback.** The API gives the release notes for the
+  update dialog; the releases page has no hourly limit but no notes. Trying the API first and falling
+  back on any error keeps both.
 - **Ask the system for the temperature unit.** Formatting 0 °C with `NSMeasurementFormatter` for the
   current locale comes out in °F when that's the Mac's setting, which covers the locale default and
   the separate Temperature choice in one check.
@@ -49,6 +62,13 @@ merged, and on 7 December. Releases v1.10.1 and v1.14.0, then the shortcuts and 
   and many Met paintings; a blurred matte made them usable with no extra download.
 - **Resident memory overstates a Mac app.** RSS was 1.28 GB, but `footprint` showed 184 MB: the rest
   was shared libraries and purgeable graphics buffers.
+- **GitHub's API limit is per network, not per app.** 60 unsigned requests an hour are shared by
+  every program behind the same address, so one Mac's update check can fail because of something else
+  on the network. `curl -sI` on the API shows `x-ratelimit-remaining`.
+- **A red CI run isn't always the code.** "The job was not acquired by Runner" means GitHub had no
+  machine free; read the run before fixing anything.
+- **Check window captures over a background.** `screencapture -l` of the box keeps its transparency,
+  so a glow can't be judged until the capture is drawn over a colour or the wallpaper.
 - **A wrapping label set to truncate the tail stays on one line.** For a multi-line description, use
   word wrapping with `truncatesLastVisibleLine`.
 

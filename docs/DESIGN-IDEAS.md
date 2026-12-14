@@ -16,7 +16,10 @@ Art Institute of Chicago, APOD, Live Earth, Openverse), a picture folder setting
 worth of stability fixes; see [the Windows critique](#windows-critique-december-2026) below. v1.10.1
 centred the picture tab and feathered its border, and v1.14.0 brought four Windows features to the
 Mac: picture descriptions, source health, the pause mark and region formats. After that the Mac got
-the global shortcuts, and the 7 December critique's fixes (see below).
+the global shortcuts, and the 7 December critique's fixes (see below), released as v1.15.0. v1.15.1
+added 📰 for news.sala.company, v1.15.2 moved the weather icon beside the temperature and gave 📺 📻 📰
+a white glow, and v1.15.3 lets the update check fall back to the releases page when GitHub's API
+says "Forbidden".
 
 ## Mac critique (7 December 2026)
 
@@ -202,6 +205,8 @@ library update can't break them silently.
 - **See the white picture tab on screen (S):** v1.9.2's black tab was checked over seven dark
   wallpapers; the white one (about 1 picture in 5) was only checked by measurement. v1.10.1's feathered
   border has also only been seen on the black tab.
+- **See the Windows emoji glow on screen (S):** v1.15.2's round glow on Windows builds but was only
+  checked on the Mac's shape glow; compare the two and match them if the disc looks heavy.
 - **About this picture (S):** the description now shows on Now Showing (v1.13.3 Windows, v1.14.0
   Mac). Still open: click the title in the box to see it, where it was taken and a link to the original.
 - **US market holidays (S):** the list stops after 2027. Compute the rules, or read the dates from heat.
