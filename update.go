@@ -78,22 +78,25 @@ func isNewer(latest, current string) bool {
 	return false
 }
 
-// fetchLatestRelease asks GitHub's API for the latest release (with its notes).
-// The API allows only 60 requests an hour per internet address, shared by every
-// program on the network, so when it refuses, the release page's redirect gives
-// the version instead, and the downloads are found at their usual addresses.
+// fetchLatestRelease finds the latest release. The releases page comes first:
+// its redirect names the newest tag and has no hourly limit. GitHub's API, which
+// allows only 60 requests an hour per internet address (shared by every program
+// on the network), is asked only for the release notes once there is something
+// new, and as a last resort if the page can't be read.
 func fetchLatestRelease(ctx context.Context) (release, error) {
-	r, err := fetchLatestFromAPI(ctx)
-	if err == nil {
-		return r, nil
+	r, err := fetchLatestFromPage(ctx)
+	if err != nil {
+		log.Printf("update check: releases page: %v; trying the API", err)
+		return fetchLatestFromAPI(ctx)
 	}
-	log.Printf("update check: %v; trying the releases page", err)
-	if r2, err2 := fetchLatestFromPage(ctx); err2 == nil {
-		return r2, nil
-	} else {
-		log.Printf("update check: releases page: %v", err2)
+	if isNewer(strings.TrimPrefix(r.Tag, "v"), appVersion()) {
+		if full, err := fetchLatestFromAPI(ctx); err == nil && full.Tag == r.Tag {
+			return full, nil // same release, with its notes and the exact download list
+		} else if err != nil {
+			log.Printf("update check: no release notes (%v)", err)
+		}
 	}
-	return r, err
+	return r, nil
 }
 
 // fetchLatestFromPage reads the tag from github.com/…/releases/latest, which
@@ -191,8 +194,9 @@ func (a *App) checkForUpdates(quiet bool) {
 	r, err := fetchLatestRelease(ctx)
 	if err != nil {
 		log.Printf("update check: %v", err)
-		if !quiet {
-			alert("Couldn't check for updates", err.Error(), "OK")
+		if !quiet && alert("Couldn't check for updates", err.Error()+
+			"\n\nYou can download the latest version from GitHub instead.", "Open GitHub", "OK") == 1 {
+			openURL(releasesPage + "/latest")
 		}
 		return
 	}
