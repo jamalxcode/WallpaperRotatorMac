@@ -18,11 +18,20 @@ func TestRenderInfoBox(t *testing.T) {
 		Credit: "NASA, ESA · NASA", Updated: "08:50"}
 	for i, s := range infoSymbols {
 		d.Markets = append(d.Markets, infoMarket{Sym: s.Sym, Price: "1,234.56", Chg: float64(i%3) - 1.2, OK: i != 4,
-			Spark: []float64{1, 3, 2, 5, 4, 6, 5, 7}, Yield: s.Rate != ""})
+			Spark: []float64{1, 3, 2, 5, 4, 6, 5, 7}, Yield: s.Rate != "", Chart: chartURL(s.Sym)})
 	}
 	img, links := renderInfoBox(d, 1.25, time.Date(2026, 12, 2, 9, 41, 0, 0, time.Local), func(x, y, w, h float64) float64 { return 0.2 })
 	if img.Bounds().Dx() != 925 || len(links) < 5 {
 		t.Fatalf("size %v, %d links", img.Bounds(), len(links))
+	}
+	charts := 0 // every row shown with a mini chart can be clicked through to TradingView
+	for _, l := range links {
+		if l.kind == linkChart {
+			charts++
+		}
+	}
+	if charts != len(infoSymbols)-1 { // row 4 is drawn as missing ("—"), so it has no chart
+		t.Fatalf("%d chart links, want %d", charts, len(infoSymbols)-1)
 	}
 	if p := os.Getenv("INFOBOX_PNG"); p != "" {
 		bg := image.NewRGBA(img.Bounds())

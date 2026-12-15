@@ -4,9 +4,24 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestChartURL(t *testing.T) {
+	for _, s := range infoSymbols {
+		if !strings.HasPrefix(chartURL(s.Sym), "https://www.tradingview.com/chart/?symbol=") {
+			t.Errorf("%s has no TradingView chart", s.Sym)
+		}
+	}
+	if got := chartURL("BTC"); got != "https://www.tradingview.com/chart/?symbol=BITSTAMP%3ABTCUSD" {
+		t.Errorf("BTC chart = %s", got)
+	}
+	if chartURL("NOPE") != "" {
+		t.Error("unknown symbol should have no chart")
+	}
+}
 
 func TestFormatPrice(t *testing.T) {
 	for in, want := range map[float64]string{59391: "59,391", 3654.49: "3,654.49", 728.22: "728.22", 1234567.4: "1,234,567", 0.01234: "0.01234"} {

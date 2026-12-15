@@ -35,11 +35,13 @@ const (
 	linkVideo
 	linkRadio
 	linkNews
+	linkChart // a row's mini chart: its TradingView page (url)
 )
 
 type linkRect struct {
 	kind       infoLink
 	x, y, w, h float64 // design units
+	url        string  // linkChart only
 }
 
 var (
@@ -106,7 +108,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	c := newCanvas(W, H, s)
 	var links []linkRect
 	link := func(k infoLink, x, y, w, h float64) {
-		links = append(links, linkRect{k, x - 8, y - 4, w + 16, h + 8})
+		links = append(links, linkRect{kind: k, x: x - 8, y: y - 4, w: w + 16, h: h + 8})
 	}
 
 	// panel
@@ -209,6 +211,9 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 			col = ibUp
 		}
 		c.spark(m.Spark, mx+70, y+2, 62, 18, col)
+		if m.Chart != "" && len(m.Spark) >= 2 { // clicking the mini chart opens it on TradingView
+			links = append(links, linkRect{kind: linkChart, x: mx + 66, y: y - 1, w: 70, h: 24, url: m.Chart})
+		}
 		arrow, sign := "▼", "−"
 		if up {
 			arrow, sign = "▲", "+"

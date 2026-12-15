@@ -7,6 +7,7 @@ import (
 	"log"
 	"math"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"time"
 	"unsafe"
@@ -349,7 +350,7 @@ func (b *infoBoxWindow) show(img *image.RGBA, links []linkRect, rect RECT, s flo
 			b.linkWins = append(b.linkWins, newLinkWindow())
 		}
 		lw := b.linkWins[i]
-		lw.kind = l.kind
+		lw.kind, lw.url = l.kind, l.url
 		r := RECT{rect.Left + int32(l.x*s), rect.Top + int32(l.y*s), rect.Left + int32((l.x+l.w)*s), rect.Top + int32((l.y+l.h)*s)}
 		lw.place(r, int32(10*s))
 	}
@@ -529,6 +530,7 @@ func wallpaperBrightness(file string, mon, on RECT) float64 {
 type linkWindow struct {
 	hwnd           windows.HWND
 	kind           infoLink
+	url            string // linkChart: the TradingView page
 	hover, pressed bool
 	tracking       bool
 	shape          [3]int32 // width, height and corner radius of its region
@@ -620,15 +622,19 @@ func linkProc(h windows.HWND, msg uint32, w, lp uintptr) uintptr {
 		if l != nil && l.pressed {
 			l.pressed = false
 			l.paint()
-			go openInfoLink(l.kind)
+			go openInfoLink(l.kind, l.url)
 		}
 		return 0
 	}
 	return defWindowProc(h, msg, w, lp)
 }
 
-func openInfoLink(k infoLink) {
+func openInfoLink(k infoLink, chart string) {
 	switch k {
+	case linkChart:
+		if strings.HasPrefix(chart, "https://www.tradingview.com/") {
+			openURL(chart)
+		}
 	case linkVideo:
 		openURL("https://video.sala.company/")
 	case linkRadio:

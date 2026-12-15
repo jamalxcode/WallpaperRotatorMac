@@ -39,6 +39,29 @@ var infoSymbols = []struct{ Sym, File, Yahoo, Rate string }{
 	{"WTI", "energy.json", "CL=F", ""},
 }
 
+// tradingViewSymbols: each row's chart on TradingView, opened when its mini chart is clicked.
+var tradingViewSymbols = map[string]string{
+	"BTC":   "BITSTAMP:BTCUSD",
+	"XAUT":  "OKX:XAUTUSDT",
+	"SPY":   "AMEX:SPY",
+	"QQQ":   "NASDAQ:QQQ",
+	"DIA":   "AMEX:DIA",
+	"XSD":   "AMEX:XSD",
+	"AIQ":   "NASDAQ:AIQ",
+	"US10Y": "TVC:US10Y",
+	"EU10Y": "TVC:EU10Y",
+	"WTI":   "TVC:USOIL",
+}
+
+// chartURL is the TradingView chart for a row's symbol ("" if there's none).
+func chartURL(sym string) string {
+	tv := tradingViewSymbols[sym]
+	if tv == "" {
+		return ""
+	}
+	return "https://www.tradingview.com/chart/?symbol=" + url.QueryEscape(tv)
+}
+
 const (
 	ratesFile  = "rates.json"
 	ratesEvery = time.Hour
@@ -61,6 +84,7 @@ type infoMarket struct {
 	OK    bool      `json:"ok"`
 	Spark []float64 `json:"spark,omitempty"` // the day's prices, oldest first, for the mini chart
 	Yield bool      `json:"yield,omitempty"` // a bond yield: Price is a %, Chg is the day's change in points
+	Chart string    `json:"chart,omitempty"` // its TradingView chart, opened by clicking the mini chart
 }
 
 // infoData is what the window shows, sent to it as JSON.
@@ -276,6 +300,7 @@ func (b *infoBox) refreshPrices() bool {
 		} else if i < len(b.data.Markets) {
 			markets[i].Spark = b.data.Markets[i].Spark // keep the last good line
 		}
+		markets[i].Chart = chartURL(markets[i].Sym)
 	}
 	b.data.Markets = markets
 	if built > 0 {

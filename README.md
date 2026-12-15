@@ -83,7 +83,7 @@ only the parts that talk to the system are Windows-specific.
   **metered connections** (instead of Low Power Mode and hotspots).
 - **Keep Screen On** uses a Windows power request instead of `caffeinate`.
 - **The info box** sits just above the desktop and below every other window, on the main display, and clicks pass through it. Its weather icons are
-  emoji, and the clock and weather links open the Clock and Weather apps.
+  emoji, the clock and weather links open the Clock and Weather apps, and the tiny market charts open TradingView.
 - **No on-device image check:** Apple's Vision framework has no Windows counterpart here, so the safe
   searches and word filters (below) do the work, plus **Never Show This Again**.
 - **Files** live in `%LOCALAPPDATA%\WallpaperRotator` (settings, history, recent pictures and the log,
@@ -151,7 +151,8 @@ General) for a panel in the middle of the main display, over every wallpaper:
   ticker is easy to follow to its price, and a line says whether the US market is open.
   Each row has a tiny chart: the last 24 hours for BTC and XAUT, the latest session for the funds and
   oil (from Yahoo Finance's public chart data, since heat keeps daily closes only), and the last month
-  for the yields;
+  for the yields. Click a tiny chart to open that asset's full chart on [TradingView](https://www.tradingview.com)
+  (BTC → Bitstamp BTCUSD, XAUT → OKX XAUTUSDT, the funds on their exchanges, yields on TVC, WTI as TVC USOIL);
 - a large 📺, 📻 and 📰 linking to [video.sala.company](https://video.sala.company/),
   [radio.sala.company](https://radio.sala.company/) and [news.sala.company](https://news.sala.company/),
   each with a soft white glow so they read as buttons;

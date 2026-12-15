@@ -19,11 +19,11 @@ static const CGFloat kScaleRefW = 828;
 static const CGFloat kScreenShare = 0.44, kPanelAlpha = 0.22;
 
 // Parts of the box that open something when clicked.
-typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCLinkVideo, WCLinkRadio, WCLinkNews };
+typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCLinkVideo, WCLinkRadio, WCLinkNews, WCLinkChart };
 
 @interface WCInfoView : NSView
 @property(copy) NSDictionary *data;
-// Click areas from the last draw, in design coordinates: @[ @(WCLink), NSValue(rect) ].
+// Click areas from the last draw, in design coordinates: @[ @(WCLink), NSValue(rect) ], plus the URL for a chart.
 @property(copy) NSArray *links;
 @end
 
@@ -436,7 +436,12 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 		BOOL up = chg >= 0;
 		// A yield that moved less than half a basis point is shown flat: "0 bp", no arrow or colour.
 		BOOL flat = [m[@"yield"] boolValue] && round(chg * 100) == 0;
-		drawSpark(m[@"spark"], NSMakeRect(mx + 70, y + 2, 62, 18), flat ? secondary() : up ? upColor() : downColor());
+		NSRect sparkBox = NSMakeRect(mx + 70, y + 2, 62, 18);
+		drawSpark(m[@"spark"], sparkBox, flat ? secondary() : up ? upColor() : downColor());
+		// clicking the mini chart opens the asset's chart on TradingView
+		NSString *chart = str(m, @"chart");
+		if (chart.length && [m[@"spark"] isKindOfClass:NSArray.class] && [m[@"spark"] count] >= 2)
+			[links addObject:@[ @(WCLinkChart), [NSValue valueWithRect:NSInsetRect(sparkBox, -4, -3)], chart ]];
 		// A yield's move is shown in basis points (0.01 of a percentage point), as bond desks quote it.
 		NSString *pct = flat ? @"0 bp"
 		                : [m[@"yield"] boolValue]
@@ -542,10 +547,13 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 // own small, invisible window just above the desktop icons, so only those
 // spots catch the mouse (with a pointing hand and a soft highlight).
 
-static void openLink(WCLink kind) {
+static void openLink(WCLink kind, NSString *url) {
 	NSWorkspace *ws = NSWorkspace.sharedWorkspace;
 	NSURL *app = nil;
 	switch (kind) {
+	case WCLinkChart:
+		if (url.length && [url hasPrefix:@"https://www.tradingview.com/"]) [ws openURL:[NSURL URLWithString:url]];
+		return;
 	case WCLinkVideo:
 		[ws openURL:[NSURL URLWithString:@"https://video.sala.company/"]];
 		return;
@@ -575,6 +583,7 @@ static void openLink(WCLink kind) {
 
 @interface WCLinkView : NSView
 @property WCLink kind;
+@property(copy) NSString *url; // a chart's TradingView page
 @property BOOL hover, pressed;
 @end
 
@@ -612,7 +621,7 @@ static void openLink(WCLink kind) {
 	BOOL inside = NSPointInRect([self convertPoint:e.locationInWindow fromView:nil], self.bounds);
 	self.pressed = NO;
 	self.needsDisplay = YES;
-	if (inside) openLink(self.kind);
+	if (inside) openLink(self.kind, self.url);
 }
 @end
 
@@ -653,7 +662,10 @@ static void updateLinkWindows(void) {
 		NSPanel *p = gLinkWindows[i];
 		NSRect inWindow = [gInfoView convertRect:[links[i][1] rectValue] toView:nil];
 		[p setFrame:[gInfoWindow convertRectToScreen:inWindow] display:NO];
-		((WCLinkView *)p.contentView).kind = [links[i][0] integerValue];
+		WCLinkView *lv = (WCLinkView *)p.contentView;
+		lv.kind = [links[i][0] integerValue];
+		lv.url = [links[i] count] > 2 ? links[i][2] : nil;
+		lv.toolTip = lv.url ? @"Open the chart on TradingView" : nil;
 		p.contentView.needsDisplay = YES;
 		[p orderFront:nil];
 	}
