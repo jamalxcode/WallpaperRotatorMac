@@ -366,12 +366,12 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	}
 	if (temp.length && !icon.length) link(WCLinkWeather, NSMakeRect(right - MAX(tempW, rangeW), 24, MAX(tempW, rangeW), 70));
 
-	// ---- Large TV, radio and newspaper, centred in the gap between the time and the weather:
-	// video.sala.company, radio.sala.company, news.sala.company
+	// ---- Large TV, radio, heat and newspaper, centred in the gap between the time and the weather:
+	// video.sala.company, radio.sala.company, heat.sala.company, news.sala.company
 	NSDictionary *emoji = attrs([NSFont systemFontOfSize:46], primary(), 0);
-	NSArray *media = @[ @[ @"📺", @(WCLinkVideo) ], @[ @"📻", @(WCLinkRadio) ], @[ @"📰", @(WCLinkNews) ] ];
+	NSArray *media = @[ @[ @"📺", @(WCLinkVideo) ], @[ @"📻", @(WCLinkRadio) ], @[ @"🔥", @(WCLinkHeat) ], @[ @"📰", @(WCLinkNews) ] ];
 	CGFloat timeRight = kPad + MAX(timeW, dateW);
-	CGFloat gapEnd = weatherLeft > timeRight ? weatherLeft : right;
+	CGFloat gapEnd = weatherLeft > timeRight ? weatherLeft - 14 : right; // a little air before the weather
 	CGFloat gapMid = (timeRight + gapEnd) / 2;
 	CGFloat n = media.count;
 	CGFloat step = MAX(56, MIN(80, (gapEnd - timeRight - 56) / (n - 1))); // centre-to-centre, tighter when space is short

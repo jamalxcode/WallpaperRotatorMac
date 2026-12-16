@@ -140,17 +140,17 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 		link(linkWeather, right-math.Max(tempW, rangeW), 24, math.Max(tempW, rangeW), 70)
 	}
 
-	// ---- TV, radio and newspaper, centred between the time and the weather
+	// ---- TV, radio, heat and newspaper, centred between the time and the weather
 	timeRight := ibPad + math.Max(timeW, dateW)
 	gapEnd := right
 	if weatherLeft > timeRight {
-		gapEnd = weatherLeft
+		gapEnd = weatherLeft - 14 // a little air before the weather
 	}
 	gapMid := (timeRight + gapEnd) / 2
 	media := []struct {
 		e string
 		k infoLink
-	}{{"📺", linkVideo}, {"📻", linkRadio}, {"📰", linkNews}}
+	}{{"📺", linkVideo}, {"📻", linkRadio}, {"🔥", linkHeat}, {"📰", linkNews}}
 	n := float64(len(media))
 	step := math.Max(56, math.Min(80, (gapEnd-timeRight-56)/(n-1)))
 	for i, m := range media {

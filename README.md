@@ -153,8 +153,9 @@ General) for a panel in the middle of the main display, over every wallpaper:
   oil (from Yahoo Finance's public chart data, since heat keeps daily closes only), and the last month
   for the yields. Click a tiny chart to open that asset's full chart on [TradingView](https://www.tradingview.com)
   (BTC → Bitstamp BTCUSD, XAUT → OKX XAUTUSDT, the funds on their exchanges, yields on TVC, WTI as TVC USOIL);
-- a large 📺, 📻 and 📰 linking to [video.sala.company](https://video.sala.company/),
-  [radio.sala.company](https://radio.sala.company/) and [news.sala.company](https://news.sala.company/),
+- a large 📺, 📻, 🔥 and 📰 linking to [video.sala.company](https://video.sala.company/),
+  [radio.sala.company](https://radio.sala.company/), [heat.sala.company](https://heat.sala.company/)
+  and [news.sala.company](https://news.sala.company/),
   each with a soft white glow so they read as buttons;
 - the title and credit of the picture on your desktop, on a solid tab centred under the box, with a
   soft shadow and a border that fades into the picture: white with black letters where the picture
@@ -162,7 +163,7 @@ General) for a panel in the middle of the main display, over every wallpaper:
 
 The panel is a light, mostly see-through shade with solid text, outlined in dark with a soft glow so it reads on bright pictures too. It sits below windows and
 desktop icons, and lets clicks through to the desktop except on its links: the time or world clocks
-open **Clock**, the weather opens **Weather**, 📺, 📻 and 📰 open their sites, and
+open **Clock**, the weather opens **Weather**, 📺, 📻, 🔥 and 📰 open their sites, and
 "heat.sala.company" opens the site. Like the
 pictures, it downloads nothing while the screen is locked, or on Low Power Mode or a phone hotspot
 unless you've turned that pause off.
