@@ -176,10 +176,12 @@ Choose **Check for Updates…** from the Wallpaper Rotator menu, the menu-bar ic
 the Dock icon. It asks GitHub for the latest release and, if there's a newer one, can download it,
 replace the app and restart. Your settings, history and saved pictures are kept.
 
-If GitHub's API says "Forbidden" (it allows 60 requests an hour per internet address, shared by
-everything on the network), the app, since v1.15.3, reads the newest version from the
-[latest release page](https://github.com/jamalxcode/WallpaperRotatorMac/releases/latest) instead.
-On an older version, wait an hour and try again, or use the download link above.
+Since v1.15.4 the app reads the newest version from the
+[latest release page](https://github.com/jamalxcode/WallpaperRotatorMac/releases/latest), which has no
+hourly limit, and asks GitHub's API only for the "what's new" notes. The API allows 60 requests an hour
+per internet address, shared by everything on the network, and says "Forbidden" after that, which
+stopped updates on older versions. On a version before v1.15.3, wait an hour and try again, or use
+the download link above.
 
 > **Can't see the menu-bar icon?** On MacBooks with a notch, macOS hides icons that don't fit.
 > Click the Dock icon to open the window, or ⌘-drag other icons off the menu bar.
@@ -227,6 +229,10 @@ On an older version, wait an hour and try again, or use the download link above.
 
 **Square and portrait pictures** from the Met, the Art Institute and APOD (down to 3:4) aren't skipped:
 they're shown whole in the middle of the screen, on a soft, darkened, blurred copy of themselves.
+Ones turned away before this (v1.15.0) are let back in once, at the first start of v1.15.7.
+
+A GitHub workflow fetches one picture from each source every night, so a source that changed or
+broke shows up as a failed run.
 
 The Smithsonian uses the shared `DEMO_KEY` (about 50 requests a day). For more, add a free
 [api.data.gov](https://api.data.gov/signup) key to `config.json` as `"smithsonian_api_key"`.

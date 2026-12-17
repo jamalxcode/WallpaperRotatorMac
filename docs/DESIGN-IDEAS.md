@@ -19,8 +19,10 @@ Mac: picture descriptions, source health, the pause mark and region formats. Aft
 the global shortcuts, and the 7 December critique's fixes (see below), released as v1.15.0. v1.15.1
 added 📰 for news.sala.company, v1.15.2 moved the weather icon beside the temperature and gave 📺 📻 📰
 a white glow, and v1.15.3 lets the update check fall back to the releases page when GitHub's API
-says "Forbidden". v1.15.4 reads the releases page first, and 🔥 for heat.sala.company joined the
-emoji between 📻 and 📰.
+says "Forbidden". v1.15.4 reads the releases page first, v1.15.5 made each market's mini chart open
+on TradingView, and v1.15.6 put 🔥 for heat.sala.company between 📻 and 📰. v1.15.7 fixed the nightly
+Sources check (APOD reads more days, Openverse skips rawpixel, Commons "too busy" answers are errors,
+Wildlife tries three subjects) and let back in 3,113 square pictures turned away before the matte.
 
 ## Mac critique (7 December 2026)
 

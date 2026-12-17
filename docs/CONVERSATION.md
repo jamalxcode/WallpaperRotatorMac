@@ -8,9 +8,11 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 ## December 2026: Windows features on the Mac
 
 The Mac session that ran on from November, picked up on 1–2 December after the Windows version was
-merged, on 7 December, and 13–14 December. Releases v1.10.1 and v1.14.0, then the shortcuts and
+merged, on 7 December, and 13–17 December. Releases v1.10.1 and v1.14.0, then the shortcuts and
 critique fixes (v1.15.0), the 📰 news link, the emoji glow and an update check that survives GitHub's
-rate limit (v1.15.1–v1.15.3).
+rate limit (v1.15.1–v1.15.4), TradingView chart links (v1.15.5, from a parallel session), the 🔥 heat
+button (v1.15.6), and fixes from the failing nightly Sources check plus letting square art back in
+(v1.15.7).
 
 ### What was asked and built
 
@@ -27,11 +29,13 @@ rate limit (v1.15.1–v1.15.3).
 | 1.15.1 | "Let's add https://news.sala.company/ next to radio.sala.company." | A 📰 after 📻 on both systems. The three emoji are spaced evenly between the time and the weather (80 pt apart, closer when space is short). |
 | 1.15.2 | "The cloud icon is too close to the news, move it more to the right; also give video, radio, news an aura glow… to make it look like they can be clicked." | The weather icon sits just left of the temperature instead of being placed by the forecast line's length. On the Mac each emoji gets a white glow that follows its shape (its own shadow in white, blurred 20 pt, drawn three times); Windows gets a soft round glow behind each. |
 | 1.15.3 | "On another computer I tried Check for Updates, and it said GitHub said Forbidden, fix it." | GitHub's API allows 60 unsigned requests an hour per internet address, and this network had used them all. When the API refuses, the app now reads the newest tag from where github.com/…/releases/latest redirects, and fetches the zip and SHA256SUMS.txt from their standard download addresses; the checksum check still runs. |
-| — | "Add https://heat.sala.company as a button right between radio and news." | 🔥 between 📻 and 📰, with the same glow, on both systems (heat already had a link on the prices line). The four are spaced evenly and keep 14 pt clear of the weather. |
-| — | "Look into" the failed nightly Sources check. | Three causes. APOD: only ~25% of days are usable (of 40 sampled: 22 copyrighted, 6 videos, 2 not on the new site), so 6 tries found none about one night in five; now up to 16 days, 4 at a time. Openverse: whole pages from rawpixel, 1024 px WebP behind .jpg names; excluded in the query. Wildlife: Commons answered "Search is currently too busy" in a reply the app read as no results; now reported and retried once. All 9 sources passed after. |
-| — | "Yes, unblock them." | Square and portrait pictures turned away before the matte had been remembered as seen: 1,463 of APOD's ~1,550 usable days, 1,105 Met and 547 Art Institute works. A one-time step at start-up lets them back in (except the recent history); the fingerprint check still stops exact repeats. |
 | — | "Is there a link on the README?" | Yes: the download links point at releases/latest, so they always give the newest version. A note on the "Forbidden" fallback was added under Updates. |
-| 1.16.0 | "For the info box, if the chart is clicked on, you get sent to a TradingView web page chart of that asset, for example BTC." | Each row's mini chart is a click area (pointing hand, soft highlight, "Open the chart on TradingView") on both systems, opening `tradingview.com/chart/?symbol=…`: BITSTAMP:BTCUSD, OKX:XAUTUSDT, AMEX:SPY/DIA/XSD, NASDAQ:QQQ/AIQ, TVC:US10Y/EU10Y, TVC:USOIL. Only rows that show a chart get one; the symbols live in `tradingViewSymbols` in `infobox.go`, and only TradingView links are opened. |
+| 1.15.4 | "I tried to update the Windows version and got a GitHub 403 error and it did not update, fix it." | The Windows copy predated v1.15.3, so it only asked the API, and this network had used its 60 requests again. Now the releases page is read first and the API only for the "what's new" notes once there is an update; a failed check offers **Open GitHub**. A PC on an older version still needs one manual download. |
+| 1.15.5 | "For the info box, if the chart is clicked on, you get sent to a TradingView web page chart of that asset, for example BTC." | Each row's mini chart is a click area (pointing hand, soft highlight, "Open the chart on TradingView") on both systems, opening `tradingview.com/chart/?symbol=…`: BITSTAMP:BTCUSD, OKX:XAUTUSDT, AMEX:SPY/DIA/XSD, NASDAQ:QQQ/AIQ, TVC:US10Y/EU10Y, TVC:USOIL. Only rows that show a chart get one; the symbols live in `tradingViewSymbols` in `infobox.go`, and only TradingView links are opened. |
+| 1.15.6 | "Add https://heat.sala.company as a button right between radio and news." | 🔥 between 📻 and 📰, with the same glow, on both systems (heat already had a link on the prices line). The four are spaced evenly and keep 14 pt clear of the weather. |
+| 1.15.7 | "Look into" the failed nightly Sources check. | Three causes. APOD: only ~25% of days are usable (of 40 sampled: 22 copyrighted, 6 videos, 2 not on the new site), so 6 tries found none about one night in five; now up to 16 days, 4 at a time. Openverse: whole pages from rawpixel, 1024 px WebP behind .jpg names; excluded in the query. Wildlife: Commons answered "Search is currently too busy" in a reply the app read as no results; now reported and retried once. All 9 sources passed after. |
+| 1.15.7 | "Yes, unblock them." | Square and portrait pictures turned away before the matte had been remembered as seen: 1,463 of APOD's ~1,550 usable days, 1,105 Met and 547 Art Institute works. A one-time step at start-up lets them back in (except the recent history); the fingerprint check still stops exact repeats. |
+| — | "Update repo, design, convo and readme." | These rows in release order (the TradingView row had said 1.16.0; it shipped as v1.15.5), the README and the design ideas. |
 
 ### Decisions
 
@@ -77,6 +81,10 @@ rate limit (v1.15.1–v1.15.3).
   usable, but the seen list still blocked every square picture rejected before it.
 - **An API can fail with a 200.** Commons puts "too busy" in an `error` object; decode it, or a
   failure looks like an empty search.
+- **Check the tag before tagging.** v1.15.5 had already been released from another session, so
+  `git tag -l` before `git tag -a` caught it; the 🔥 button went out as v1.15.6.
+- **A cancelled release can be re-run.** When GitHub has no Mac runner, the Mac job is cancelled and
+  nothing is published; `gh run rerun <id> --failed` finishes the same release.
 - **A wrapping label set to truncate the tail stays on one line.** For a multi-line description, use
   word wrapping with `truncatesLastVisibleLine`.
 
