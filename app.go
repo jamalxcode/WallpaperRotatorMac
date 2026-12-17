@@ -59,6 +59,38 @@ type App struct {
 	menu  *Menu
 }
 
+// matteSources are the ID prefixes of sources whose square and portrait
+// pictures are shown on a blurred matte since v1.15.0.
+var matteSources = []string{"apod:", "met:", "aic:"}
+
+// unblockMatted runs once: before the matte, square and portrait pictures from
+// these sources were turned away and remembered as seen, so (by December 2026)
+// 1,463 of APOD's ~1,550 usable days were blocked for good. They're let back in,
+// except those still in the recent history; the fingerprint check stops exact repeats.
+func (a *App) unblockMatted() {
+	if a.cfg.MatteUnblocked {
+		return
+	}
+	recent := map[string]bool{}
+	for _, s := range a.history.All() {
+		recent[s.ID] = true
+	}
+	n := a.fetcher.seen.RemoveIf(func(id string) bool {
+		if recent[id] {
+			return false
+		}
+		for _, p := range matteSources {
+			if strings.HasPrefix(id, p) {
+				return true
+			}
+		}
+		return false
+	})
+	log.Printf("let %d square or portrait pictures from APOD, the Met and the Art Institute back in", n)
+	a.cfg.MatteUnblocked = true // called from NewApp, before the window exists: no syncUI
+	a.cfg.save()
+}
+
 func NewApp() *App {
 	a := &App{
 		cfg:     loadConfig(),
@@ -69,6 +101,7 @@ func NewApp() *App {
 	setMainDisplayOnly(a.cfg.MainDisplayOnly)
 	a.fetcher = NewFetcher(loadIDSet(seenPath, seenLimit), loadIDSet(bannedPath, 0), loadHashSet(looksPath, 2000))
 	a.seedFingerprints()
+	a.unblockMatted()
 	a.fetcher.check = func(path string, img Image) error {
 		r, ok := visionCheck(path)
 		if !ok {

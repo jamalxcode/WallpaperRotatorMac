@@ -286,3 +286,18 @@ func TestRestUntilIsQuiet(t *testing.T) {
 		t.Errorf("backoff %v, health %q", f.backoff["LiveEarth"], f.Health(nil))
 	}
 }
+
+func TestIDSetRemoveIf(t *testing.T) {
+	s := loadIDSet("", 0)
+	for _, id := range []string{"apod:1", "nasa:2", "met:3", "aic:4", "apod:5"} {
+		s.Add(id)
+	}
+	n := s.RemoveIf(func(id string) bool { return strings.HasPrefix(id, "apod:") || strings.HasPrefix(id, "met:") })
+	if n != 3 || s.Has("apod:1") || s.Has("met:3") || !s.Has("nasa:2") || !s.Has("aic:4") {
+		t.Fatalf("removed %d; left %v", n, s.ids)
+	}
+	s.Add("apod:1") // can be added again
+	if !s.Has("apod:1") || len(s.ids) != 3 {
+		t.Fatalf("after re-adding: %v", s.ids)
+	}
+}

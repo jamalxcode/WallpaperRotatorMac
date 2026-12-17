@@ -83,6 +83,8 @@ type Config struct {
 	TrayIconShown bool `json:"tray_icon_shown,omitempty"`
 	// When updates were last looked for automatically (about once a week).
 	LastUpdateCheck time.Time `json:"last_update_check,omitempty"`
+	// MatteUnblocked: square art turned away before v1.15.0 was let back in once.
+	MatteUnblocked bool `json:"matte_unblocked,omitempty"`
 	// Where the window was last (Windows), so it opens there again.
 	WindowX      int32 `json:"window_x,omitempty"`
 	WindowY      int32 `json:"window_y,omitempty"`
@@ -249,6 +251,28 @@ func loadIDSet(path string, limit int) *IDSet {
 }
 
 func (s *IDSet) Has(id string) bool { s.mu.Lock(); defer s.mu.Unlock(); return s.set[id] }
+
+// RemoveIf drops the IDs drop matches and says how many went.
+func (s *IDSet) RemoveIf(drop func(id string) bool) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := s.ids[:0]
+	for _, id := range s.ids {
+		if drop(id) {
+			delete(s.set, id)
+		} else {
+			kept = append(kept, id)
+		}
+	}
+	n := len(s.ids) - len(kept)
+	clear(s.ids[len(kept):])
+	s.ids = kept
+	if n > 0 && s.path != "" {
+		b, _ := json.Marshal(s.ids)
+		writeFileSafely(s.path, b)
+	}
+	return n
+}
 
 func (s *IDSet) Add(id string) {
 	s.mu.Lock()
