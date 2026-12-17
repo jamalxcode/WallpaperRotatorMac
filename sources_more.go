@@ -205,6 +205,8 @@ var (
 	apodRendition = regexp.MustCompile(`https://assets\.science\.nasa\.gov/content/dam/science/cds/apod/[^"'?\s]+?/jcr:content/renditions/cq5dam\.web\.1280\.1280\.jpeg`)
 )
 
+// Only about a quarter of APOD days are usable (most are copyrighted, some are
+// videos), so up to 16 days are read, 4 at a time, until 2 are found.
 func (APOD) Candidates(ctx context.Context) ([]Image, error) {
 	first := time.Date(2010, 1, 1, 0, 0, 0, 0, time.UTC)
 	days := int(time.Since(first).Hours()/24) - 1
@@ -213,72 +215,99 @@ func (APOD) Candidates(ctx context.Context) ([]Image, error) {
 	}
 	var out []Image
 	var lastErr error
-	for try := 0; try < 6 && len(out) < 2; try++ {
-		d := first.AddDate(0, 0, rand.IntN(days))
-		page := "https://apod.nasa.gov/apod/ap" + d.Format("060102") + ".html"
-		body, final, err := getText(ctx, page, 2<<20)
-		if err != nil {
-			lastErr = err
-			continue
+	for round := 0; round < 4 && len(out) < 2; round++ {
+		type result struct {
+			img Image
+			ok  bool
+			err error
 		}
-		// Days not yet moved to the new site redirect to the front page, which
-		// shows today's picture, not this day's: skip them.
-		if u, err := url.Parse(final); err != nil || strings.TrimSuffix(u.Path, "/") == "/apod" {
-			continue
+		results := make([]result, 4)
+		var wg sync.WaitGroup
+		for i := range results {
+			d := first.AddDate(0, 0, rand.IntN(days))
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				img, ok, err := apodDay(ctx, d)
+				results[i] = result{img, ok, err}
+			}()
 		}
-		// Clone what's kept: a substring would keep the whole ~270 KB page in memory.
-		img := strings.Clone(apodImage.FindString(body))
-		if img == "" {
-			continue // a video day
+		wg.Wait()
+		for _, r := range results {
+			if r.err != nil {
+				lastErr = r.err
+			} else if r.ok {
+				out = append(out, r.img)
+			}
 		}
-		preview := ""
-		if i := strings.Index(img, "/jcr:"); i > 0 {
-			img = img[:i]
-		}
-		if m := apodRendition.FindString(body); m != "" {
-			preview = strings.Clone(m) // a 1280 px copy: shape and repeats are checked before the full download
-		}
-		// Fail closed: without a readable credit and title, don't assume public domain.
-		cm := apodCredit.FindStringSubmatch(body)
-		tm := apodTitle.FindStringSubmatch(body)
-		if cm == nil || tm == nil || apodNotPD.MatchString(cm[0]) {
-			continue // belongs to the photographer (or can't tell)
-		}
-		credit := stripHTML(cm[1])
-		title := stripHTML(tm[1])
-		explanation := ""
-		if m := apodExplanation.FindStringSubmatch(body); m != nil {
-			explanation = stripHTML(m[1]) // a new string, so the page isn't kept
-		}
-		if isBlocked(title) {
-			continue
-		}
-		credit = strings.TrimSpace(regexp.MustCompile(`(?i)^(image )?credits?\s*:?\s*`).ReplaceAllString(credit, ""))
-		credit = strings.ReplaceAll(credit, " )", ")")
-		credit = strings.ReplaceAll(credit, "( ", "(")
-		credit = strings.ReplaceAll(credit, " ,", ",")
-		if credit == "" {
-			credit = "NASA"
-		}
-		u := img
-		out = append(out, Image{
-			ID:      "apod:" + d.Format("060102"),
-			Title:   title,
-			Credit:  trunc(credit, 60),
-			PageURL: page,
-			Source:  "NASA Astronomy Picture of the Day",
-			Kind:    KindSpace,
-			Desc:    explanation,
-			Probe:   true,
-			Matte:   true, // most APOD pictures are square or portrait
-			Preview: preview,
-			urls:    func(context.Context) ([]string, error) { return []string{u}, nil },
-		})
 	}
 	if len(out) == 0 && lastErr != nil {
 		return nil, lastErr
 	}
 	return out, nil
+}
+
+// apodDay reads one day's page; ok is false for a day that can't be used
+// (a video, copyrighted, not yet on the new site).
+func apodDay(ctx context.Context, d time.Time) (Image, bool, error) {
+	page := "https://apod.nasa.gov/apod/ap" + d.Format("060102") + ".html"
+	body, final, err := getText(ctx, page, 2<<20)
+	if err != nil {
+		return Image{}, false, err
+	}
+	// Days not yet moved to the new site redirect to the front page, which
+	// shows today's picture, not this day's: skip them.
+	if u, err := url.Parse(final); err != nil || strings.TrimSuffix(u.Path, "/") == "/apod" {
+		return Image{}, false, nil
+	}
+	// Clone what's kept: a substring would keep the whole ~270 KB page in memory.
+	img := strings.Clone(apodImage.FindString(body))
+	if img == "" {
+		return Image{}, false, nil // a video day
+	}
+	preview := ""
+	if i := strings.Index(img, "/jcr:"); i > 0 {
+		img = img[:i]
+	}
+	if m := apodRendition.FindString(body); m != "" {
+		preview = strings.Clone(m) // a 1280 px copy: shape and repeats are checked before the full download
+	}
+	// Fail closed: without a readable credit and title, don't assume public domain.
+	cm := apodCredit.FindStringSubmatch(body)
+	tm := apodTitle.FindStringSubmatch(body)
+	if cm == nil || tm == nil || apodNotPD.MatchString(cm[0]) {
+		return Image{}, false, nil // belongs to the photographer (or can't tell)
+	}
+	credit := stripHTML(cm[1])
+	title := stripHTML(tm[1])
+	explanation := ""
+	if m := apodExplanation.FindStringSubmatch(body); m != nil {
+		explanation = stripHTML(m[1]) // a new string, so the page isn't kept
+	}
+	if isBlocked(title) {
+		return Image{}, false, nil
+	}
+	credit = strings.TrimSpace(regexp.MustCompile(`(?i)^(image )?credits?\s*:?\s*`).ReplaceAllString(credit, ""))
+	credit = strings.ReplaceAll(credit, " )", ")")
+	credit = strings.ReplaceAll(credit, "( ", "(")
+	credit = strings.ReplaceAll(credit, " ,", ",")
+	if credit == "" {
+		credit = "NASA"
+	}
+	u := img
+	return Image{
+		ID:      "apod:" + d.Format("060102"),
+		Title:   title,
+		Credit:  trunc(credit, 60),
+		PageURL: page,
+		Source:  "NASA Astronomy Picture of the Day",
+		Kind:    KindSpace,
+		Desc:    explanation,
+		Probe:   true,
+		Matte:   true, // most APOD pictures are square or portrait
+		Preview: preview,
+		urls:    func(context.Context) ([]string, error) { return []string{u}, nil },
+	}, true, nil
 }
 
 // ---------------------------------------------------------------- Live Earth
