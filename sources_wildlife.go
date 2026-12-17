@@ -41,9 +41,19 @@ var agencies = []agency{
 // Photos that are public domain but make poor wallpapers, or could be grim.
 var wildlifeReject = regexp.MustCompile(`(?i)\b(maps?|diagrams?|charts?|graphs?|logos?|signs?|poster|brochure|documents?|letters?|specimens?|skulls?|skeletons?|carcass(es)?|necropsy|roadkill|dead|killed|trapped|tagging|banding|biologists?|staff|employees?|volunteers?|meetings?|ceremony|award\w*|visitors? center|offices?|headquarters|portrait|headshot|press|radar|satellite image|model|museum|exhibit\w*|aerial survey|helicopter|boat ramp|parking|restroom|construction|dredg\w*|oil spill|debris|marine debris|entangle\w*|stranded|stranding|movie|film|video|preview|webinar|presentation)\b`)
 
+// Some agency and subject pairs have no large photos at all, so up to three
+// subjects are tried before the source gives up.
 func (Wildlife) Candidates(ctx context.Context) ([]Image, error) {
-	ag := agencies[rand.IntN(len(agencies))]
-	subject := ag.subjects[rand.IntN(len(ag.subjects))]
+	for try := 0; ; try++ {
+		ag := agencies[rand.IntN(len(agencies))]
+		out, err := wildlifeSearch(ctx, ag, ag.subjects[rand.IntN(len(ag.subjects))])
+		if err != nil || len(out) > 0 || try == 2 {
+			return out, err
+		}
+	}
+}
+
+func wildlifeSearch(ctx context.Context, ag agency, subject string) ([]Image, error) {
 	search := "hastemplate:" + ag.template + ` filew:>2400 filemime:image/jpeg "` + subject + `"`
 	reject := func(texts ...string) bool {
 		if isBlocked(texts...) || isGrimPhoto(texts...) {

@@ -410,6 +410,9 @@ func (Openverse) Candidates(ctx context.Context) ([]Image, error) {
 		"q": {topic}, "license": {"cc0,pdm"}, "mature": {"false"},
 		"size": {"large"}, "aspect_ratio": {"wide"}, "page_size": {"20"},
 		"page": {fmt.Sprint(1 + rand.IntN(3))},
+		// rawpixel's files are 1024 px WebP behind .jpg names: whole pages of them
+		// used to end in "image/webp pictures aren't supported".
+		"excluded_source": {"rawpixel"},
 	}
 	var r struct {
 		Results []struct {

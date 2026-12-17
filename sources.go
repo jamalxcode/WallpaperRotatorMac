@@ -305,6 +305,13 @@ func commonsQuery(ctx context.Context, q url.Values, source string, reject func(
 		q.Set(k, v)
 	}
 	var r struct {
+		// Commons reports some failures, such as "cirrussearch-too-busy-error",
+		// in an answer that is otherwise empty: without this they looked like a
+		// search with no results.
+		Error *struct {
+			Code string `json:"code"`
+			Info string `json:"info"`
+		} `json:"error"`
 		Query struct {
 			Pages map[string]struct {
 				Title      string `json:"title"`
@@ -325,8 +332,24 @@ func commonsQuery(ctx context.Context, q url.Values, source string, reject func(
 			} `json:"pages"`
 		} `json:"query"`
 	}
-	if err := getJSON(ctx, "https://commons.wikimedia.org/w/api.php?"+q.Encode(), &r); err != nil {
-		return nil, err
+	api := "https://commons.wikimedia.org/w/api.php?" + q.Encode()
+	for try := 0; ; try++ {
+		if err := getJSON(ctx, api, &r); err != nil {
+			return nil, err
+		}
+		if r.Error == nil {
+			break
+		}
+		if !strings.Contains(r.Error.Code, "too-busy") || try == 1 {
+			return nil, fmt.Errorf("Wikimedia Commons: %s", r.Error.Info)
+		}
+		// A busy search usually answers a few seconds later.
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(5 * time.Second):
+		}
+		r.Error = nil
 	}
 	var out []Image
 	for _, p := range r.Query.Pages {
