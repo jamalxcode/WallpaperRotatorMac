@@ -294,3 +294,6 @@ Each of v1.6.6, v1.7.0, v1.9.0 and v1.9.2 was followed by "update the README, de
   resolution. It now holds 5 (the Mac keeps 30), asks for screen-sized copies, refuses files over 6 MB and stores
   pictures at 2,520 px tall or less. In a test run most changes used 1–2.5 MB of data, the largest 5 MB, and the
   5 pictures took about 7 MB.
+- **The Android signing key matters more than the code.** Phones only accept an update signed with the same key as
+  the first install, so it is kept in GitHub's secrets (which can't be read back) and on the Mac, outside the repository; losing it would
+  mean uninstalling and starting again.

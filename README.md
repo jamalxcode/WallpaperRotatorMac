@@ -92,11 +92,9 @@ only the parts that talk to the system are Windows-specific.
 - **Updates** download `WallpaperRotator-Windows.zip`, swap in the new program and restart.
 
 ### Android
-<!-- When v1.16.0 is out, replace the next paragraph's first sentence with the link:
-**[⬇ Download Wallpaper Rotator for Android](https://github.com/jamalxcode/WallpaperRotatorMac/releases/latest/download/WallpaperRotator-Android.apk)** -->
-**The Android download arrives with v1.16.0** as `WallpaperRotator-Android.apk` on the
-[latest release page](https://github.com/jamalxcode/WallpaperRotatorMac/releases/latest). It needs Android 12 or
-later on a 64-bit phone, and its layouts are sized for folding phones such as the Galaxy Z Fold 7 and Fold 8.
+**[⬇ Download Wallpaper Rotator for Android](https://github.com/jamalxcode/WallpaperRotatorMac/releases/latest/download/WallpaperRotator-Android.apk)**
+
+It needs Android 12 or later on a 64-bit phone, and its layouts are sized for folding phones such as the Galaxy Z Fold 7 and Fold 8.
 
 <p align="center"><img src="assets/android-widget.png" width="600" alt="The info box widget: time, links, weather, world clocks, calendar and markets"></p>
 
