@@ -23,10 +23,25 @@ const (
 )
 
 // suitPhone sets the shapes and sizes the shared sources look for.
+const desktopMinAspect = 1.25
+
 func suitPhone() {
 	minAspect, maxAspect, minSide = 0.45, 1.9, 1080
 	openverseAspect = "tall,square"
 	maxDownload = phoneMaxDownload
+}
+
+// scenic is what a square or tall picture from Commons' featured list must be
+// about. That list is mostly people, statues and history in those shapes, some of
+// it nude or grim, which the Mac never sees because it takes only wide pictures.
+var scenic = regexp.MustCompile(`(?i)\b(landscapes?|seascapes?|mountains?|mount|peaks?|alps|hills?|valleys?|canyons?|gorge|cliffs?|glaciers?|icebergs?|volcano(es)?|lakes?|rivers?|waterfalls?|falls|coast|beach|shore|sea|ocean|bay|islands?|fjords?|deserts?|dunes?|oasis|forests?|woods?|trees?|park|gardens?|flowers?|blossoms?|leaves|leaf|mushrooms?|birds?|eagle|owl|heron|kingfisher|parrot|butterfl(y|ies)|dragonfl(y|ies)|moth|foxe?s?|deer|bears?|cats?|lynx|tiger|lion|leopard|elephants?|squirrel|frogs?|turtles?|fish|jellyfish|whales?|dolphins?|corals?|reef|sunsets?|sunrises?|aurora borealis|northern lights|milky way|moon|stars|nebula|galaxy|comet|planet|earth|from space|satellite|clouds?|storm|lightning|rainbow|snow|lighthouse|bridges?|castle|harbou?r|village|skyline|city view|church|cathedral|abbey|tower|temple|mosque|pagoda|windmill)\b`)
+
+// suits applies scenic to the pictures it's meant for.
+func suits(source string, i Image) bool {
+	if source != "Wikimedia" || i.Height <= 0 || float64(i.Width)/float64(i.Height) >= desktopMinAspect {
+		return true
+	}
+	return i.Kind != KindArt && scenic.MatchString(i.Title+" | "+i.Desc)
 }
 
 // wide: a picture that loses much of itself on both of a folding phone's screens.
@@ -87,7 +102,13 @@ type screenSized struct{ Source }
 
 func (s screenSized) Candidates(ctx context.Context) ([]Image, error) {
 	imgs, err := s.Source.Candidates(ctx)
-	imgs = tallFirst(imgs)
+	kept := imgs[:0]
+	for _, i := range imgs {
+		if suits(s.Name(), i) {
+			kept = append(kept, i)
+		}
+	}
+	imgs = tallFirst(kept)
 	for i := range imgs {
 		w, h := imgs[i].Width, imgs[i].Height
 		if urls := imgs[i].urls; urls != nil {

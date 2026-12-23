@@ -6,6 +6,8 @@ func TestIsBlocked(t *testing.T) {
 	blocked := []string{
 		"Reclining Nude", "Study of a naked figure", "Topless sunbather", "Odalisque",
 		"Bathers at Asnières", "erotic scene", "Desnudo", "Autopsy room", "Massacre of the innocents",
+		"Écorché cavalier Fragonard Alfort 1", "an écorché of a horse", "(with mummification) of a horse and its rider", "The Flayed Ox", "Egyptian mummies",
+		"L'assassinat de l'Archiduc", "a slave tied to a column is flogged",
 	}
 	for _, s := range blocked {
 		if !isBlocked(s) {
@@ -15,6 +17,7 @@ func TestIsBlocked(t *testing.T) {
 	fine := []string{
 		"Bald eagle over the river", "Saturn's rings", "Sunset at Death Valley", "Nudibranch on a reef",
 		"Sussex landscape", "Essex coast", "Middlesex", "The Pacific Ocean", "Breastwork of the old fort",
+		"Dissected plateau from orbit", "Scorched forest at dawn", "Severe thunderstorm",
 	}
 	for _, s := range fine {
 		if isBlocked(s) {

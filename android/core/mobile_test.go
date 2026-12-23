@@ -140,3 +140,23 @@ func TestWideArtIsTurnedDown(t *testing.T) {
 		}
 	}
 }
+
+func TestFeaturedPicturesMustBeScenic(t *testing.T) {
+	for _, c := range []struct {
+		i  Image
+		ok bool
+	}{
+		{Image{Title: "La Fornarina by Raffaello", Desc: "Portrait of a Young Woman", Kind: KindArt, Width: 2000, Height: 3000}, false},
+		{Image{Title: "La mort Saint-Innocent", Desc: "alabaster statue", Kind: KindPhoto, Width: 2000, Height: 3000}, false},
+		{Image{Title: "A Delta Oasis in Kazakhstan", Desc: "Seen from space", Kind: KindPhoto, Width: 3000, Height: 3000}, true},
+		{Image{Title: "Jeanne (Spring)", Kind: KindPhoto, Width: 2000, Height: 3000}, false},
+		{Image{Title: "Anything", Kind: KindPhoto, Width: 3000, Height: 2000}, true},
+	} {
+		if suits("Wikimedia", c.i) != c.ok {
+			t.Errorf("%s: want %v", c.i.Title, c.ok)
+		}
+	}
+	if !suits("Cleveland", Image{Title: "x", Kind: KindArt, Width: 1, Height: 1}) {
+		t.Error("only for Commons")
+	}
+}

@@ -16,8 +16,11 @@ var blockedWords = regexp.MustCompile(`(?i)\b(` + strings.Join([]string{
 	`odalisques?`, `bathers?`, `bathing women`, `harem`, `pin-?up`, `burlesque`,
 	`corpses?`, `dead bod(y|ies)`, `autopsy`, `executions?`, `gore`, `lynching`,
 	`massacre`, `atrocit\w*`, `victims?`, `injur\w*`, `wounded`, `blood`,
-	`surgery`, `surgical`, `medical`, `anatomy`, `anatomical`,
-}, "|") + `)\b`)
+	`surgery`, `surgical`, `medical`, `anatomy`, `anatomical`, `anatomists?`,
+	`cadavers?`, `flayed`, `dissections?`, `mummy`, `mummies`, `mummif\w*`, `embalm\w*`,
+	`human remains`, `severed`, `decapitat\w*`, `behead\w*`,
+	`assassinat\w*`, `murder\w*`, `flogg\w*`, `tortur\w*`, `slaves?`, `slavery`,
+}, "|") + `)\b|[ée]corch[ée]`) // no \b beside é: Go's \b only knows ASCII letters
 
 // Extra terms for art-heavy sources (paintings often show nudes without saying "nude").
 var blockedArt = regexp.MustCompile(`(?i)\b(venus|aphrodite|susanna|leda|danaë|danae|eve|three graces|bacchanal\w*|nymphs?|cupid|psyche|judgement of paris|bath(ing)?|toilette)\b`)

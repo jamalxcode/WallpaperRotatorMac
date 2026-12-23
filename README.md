@@ -112,7 +112,8 @@ The sources, word filters, repeat checks, weather and prices are the same code a
 around them is written for Android, in [`android/`](android).
 
 - **Pictures that suit a phone:** tall and squarish pictures come first, since a wide photo loses about two thirds
-  of itself on the cover screen. Crops are placed around what stands out in the picture, not always its middle.
+  of itself on the cover screen. From Wikimedia's featured pictures, those shapes are limited to nature, places and
+  space, because the rest are mostly portraits, statues and history. Crops are placed around what stands out in the picture, not always its middle.
 - **Folding:** each screen gets its own crop of the same picture, redrawn as you fold or unfold. A painting
   that would lose too much is shown at least two thirds whole, over a blurred copy, and museum pieces much wider
   than they are tall are skipped.

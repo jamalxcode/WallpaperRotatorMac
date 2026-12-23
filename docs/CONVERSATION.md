@@ -307,5 +307,10 @@ Each of v1.6.6, v1.7.0, v1.9.0 and v1.9.2 was followed by "update the README, de
 - **Open the app as a new user would.** The second critique came from a first run: "No picture yet" above seven equal
   grey buttons. Now it fetches a picture by itself, sets up one step at a time (each step is checked on the phone, so
   doing it another way counts), and has one main button, with the rare ones in a menu.
+- **A flayed anatomical figure got through** (an "écorché" from Wikimedia Commons), seen while checking v1.18.0. Its words
+  weren't on the block list, and the phone's image check has no label for such things. Accepting new shapes on the phone
+  also let in pictures the Mac had only ever skipped for their shape. The shared list now covers these
+  words, and square or tall featured pictures must be about nature, places or space. After widening what a source may
+  offer, read a list of what newly gets in: this one also held a flogging, an assassination and a nude.
 - **GitHub ran short of Apple silicon machines** on 23 December 2026 and cancelled v1.16.0's Mac build twice. v1.16.0
   was skipped; the Mac app is now built on Intel machines, which still makes the universal app.
