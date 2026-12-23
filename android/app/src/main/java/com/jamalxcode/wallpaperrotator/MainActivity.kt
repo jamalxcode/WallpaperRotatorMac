@@ -1,5 +1,6 @@
 package com.jamalxcode.wallpaperrotator
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.WallpaperManager
@@ -12,6 +13,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -24,6 +26,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Spinner
@@ -43,7 +46,8 @@ class MainActivity : Activity() {
     private lateinit var about: TextView
     private lateinit var health: TextView
     private lateinit var next: Button
-    private lateinit var setWallpaper: Button
+    private lateinit var actions: View
+    private lateinit var setup: LinearLayout
     private lateinit var update: Button
     private var shownPath = ""
     private var page = ""
@@ -81,6 +85,11 @@ class MainActivity : Activity() {
         thread { Rotator.start(); Rotator.checkForUpdate() } // may wait on the network: not on Rotator.background
     }
 
+    override fun onResume() {
+        super.onResume()
+        showSetup() // a step may have been done outside the app
+    }
+
     override fun onStop() {
         Rotator.removeOnChange(listener)
         super.onStop()
@@ -89,6 +98,11 @@ class MainActivity : Activity() {
     // ---- now showing
 
     private fun nowShowing(c: LinearLayout) {
+        setup = column().apply {
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            background = getDrawable(R.drawable.card)
+        }
+        c.addView(setup, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(16) })
         update = button("") { open(Core.downloadURL(Rotator.update())) }.apply { visibility = View.GONE }
         c.addView(row(update))
         image = ImageView(this).apply {
@@ -99,17 +113,69 @@ class MainActivity : Activity() {
             contentDescription = "The current wallpaper"
         }
         c.addView(image, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        title = text("", 20f).apply { setPadding(0, dp(12), 0, 0) }
+        title = text("", 22f).apply { setPadding(0, dp(12), 0, 0) }
         credit = text("", 14f, 0.7f)
         about = text("", 14f, 0.85f).apply { setPadding(0, dp(6), 0, dp(6)) }
         c.addView(title); c.addView(credit); c.addView(about)
-        next = button("Next") { Schedule.next(this) }
-        c.addView(row(button("Previous") { Rotator.previous() }, next))
-        c.addView(row(button("About this picture") { if (page.isNotEmpty()) open(page) }))
-        setWallpaper = button("Set as live wallpaper") { chooseWallpaper() }
-        c.addView(row(setWallpaper))
-        c.addView(row(button("Add the info box widget") { addWidget() }))
-        c.addView(row(button("Never show this picture again…") { ban() }))
+        next = button("Next picture", true) { Schedule.next(this) }
+        actions = column().apply {
+            setPadding(0, dp(4), 0, 0)
+            addView(row(next))
+            addView(row(button("Previous") { Rotator.previous() }, button("Save to Gallery") { save() }))
+            addView(row(button("More…") { more(it) }))
+        }
+        c.addView(actions)
+    }
+
+    private fun more(anchor: View) = PopupMenu(this, anchor).apply {
+        fun item(s: String, f: () -> Unit) = menu.add(s).setOnMenuItemClickListener { f(); true }
+        if (page.isNotEmpty()) item("About this picture") { open(page) }
+        if (!Step.WALLPAPER.done(this@MainActivity)) item(Step.WALLPAPER.action) { chooseWallpaper() }
+        item("Add the info box widget") { addWidget() }
+        item("Never show this picture again…") { ban() }
+    }.show()
+
+    private fun save() = Rotator.background.execute {
+        val said = try {
+            val p = Rotator.current()
+            if (p == null) "No picture yet"
+            else if (Gallery.save(this, p)) "Saved to your Gallery, in the album Wallpaper Rotator" else "Already in your Gallery"
+        } catch (e: Exception) {
+            Log.w(Rotator.TAG, "save: $e")
+            "Couldn't save the picture"
+        }
+        runOnUiThread { toast(said) }
+    }
+
+    // ---- setting up
+
+    /** One step at a time, at the top of the window, until nothing is left. */
+    private fun showSetup() {
+        val step = Step.next(this)
+        setup.visibility = if (step == null) View.GONE else View.VISIBLE
+        setup.removeAllViews()
+        if (step == null) return
+        setup.addView(text("Setting up: step ${step.ordinal + 1} of ${Step.entries.size}", 13f, 0.7f))
+        setup.addView(text(step.title, 20f).apply { isAccessibilityHeading = true })
+        setup.addView(text(step.about, 14f, 0.85f).apply { setPadding(0, dp(4), 0, dp(8)) })
+        setup.addView(row(
+            button("Not now") { step.skip(); showSetup() },
+            button(step.action, true) {
+                when (step) {
+                    Step.WALLPAPER -> chooseWallpaper()
+                    Step.WIDGET -> addWidget()
+                    Step.BATTERY -> allowBackground()
+                }
+            },
+        ))
+    }
+
+    @SuppressLint("BatteryLife") // changing the picture in the background is what the app is for
+    private fun allowBackground() {
+        val me = Uri.fromParts("package", packageName, null)
+        try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me)) } catch (e: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me))
+        }
     }
 
     private fun ban() {
@@ -129,10 +195,8 @@ class MainActivity : Activity() {
     }
 
     private fun show() {
-        val info = WallpaperManager.getInstance(this).wallpaperInfo
-        setWallpaper.visibility = if (info?.packageName == packageName) View.GONE else View.VISIBLE
         next.isEnabled = !Rotator.busy
-        next.text = if (Rotator.busy) "Finding…" else "Next"
+        next.text = if (Rotator.busy) "Finding a picture…" else "Next picture"
         Rotator.background.execute {
             val p = try { Rotator.current() } catch (e: Throwable) { null }
             val rest = Core.health()
@@ -143,8 +207,10 @@ class MainActivity : Activity() {
                 health.visibility = if (rest.isEmpty()) View.GONE else View.VISIBLE
                 update.text = "⬆ Version $newer is ready. Download it"
                 update.visibility = if (newer.isEmpty()) View.GONE else View.VISIBLE
+                actions.visibility = if (p == null && Rotator.problem.isEmpty()) View.GONE else View.VISIBLE
                 if (p == null) {
-                    title.text = if (Rotator.busy) "Finding your first picture…" else "No picture yet"
+                    if (!Rotator.busy && Rotator.problem.isEmpty()) Schedule.next(this) // opened for the first time
+                    title.text = if (Rotator.problem.isEmpty() || Rotator.busy) "Finding your first picture…" else "No picture yet"
                     credit.text = Rotator.problem
                     return@runOnUiThread
                 }
@@ -203,7 +269,7 @@ class MainActivity : Activity() {
         c.addView(spinner, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
         c.addView(toggle("Download on Wi-Fi only", "wifiOnly", true))
         c.addView(toggle("Pause changing", "paused", false))
-        c.addView(text("Samsung puts apps it thinks are unused to sleep, which stops the changes. Set Battery to Unrestricted to prevent that.", 13f, 0.7f))
+        c.addView(text("If the pictures stop changing, set Battery to Unrestricted: Samsung puts apps it thinks are unused to sleep.", 13f, 0.7f))
         c.addView(row(button("App battery settings") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         }))
@@ -300,9 +366,17 @@ class MainActivity : Activity() {
         setTextColor(obtainStyledAttributes(intArrayOf(android.R.attr.textColorPrimary)).run { getColor(0, 0).also { recycle() } })
     }
     private fun heading(s: String) = text(s, 19f).apply { setPadding(0, dp(20), 0, dp(4)); isAccessibilityHeading = true }
-    private fun button(s: String, f: () -> Unit) = Button(this).apply { text = s; isAllCaps = false; setOnClickListener { f() } }
+    private fun button(s: String, main: Boolean = false, f: (View) -> Unit) = Button(this).apply {
+        text = s
+        isAllCaps = false
+        stateListAnimator = null
+        minHeight = dp(48)
+        setBackgroundResource(if (main) R.drawable.button_primary else R.drawable.button_tonal)
+        setTextColor(getColor(if (main) R.color.on_primary else R.color.on_tonal))
+        setOnClickListener(f)
+    }
     private fun row(vararg v: View) = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
-        v.forEach { addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
+        v.forEach { addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }) }
     }
 }

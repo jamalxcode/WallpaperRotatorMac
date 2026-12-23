@@ -304,3 +304,8 @@ Each of v1.6.6, v1.7.0, v1.9.0 and v1.9.2 was followed by "update the README, de
   separate process that ends after each change, the app stays near 85 MB.
 - **Judge crops by eye, on real pictures.** A sheet of 24 pictures with the old and new crop drawn on each showed the
   first version drifting to the edge on evenly textured ones; a stronger pull to the middle fixed most of them.
+- **Open the app as a new user would.** The second critique came from a first run: "No picture yet" above seven equal
+  grey buttons. Now it fetches a picture by itself, sets up one step at a time (each step is checked on the phone, so
+  doing it another way counts), and has one main button, with the rare ones in a menu.
+- **GitHub ran short of Apple silicon machines** on 23 December 2026 and cancelled v1.16.0's Mac build twice. v1.16.0
+  was skipped; the Mac app is now built on Intel machines, which still makes the universal app.

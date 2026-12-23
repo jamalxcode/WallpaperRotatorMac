@@ -22,6 +22,9 @@ object Framing {
     /** How far a wide picture may reach past a narrow screen, to pan as home pages scroll. */
     private const val PAN = 1.5f
 
+    /** The share of a painting that always stays in view. */
+    const val MATTE_KEEPS = 0.67f
+
     enum class Way { FILL, MATTE, WHOLE }
 
     /** The share of the picture left when it fills the screen. */
@@ -32,7 +35,7 @@ object Framing {
 
     fun choose(frame: String, pw: Int, ph: Int, w: Int, h: Int): Way = when {
         frame == "whole" -> Way.WHOLE // round Earth views, on black
-        frame == "matte" && kept(pw, ph, w, h) < 0.6f -> Way.MATTE // don't cut a painting in half
+        frame == "matte" && kept(pw, ph, w, h) < 0.55f -> Way.MATTE // don't cut a painting in half
         else -> Way.FILL
     }
 
@@ -61,7 +64,9 @@ object Framing {
             }
             Way.WHOLE, Way.MATTE -> {
                 val whole = frame == "whole"
-                val s = min(w.toFloat() / pw, h.toFloat() / ph) * if (whole) 0.94f else 1f
+                val fit = min(w.toFloat() / pw, h.toFloat() / ph)
+                // A painting may lose a third of itself, so it isn't a small band on a tall screen.
+                val s = if (whole) fit * 0.94f else min(fit / MATTE_KEEPS, max(w.toFloat() / pw, h.toFloat() / ph))
                 val tw = max(1, (pw * s).roundToInt())
                 val th = max(1, (ph * s).roundToInt())
                 val pic = PhoneHost.decode(file, max(tw, th))
@@ -73,8 +78,9 @@ object Framing {
                     c.drawBitmap(blurred(pic, w, h), null, Rect(0, 0, w, h), smooth)
                     c.drawColor(Color.argb(115, 0, 0, 0))
                 }
-                val l = (w - tw) / 2f
-                val t = (h - th) / 2f
+                val (fx, fy) = if (whole) 0.5f to 0.5f else focus(file, min(1f, w.toFloat() / tw), min(1f, h.toFloat() / th))
+                val l = if (tw <= w) (w - tw) / 2f else (w / 2f - fx * tw).coerceIn((w - tw).toFloat(), 0f)
+                val t = if (th <= h) (h - th) / 2f else (h / 2f - fy * th).coerceIn((h - th).toFloat(), 0f)
                 c.drawBitmap(pic, null, RectF(l, t, l + tw, t + th), smooth)
                 return out
             }

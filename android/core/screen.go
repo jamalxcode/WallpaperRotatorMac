@@ -3,8 +3,10 @@ package core
 import (
 	"context"
 	"fmt"
+	"image"
 	"math/rand/v2"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 )
@@ -57,6 +59,27 @@ func tallFirst(imgs []Image) []Image {
 		out = append(out, imgs[k])
 	}
 	return out
+}
+
+// artMaxAspect: a museum piece is shown (nearly) whole, so a wide one would be a
+// thin band across a tall screen.
+const artMaxAspect = 1.3
+
+// artShape turns down museum pieces too wide for a phone, by their preview if there is one.
+func artShape(path, id string) error {
+	if frameFor(id) != "matte" {
+		return nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil // the checks after this one say what's wrong
+	}
+	defer f.Close()
+	c, _, err := image.DecodeConfig(f)
+	if err == nil && c.Height > 0 && float64(c.Width)/float64(c.Height) > artMaxAspect {
+		return fmt.Errorf("%w: %dx%d is too wide for a phone", errUnsuitable, c.Width, c.Height)
+	}
+	return nil
 }
 
 // screenSized is a source whose download links ask for screen-sized copies.

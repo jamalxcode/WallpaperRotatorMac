@@ -2,6 +2,8 @@ package core
 
 import (
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,7 +24,7 @@ func TestPricesTime(t *testing.T) {
 
 func TestPictureFrames(t *testing.T) {
 	for id, want := range map[string]string{
-		"goes19:x": "whole", "epic:x": "whole", "met:1": "matte", "cma:1": "matte", "si:u": "matte", "nasa:1": "fill", "commons:File:A": "fill",
+		"goes19:x": "whole", "epic:x": "whole", "met:1": "matte", "cma:1": "matte", "si:u": "matte", "nasa:1": "fill", "apod:1": "fill", "commons:File:A": "fill",
 	} {
 		if got := frameFor(id); got != want {
 			t.Errorf("%s: %s, want %s", id, got, want)
@@ -120,5 +122,21 @@ func TestPhoneShapes(t *testing.T) {
 func TestNewer(t *testing.T) {
 	if !Newer("1.17.0", "1.16.9") || !Newer("1.10.0", "1.9.9") || Newer("1.16.0", "1.16.0") || Newer("1.2.0", "2.0.0") || Newer("x", "1.0.0") {
 		t.Error("version order")
+	}
+}
+
+func TestWideArtIsTurnedDown(t *testing.T) {
+	for _, c := range []struct {
+		id   string
+		w, h int
+		ok   bool
+	}{{"met:1", 150, 100, false}, {"met:1", 100, 100, true}, {"aic:1", 75, 100, true}, {"nasa:1", 150, 100, true}} {
+		p := filepath.Join(t.TempDir(), "a.png")
+		f, _ := os.Create(p)
+		png.Encode(f, image.NewGray(image.Rect(0, 0, c.w, c.h)))
+		f.Close()
+		if got := artShape(p, c.id) == nil; got != c.ok {
+			t.Errorf("%s %dx%d: %v", c.id, c.w, c.h, got)
+		}
 	}
 }

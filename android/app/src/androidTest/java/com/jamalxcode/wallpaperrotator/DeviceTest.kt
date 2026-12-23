@@ -72,6 +72,31 @@ class DeviceTest {
         }
     }
 
+    /** A square painting on the cover screen: larger than its full width would allow, not cut by more than a third. */
+    @Test fun paintingsFillMostOfTheCover() {
+        val f = File(app.cacheDir, "test-art.png")
+        val b = Bitmap.createBitmap(1500, 1500, Bitmap.Config.ARGB_8888)
+        b.eraseColor(Color.rgb(200, 180, 90))
+        f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val r = Framing.render(f.path, "matte", 1080, 2520, false)
+        val rows = (0 until 2520).count { Color.red(r.getPixel(540, it)) > 190 } // the blurred copy is darker
+        assertEquals(1080 / Framing.MATTE_KEEPS, rows.toFloat(), 4f)
+    }
+
+    @Test fun savesToTheGalleryOnce() {
+        val f = File(app.cacheDir, "${System.nanoTime()}-test.jpg")
+        picture(1500, 1500).copyTo(f, true)
+        val p = Picture(f.path, "Test: a/b “picture”", "", "", "", "", "fill")
+        assertTrue(Gallery.save(app, p))
+        assertTrue(!Gallery.save(app, p))
+        val n = app.contentResolver.delete(
+            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "${android.provider.MediaStore.Images.Media.DISPLAY_NAME} LIKE ?", arrayOf("Test%${f.name.substringBefore('-')}%"),
+        )
+        assertEquals(1, n)
+        f.delete()
+    }
+
     /** Middle and subject crops side by side, for looking at: pictures in files/look. */
     @Test fun cropSheet() {
         val files = File(app.filesDir, "look").listFiles()?.sorted()?.take(24) ?: return

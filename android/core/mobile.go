@@ -101,6 +101,9 @@ func Start(dir, tempDir string, h Host) error {
 	}
 	e.fetcher = NewFetcher(loadIDSet(seenPath, seenLimit), loadIDSet(bannedPath, 0), loadHashSet(looksPath, 2000))
 	e.fetcher.check = func(path string, img Image) error {
+		if err := artShape(path, img.ID); err != nil {
+			return err
+		}
 		var r VisionResult
 		if n, _ := fmt.Sscan(h.Look(path), &r.HumanArea, &r.Swimsuit, &r.Skull); n != 3 {
 			return fmt.Errorf("%w: couldn't be checked for people", errUnsuitable)
@@ -174,7 +177,7 @@ func frameFor(id string) string {
 	switch prefix, _, _ := strings.Cut(id, ":"); prefix {
 	case "goes19", "epic":
 		return "whole"
-	case "apod", "met", "aic", "cma", "si":
+	case "met", "aic", "cma", "si":
 		return "matte"
 	}
 	return "fill"

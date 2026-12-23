@@ -101,10 +101,9 @@ It needs Android 12 or later on a 64-bit phone, and its layouts are sized for fo
 1. On a Samsung phone, turn off **Settings → Security and privacy → Auto Blocker** (it blocks every app from
    outside the Play Store and Galaxy Store). You can turn it back on after installing.
 2. Open the downloaded file on the phone, and allow your browser or My Files to install apps when asked.
-3. In the app, tap **Set as live wallpaper**, then **Add the info box widget**. If your phone keeps separate
-   home screens for the cover and the inside, add the widget on each.
-4. Tap **App battery settings → Battery → Unrestricted**, or the phone may put the app to sleep and stop the
-   changes.
+3. Open the app. It fetches a picture and walks you through three steps: the live wallpaper, the info box widget,
+   and permission to run in the background, without which the phone may put the app to sleep and stop the changes.
+   If your phone keeps separate home screens for the cover and the inside, add the widget on each.
 
 To update, download the new version and open it; your settings stay. The app tells you when there is one.
 
@@ -114,16 +113,19 @@ around them is written for Android, in [`android/`](android).
 
 - **Pictures that suit a phone:** tall and squarish pictures come first, since a wide photo loses about two thirds
   of itself on the cover screen. Crops are placed around what stands out in the picture, not always its middle.
-- **Folding:** each screen gets its own crop of the same picture, redrawn as you fold or unfold. A painting that
-  would lose more than 40% on the tall cover screen is shown whole over a blurred copy instead.
+- **Folding:** each screen gets its own crop of the same picture, redrawn as you fold or unfold. A painting
+  that would lose too much is shown at least two thirds whole, over a blurred copy, and museum pieces much wider
+  than they are tall are skipped.
 - **The info box is a widget** that changes with its size: only 📺 📻 🔥 📰, then the time and weather, then
   world clocks, markets and the calendar. Tap a market to open its TradingView chart.
 - **Changes every 15 minutes to once a day** (hourly at first; Android allows no less than 15 minutes), on Wi-Fi
   only unless you say otherwise. The widget's weather and prices refresh every 30 minutes; tap ⟳ for now.
 - **Light on storage:** only the last 5 pictures stay on the phone, the current one included, in the app's
-  private folder (never in your Gallery). Older ones are deleted at each change.
+  private folder (in your Gallery only if you save one). Older ones are deleted at each change.
 - **No full-resolution downloads:** the app asks for a screen-sized copy wherever the source offers one, refuses
   files over 6 MB, and stores each picture no taller than the Fold's cover screen (2,520 px).
+- **Save to Gallery** copies the current picture, at the size it was downloaded for the phone, to the album
+  *Wallpaper Rotator*. It stays there until you delete it.
 - **A failed change is tried again** after 2, 5, 15 and 30 minutes instead of waiting for the next turn.
 - **Update notice:** once a day the app asks GitHub for the newest version, and says so in its window and on the
   widget when there is one. You download and open it yourself.
@@ -131,7 +133,7 @@ around them is written for Android, in [`android/`](android).
 - **Image check on the phone:** Google's ML Kit looks for people and swimwear, using models inside the app.
   Pictures aren't sent anywhere, and one that can't be checked is skipped. It doesn't recognise skulls; the word
   filters handle those. The check runs in a process of its own that ends after each change, to free its memory.
-- **Not there:** recent-pictures grid, Save to Pictures, Keep Screen On, and installing updates by itself.
+- **Not there:** recent-pictures grid, Keep Screen On, and installing updates by itself.
 
 ## Using it
 The app's window opens whenever you start the app yourself (Finder, Launchpad, Spotlight) or click

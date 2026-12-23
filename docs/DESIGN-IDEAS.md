@@ -265,9 +265,8 @@ library update can't break them silently.
 - **Pan on Samsung's launcher (S):** wide photos shift as you swipe between pages where the launcher reports it.
 
 ## Android: still open after the critique (December 2026)
-- **Save to Gallery (S):** only 5 pictures are kept, so a favourite is soon gone.
-- **Guided setup (M):** wallpaper, widget and battery setting as steps, not separate buttons.
-- **A more modern look (M):** Material buttons, with Next as the main one.
+- **Different pictures for each screen (M):** a tall one for the cover, a squarer one inside.
+- **Smarter crops (M):** crops follow what stands out, not what the subject is; one chose reeds over a sunset.
 - **Change on unlock, on unfolding or on a double tap (S).**
 - **Choose your own markets (M).**
 - **A real Fold:** how One UI treats the lock and cover screens and sleeping apps is untested.
