@@ -254,3 +254,12 @@ library update can't break them silently.
   make changes safer.
 - **Notarisation:** needs a paid Apple Developer account; without it, new users see a Gatekeeper
   warning on first open.
+
+## Android
+- **Date old prices on Mac and Windows too (S):** the box shows only the time of the figures, even when they're
+  days old. The Android widget already shows the date.
+- **Try it on a real Fold (S):** whether One UI allows a live wallpaper on the lock and cover screens, and how its
+  launcher sizes the widget.
+- **Recent pictures and Save to Pictures (M):** the Mac's grid, and saving to the phone's gallery.
+- **Offer updates in the app (M):** say when there's a new version instead of only linking to the release page.
+- **Pan on Samsung's launcher (S):** wide photos shift as you swipe between pages where the launcher reports it.

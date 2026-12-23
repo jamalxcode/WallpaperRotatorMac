@@ -1,0 +1,24 @@
+<resources>
+    <bool name="light">true</bool>
+    <color name="panel">#66121317</color>
+    <color name="secondary">#E6FFFFFF</color>
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowLightStatusBar">@bool/light</item>
+        <item name="android:windowLightNavigationBar">@bool/light</item>
+    </style>
+    <!-- Outlined in dark so it reads on bright pictures too, like the desktop box. -->
+    <style name="W">
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:shadowColor">#E6000000</item>
+        <item name="android:shadowRadius">5</item>
+        <item name="android:shadowDy">1</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+    <style name="W.Small"><item name="android:textColor">@color/secondary</item><item name="android:textSize">12dp</item></style>
+    <style name="W.City"><item name="android:textColor">@color/secondary</item><item name="android:textSize">10.5dp</item><item name="android:letterSpacing">0.04</item></style>
+    <style name="W.Clock"><item name="android:textSize">17dp</item><item name="android:fontFamily">sans-serif-medium</item></style>
+</resources>

@@ -1,6 +1,6 @@
 name: Release
-# Push a tag like v1.2.0 to build the Mac app and the Windows program and
-# attach both to a GitHub Release.
+# Push a tag like v1.2.0 to build the Mac app, the Windows program and the
+# Android app and attach them to a GitHub Release.
 on:
   push:
     tags: ["v*"]
@@ -49,8 +49,50 @@ jobs:
           name: windows
           path: build/WallpaperRotator-Windows-*.zip
 
+  # Needs the secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD: phones only
+  # accept an update signed with the same key. Without them, or if this job fails, the
+  # Mac and Windows downloads are still published.
+  android:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - name: Check for the signing key
+        if: env.KEY == ''
+        run: echo "::error::No Android signing key in the repository's secrets" && exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: android/core/go.mod
+          cache-dependency-path: android/core/go.sum
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Build and test the shared core
+        run: |
+          android/build-core.sh
+          cd android/build/core && go test ./...
+      - name: Build the signed app
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          export ANDROID_KEYSTORE="$RUNNER_TEMP/release.jks"
+          echo "$KEY" | base64 -d > "$ANDROID_KEYSTORE"
+          cd android
+          ./gradlew -q assembleRelease -PappVersion="${GITHUB_REF_NAME#v}"
+          cp app/build/outputs/apk/release/app-release.apk WallpaperRotator-Android.apk
+          "$ANDROID_HOME"/build-tools/35.0.0/apksigner verify WallpaperRotator-Android.apk
+          rm "$ANDROID_KEYSTORE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: android/WallpaperRotator-Android.apk
+
   publish:
-    needs: [mac, windows]
+    needs: [mac, windows, android]
+    if: ${{ !cancelled() && needs.mac.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,16 +110,20 @@ jobs:
           cp WallpaperRotator-Windows-*.zip WallpaperRotator-Windows.zip
           cp $(ls WallpaperRotator-*.zip | grep -v Windows | head -1) WallpaperRotator.zip
           # Checksums the app's updater checks before installing anything.
-          sha256sum *.zip > SHA256SUMS.txt
+          shopt -s nullglob
+          FILES=(*.zip *.apk) # no .apk if the Android job failed
+          sha256sum "${FILES[@]}" > SHA256SUMS.txt
           # GitHub's API sometimes answers 500; try a few times.
           for i in 1 2 3; do
             gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && gh release delete "$GITHUB_REF_NAME" --yes
-            gh release create "$GITHUB_REF_NAME" *.zip SHA256SUMS.txt \
+            gh release create "$GITHUB_REF_NAME" "${FILES[@]}" SHA256SUMS.txt \
             --title "Wallpaper Rotator ${GITHUB_REF_NAME#v}" \
             --generate-notes \
             --notes "**Mac:** download **WallpaperRotator.zip**, unzip it and drag **WallpaperRotator.app** to Applications. It isn't notarized by Apple, so the first time macOS blocks it: go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. Requires macOS 13 or later (Apple silicon or Intel).
 
-          **Windows:** download **WallpaperRotator-Windows.zip**, unzip it, put **WallpaperRotator.exe** somewhere permanent and open it. It isn't code-signed, so SmartScreen may warn: click **More info → Run anyway**. Requires Windows 10 or 11." && exit 0
+          **Windows:** download **WallpaperRotator-Windows.zip**, unzip it, put **WallpaperRotator.exe** somewhere permanent and open it. It isn't code-signed, so SmartScreen may warn: click **More info → Run anyway**. Requires Windows 10 or 11.
+
+          **Android:** download **WallpaperRotator-Android.apk** on the phone and open it, allowing your browser to install apps when asked. On Samsung phones, turn off **Settings → Security and privacy → Auto Blocker** first; you can turn it back on afterwards. Requires Android 12 or later." && exit 0
             sleep 20
           done
           exit 1

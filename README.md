@@ -1,9 +1,10 @@
 <p align="center"><img src="assets/icon.png" width="160" alt="Wallpaper Rotator icon"></p>
 
-<h1 align="center">Wallpaper Rotator for Mac and Windows</h1>
+<h1 align="center">Wallpaper Rotator for Mac, Windows and Android</h1>
 
 <p align="center">
-A tiny menu-bar (Mac) and system-tray (Windows) app that changes your desktop wallpaper every few minutes with
+A tiny menu-bar (Mac) and system-tray (Windows) app, and a live wallpaper with a widget (Android, made for folding phones),
+that changes your wallpaper through the day with
 <b>public-domain</b> pictures: nebulae and Earth from orbit, wildlife and national parks,
 landscape paintings from museum collections, and optionally art from DeviantArt.
 </p>
@@ -89,6 +90,41 @@ only the parts that talk to the system are Windows-specific.
 - **Files** live in `%LOCALAPPDATA%\WallpaperRotator` (settings, history, recent pictures and the log,
   `WallpaperRotator.log`). Saved pictures go to `Pictures\Wallpapers`.
 - **Updates** download `WallpaperRotator-Windows.zip`, swap in the new program and restart.
+
+### Android
+<!-- When v1.16.0 is out, replace the next paragraph's first sentence with the link:
+**[⬇ Download Wallpaper Rotator for Android](https://github.com/jamalxcode/WallpaperRotatorMac/releases/latest/download/WallpaperRotator-Android.apk)** -->
+**The Android download arrives with v1.16.0** as `WallpaperRotator-Android.apk` on the
+[latest release page](https://github.com/jamalxcode/WallpaperRotatorMac/releases/latest). It needs Android 12 or
+later on a 64-bit phone, and its layouts are sized for folding phones such as the Galaxy Z Fold 7 and Fold 8.
+
+<p align="center"><img src="assets/android-widget.png" width="600" alt="The info box widget: time, links, weather, world clocks, calendar and markets"></p>
+
+1. On a Samsung phone, turn off **Settings → Security and privacy → Auto Blocker** (it blocks every app from
+   outside the Play Store and Galaxy Store). You can turn it back on after installing.
+2. Open the downloaded file on the phone, and allow your browser or My Files to install apps when asked.
+3. In the app, tap **Set as live wallpaper**, then **Add the info box widget**. If your phone keeps separate
+   home screens for the cover and the inside, add the widget on each.
+4. Tap **App battery settings → Battery → Unrestricted**, or the phone may put the app to sleep and stop the
+   changes.
+
+To update, download the new version and open it; your settings stay. (**Look for updates** in the app opens the
+release page.)
+
+#### How the Android version differs
+The sources, word filters, repeat checks, weather and prices are the same code as on Mac and Windows; the app
+around them is written for Android, in [`android/`](android).
+
+- **Folding:** each screen gets its own crop of the same picture, redrawn as you fold or unfold. A painting that
+  would lose more than 40% on the tall cover screen is shown whole over a blurred copy instead.
+- **The info box is a widget** that changes with its size: only 📺 📻 🔥 📰, then the time and weather, then
+  world clocks, markets and the calendar. Tap a market to open its TradingView chart.
+- **Changes every 15 minutes to once a day** (hourly at first; Android allows no less than 15 minutes), on Wi-Fi
+  only unless you say otherwise. The widget's weather and prices refresh every 30 minutes; tap ⟳ for now.
+- **Next wallpaper** is on the widget and can be added to Quick Settings.
+- **Image check on the phone:** Google's ML Kit looks for people and swimwear, using models inside the app.
+  Pictures aren't sent anywhere. It doesn't recognise skulls; the word filters handle those.
+- **Not there:** recent-pictures grid, Save to Pictures, Keep Screen On, and installing updates by itself.
 
 ## Using it
 The app's window opens whenever you start the app yourself (Finder, Launchpad, Spotlight) or click
@@ -300,9 +336,17 @@ make release                                    # universal app + zip in build/
 go run . --once --dry --source Wildlife         # fetch one picture without setting it
 go run . --check some.jpg                       # run the on-device image check on a file
 ```
-GitHub Actions runs the tests, a universal Mac build and a Windows build on every push and pull
+GitHub Actions runs the tests, a universal Mac build, a Windows build and an Android build on every push and pull
 request. Work goes straight to `main`; pushing a tag like `v1.12.0` publishes a release with the
-zipped Mac app and Windows program, which **Check for Updates…** then offers to everyone.
+zipped Mac app, the Windows program and the Android app; on Mac and Windows **Check for Updates…** then offers it to everyone.
+
+For Android you need the Android SDK (platform 35), its NDK and a JDK 17:
+```bash
+export ANDROID_HOME=~/Library/Android/sdk
+android/build-core.sh                             # the shared Go code, as app/libs/core.aar
+cd android && ./gradlew assembleDebug             # the app
+./gradlew connectedDebugAndroidTest               # tests, on a connected phone or emulator
+```
 
 | File | Role |
 |---|---|
@@ -325,6 +369,8 @@ zipped Mac app and Windows program, which **Check for Updates…** then offers t
 | `filter.go` | Word filters |
 | `platform_darwin.m/.h/.go` | macOS APIs: wallpaper, Spaces, lock/sleep/power/network monitor, login item (`SMAppService`), Keychain, Vision, small image copies (ImageIO) |
 | `settings_darwin.m/.h/.go` | Native window (tabs), app menus, Dock menu, alerts, the Recent grid view |
+| `android/core/` | What the shared Go code needs on Android, and the functions the app calls |
+| `android/app/` | The Android app (Kotlin): live wallpaper, framing per screen, widget, schedule, settings |
 | `assets/icon.png` | App icon (`make` builds `AppIcon.icns` from it; `tools/mkresources` the Windows icon) |
 | `win32_windows.go` | Win32 and COM bindings (no cgo) |
 | `platform_windows.go` | Wallpaper per monitor, lock/display/energy-saver/metered-network monitor, Run-key start at sign-in |

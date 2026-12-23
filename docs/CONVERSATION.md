@@ -280,3 +280,13 @@ Each of v1.6.6, v1.7.0, v1.9.0 and v1.9.2 was followed by "update the README, de
   name the old picture, so the info box measured the wrong one. Go now passes the file it set.
 - **Check a data file's size before polling it.** heat's rates.json is ~220 KB; read every 10 minutes it
   would cost ~32 MB a day for figures that change daily, so the box keeps it for an hour.
+- **The Android version (23 December 2026).** Asked for "a new version" that keeps the Mac and PC ones and
+  works on the Fold 7 and Fold 8. The shared Go files are copied into the build unchanged, so there is one set of
+  sources and filters; only files that touch the system were written anew. Tested on an emulator with the Fold 7's
+  two screen sizes, not yet on a real Samsung.
+- **Render every widget size, not just the one on screen.** The market rows were cut off at four of the first
+  sizes; a test now fails on any clipped or shortened text.
+- **Run the release build, not only the debug one.** Code shrinking made the release version crash at start
+  while the debug version worked.
+- **A time without a day can hide old data.** heat.sala.company had stopped updating on 19 December, and the box
+  still said "Prices 9:57 AM". The Android widget shows the date once prices aren't from today.

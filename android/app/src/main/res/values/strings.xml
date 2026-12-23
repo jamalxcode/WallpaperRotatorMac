@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Wallpaper Rotator</string>
+    <string name="author">jamalxcode</string>
+    <string name="wallpaper_description">Space, nature and art from public-domain collections, changing through the day.</string>
+    <string name="widget_name">Info box</string>
+    <string name="widget_description">Time, weather, world clocks, calendar, markets and the sala.company links.</string>
+    <string name="next_wallpaper">Next wallpaper</string>
+    <string name="refresh">Refresh prices and weather</string>
+    <string name="video">Video</string>
+    <string name="radio">Radio</string>
+    <string name="heat">Heat</string>
+    <string name="news">News</string>
+    <string name="calendar">Calendar</string>
+</resources>

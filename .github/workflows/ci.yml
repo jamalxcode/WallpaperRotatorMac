@@ -50,3 +50,27 @@ jobs:
           name: window-snapshots
           path: snapshots/
           if-no-files-found: ignore
+
+  android:
+    runs-on: ubuntu-latest # has the Android SDK and NDK
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: android/core/go.mod
+          cache-dependency-path: android/core/go.sum
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Build and test the shared core
+        run: |
+          android/build-core.sh
+          cd android/build/core && go test ./...
+      - name: Build the app
+        run: cd android && ./gradlew -q assembleDebug assembleDebugAndroidTest lintDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-test-build
+          path: android/app/build/outputs/apk/debug/app-debug.apk
