@@ -3,12 +3,14 @@ package core
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
 	"net/url"
 	"regexp"
 	"strings"
 )
 
-// Pictures arrive at the size a phone's screen needs, not at full resolution.
+// Pictures suit a phone: tall or squarish ones first, since a wide photo loses
+// two thirds of itself on the cover screen. They arrive at the size a phone's screen needs, not at full resolution.
 
 const (
 	screenHeight = 2520 // the Fold's cover screen, its taller one
@@ -18,18 +20,59 @@ const (
 	phoneMaxDownload = 6 << 20
 )
 
+// suitPhone sets the shapes and sizes the shared sources look for.
+func suitPhone() {
+	minAspect, maxAspect, minSide = 0.45, 1.9, 1080
+	openverseAspect = "tall,square"
+	maxDownload = phoneMaxDownload
+}
+
+// wide: a picture that loses much of itself on both of a folding phone's screens.
+// Unknown sizes count as fine.
+func wide(i Image) bool {
+	return i.Height > 0 && float64(i.Width)/float64(i.Height) > 1.2 && !i.Letterbox
+}
+
+// tallFirst drops all but a few of the wide pictures when a search found enough
+// others: one wide picture for every two that suit the screens.
+func tallFirst(imgs []Image) []Image {
+	tall := 0
+	for _, i := range imgs {
+		if !wide(i) {
+			tall++
+		}
+	}
+	room := max(tall/2, 3-tall)
+	if tall == 0 {
+		return imgs
+	}
+	var out []Image
+	for _, k := range rand.Perm(len(imgs)) {
+		if wide(imgs[k]) {
+			if room <= 0 {
+				continue
+			}
+			room--
+		}
+		out = append(out, imgs[k])
+	}
+	return out
+}
+
 // screenSized is a source whose download links ask for screen-sized copies.
 type screenSized struct{ Source }
 
 func (s screenSized) Candidates(ctx context.Context) ([]Image, error) {
 	imgs, err := s.Source.Candidates(ctx)
+	imgs = tallFirst(imgs)
 	for i := range imgs {
+		w, h := imgs[i].Width, imgs[i].Height
 		if urls := imgs[i].urls; urls != nil {
 			imgs[i].urls = func(ctx context.Context) ([]string, error) {
 				us, err := urls(ctx)
 				var out []string
 				for _, u := range us {
-					if small := screenCopy(u); small != "" {
+					if small := screenCopy(u, w, h); small != "" {
 						out = append(out, small)
 					}
 				}
@@ -42,17 +85,26 @@ func (s screenSized) Candidates(ctx context.Context) ([]Image, error) {
 
 var (
 	apodOriginal    = regexp.MustCompile(`^https://assets\.science\.nasa\.gov/content/dam/(science/cds/apod/.+)$`)
-	commonsOriginal = regexp.MustCompile(`^https://upload\.wikimedia\.org/wikipedia/commons/([0-9a-f]/[0-9a-f]{2})/([^/?]+)$`)
+	commonsOriginal = regexp.MustCompile(`^https://upload\.wikimedia\.org/wikipedia/commons/([0-9a-f]/[0-9a-f]{2})/([^/?]+)(?:\?.*)?$`)
 )
 
 // screenCopy is the link to a screen-sized copy of a picture, "" if its server
-// doesn't make one. The original stays as the second choice, up to phoneMaxDownload.
-func screenCopy(u string) string {
+// doesn't make one. w and h are the original's size, 0 if unknown. The original stays as the second choice, up to phoneMaxDownload.
+func screenCopy(u string, w, h int) string {
 	if m := apodOriginal.FindStringSubmatch(u); m != nil {
 		return fmt.Sprintf("https://assets.science.nasa.gov/dynamicimage/assets/%s?w=%d&h=%d&fit=clip", m[1], screenWidth, screenHeight)
 	}
-	if m := commonsOriginal.FindStringSubmatch(u); m != nil { // found through Openverse
-		return fmt.Sprintf("https://upload.wikimedia.org/wikipedia/commons/thumb/%s/%s/3840px-%s", m[1], m[2], m[2])
+	if m := commonsOriginal.FindStringSubmatch(u); m != nil {
+		size := 3840
+		for _, s := range []int{1920, 1280} { // the only smaller widths Commons makes that are of use
+			if w > 0 && s*h/w >= 1900 {
+				size = s
+			}
+		}
+		if w > 0 && w <= size {
+			return "" // it won't enlarge
+		}
+		return fmt.Sprintf("https://upload.wikimedia.org/wikipedia/commons/thumb/%s/%s/%dpx-%s", m[1], m[2], size, m[2])
 	}
 	if p, err := url.Parse(u); err == nil && p.Host == "ids.si.edu" && p.Query().Get("id") != "" {
 		id := strings.TrimSuffix(p.Query().Get("id"), ".jpg")

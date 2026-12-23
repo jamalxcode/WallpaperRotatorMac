@@ -132,6 +132,7 @@ class InfoWidget : AppWidgetProvider() {
             v.setTextViewText(
                 R.id.picture,
                 if (Rotator.busy) "Finding a new picture…"
+                else if (Rotator.update().isNotEmpty()) "⬆ Version ${Rotator.update()} is ready: tap to get it"
                 else pic?.let { p -> listOf(p.title, p.credit, p.source).filter { it.isNotBlank() }.distinct().joinToString(" · ") } ?: "",
             )
             if (id == R.layout.widget_medium) return v

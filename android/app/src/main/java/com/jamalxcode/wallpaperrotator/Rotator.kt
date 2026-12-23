@@ -26,6 +26,7 @@ object Rotator {
     const val TAG = "WallpaperRotator"
     private lateinit var app: Context
     private var started = false
+    private val host by lazy { PhoneHost(app) }
     private val main = Handler(Looper.getMainLooper())
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
 
@@ -47,7 +48,7 @@ object Rotator {
     @Synchronized
     fun start() {
         if (!started) {
-            Core.start(app.filesDir.path, app.cacheDir.path, PhoneHost(app))
+            Core.start(app.filesDir.path, app.cacheDir.path, host)
             started = true
         }
         val f = LocalePreferences.getTemperatureUnit() == LocalePreferences.TemperatureUnit.FAHRENHEIT
@@ -65,20 +66,21 @@ object Rotator {
         )
     }
 
-    /** Finds a new picture; blocks for up to a few minutes. */
+    /** Finds a new picture; blocks for up to a few minutes. False: try again soon. */
     fun next(): Boolean {
         start()
         busy = true
         changed()
         try {
-            Core.next()
+            val fresh = Core.next()
             problem = ""
-            return true
+            return fresh
         } catch (e: Exception) {
             Log.w(TAG, "next: ${e.message}")
             problem = e.message ?: "Couldn't fetch a picture"
             return false
         } finally {
+            host.done()
             busy = false
             changed()
         }
@@ -87,6 +89,26 @@ object Rotator {
     fun previous() = background.execute {
         start()
         if (Core.previous()) changed()
+    }
+
+    /** The version waiting to be installed, or "". */
+    fun update(): String {
+        val found = prefs.getString("update", "") ?: ""
+        return if (Core.newer(found, app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "")) found else ""
+    }
+
+    /** Asks GitHub for the newest version, once a day. Not on the main thread. */
+    fun checkForUpdate() {
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("updateChecked", 0) in 0 until 24 * 3600_000L) return
+        try {
+            val v = Core.latestVersion()
+            prefs.edit().putLong("updateChecked", now).putString("update", v).apply()
+            if (update().isNotEmpty()) changed()
+        } catch (e: Exception) {
+            Log.w(TAG, "update check: ${e.message}")
+            prefs.edit().putLong("updateChecked", now - 23 * 3600_000L).apply() // again in an hour
+        }
     }
 
     fun onChange(l: () -> Unit) { listeners += l }

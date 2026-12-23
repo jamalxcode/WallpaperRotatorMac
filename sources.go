@@ -40,8 +40,10 @@ type Image struct {
 	Source  string
 	Kind    string // KindSpace, KindNature, KindPhoto or KindArt (affects safety checks)
 	Desc    string // a description, when the source has one (shown in the window)
-	Probe   bool   // check size with a partial download first (source gives no dimensions)
-	Preview string // small copy (~500px), checked before the full download; "" = none
+	// Width and Height of the original, 0 when the source doesn't say.
+	Width, Height int
+	Probe         bool   // check size with a partial download first (source gives no dimensions)
+	Preview       string // small copy (~500px), checked before the full download; "" = none
 	// Headers are sent with the download (some image servers ask for one).
 	Headers map[string]string
 	// Letterbox: any shape is fine; the picture is centred on a black, screen-shaped
@@ -151,6 +153,7 @@ func (NASA) Candidates(ctx context.Context) ([]Image, error) {
 					title = t
 				}
 			}
+			w, h := nasaSize(it.Links)
 			credit := "NASA"
 			if d.Center != "" {
 				credit = "NASA " + d.Center
@@ -163,6 +166,8 @@ func (NASA) Candidates(ctx context.Context) ([]Image, error) {
 				Source:  "NASA",
 				Kind:    KindSpace,
 				Desc:    d.Description,
+				Width:   w,
+				Height:  h,
 				Probe:   true,
 				Preview: nasaPreview(it.Links),
 				urls:    func(ctx context.Context) ([]string, error) { return nasaAssetURLs(ctx, id) },
@@ -188,12 +193,18 @@ type nasaLink struct {
 // nasaWrongShape reports whether the search says the original is too small or
 // the wrong shape. Unknown sizes pass (the probe decides).
 func nasaWrongShape(links []nasaLink) bool {
+	w, h := nasaSize(links)
+	return w > 0 && !goodShape(w, h)
+}
+
+// nasaSize is the original's size, 0 if the search doesn't say.
+func nasaSize(links []nasaLink) (w, h int) {
 	for _, l := range links {
 		if l.Rel == "canonical" && l.Width > 0 && l.Height > 0 {
-			return !goodShape(l.Width, l.Height)
+			return l.Width, l.Height
 		}
 	}
-	return false
+	return 0, 0
 }
 
 // nasaPreview picks the search result's small copy (~thumb.jpg), so the shape,
@@ -398,6 +409,8 @@ func commonsQuery(ctx context.Context, q url.Values, source string, reject func(
 		}
 		urls = append(urls, ii.URL)
 		out = append(out, Image{
+			Width:   ii.Width,
+			Height:  ii.Height,
 			Preview: commonsPreview(ii.ThumbURL),
 			ID:      "commons:" + p.Title,
 			Title:   title,

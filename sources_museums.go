@@ -93,6 +93,8 @@ func (ClevelandArt) Candidates(ctx context.Context) ([]Image, error) {
 				Source:  "Cleveland Museum of Art",
 				Kind:    KindArt,
 				Desc:    a.Description,
+				Width:   w,
+				Height:  h,
 				urls:    func(context.Context) ([]string, error) { return []string{u}, nil },
 			})
 		}
@@ -206,6 +208,8 @@ func (s Smithsonian) Candidates(ctx context.Context) ([]Image, error) {
 			}
 		}
 		out = append(out, Image{
+			Width:   w,
+			Height:  h,
 			Preview: smithsonianPreview(jpg),
 			ID:      "si:" + jpg,
 			Title:   row.Title,

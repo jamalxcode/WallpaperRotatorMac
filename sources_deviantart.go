@@ -163,6 +163,8 @@ func (d DeviantArt) Candidates(ctx context.Context) ([]Image, error) {
 				preview = dv.Preview.Src
 			}
 			out = append(out, Image{
+				Width:   dv.Content.Width,
+				Height:  dv.Content.Height,
 				Preview: preview,
 				ID:      "da:" + dv.DeviationID,
 				Title:   dv.Title,

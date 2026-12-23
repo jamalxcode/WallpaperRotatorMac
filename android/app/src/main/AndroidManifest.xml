@@ -52,6 +52,8 @@
             </intent-filter>
         </service>
 
+        <service android:name=".LookService" android:exported="false" android:process=":look" />
+
         <receiver android:name=".InfoWidget" android:exported="true" android:label="@string/widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

@@ -22,11 +22,16 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** What the Go core asks the phone to do: decode pictures and look for people in them. */
-class PhoneHost(private val context: Context) : Host {
+class PhoneHost(context: Context) : Host {
+    private val looker = Looker(context)
+
+    /** Ends the picture-checking process; call after each change. */
+    fun done() = looker.close()
 
     override fun shrink(path: String, out: String, maxPx: Long): Boolean = try {
         val b = decode(File(path), maxPx.toInt())
         File(out).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        b.recycle()
         true
     } catch (e: Throwable) { // a damaged file, or too big for memory
         Log.w(Rotator.TAG, "shrink: $e")
@@ -43,20 +48,14 @@ class PhoneHost(private val context: Context) : Host {
             val b = decode(File(path), (max(o.outWidth, o.outHeight) * scale).roundToInt())
             val tmp = File("$path.fit")
             tmp.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            b.recycle()
             if (tmp.length() >= File(path).length() || !tmp.renameTo(File(path))) tmp.delete()
         } catch (e: Throwable) {
             Log.w(Rotator.TAG, "fit: $e")
         }
     }
 
-    override fun look(path: String): String = try {
-        val b = decode(File(path), 1024)
-        val r = look(b)
-        String.format(Locale.ROOT, "%.3f %.3f %.3f", r.people, r.swimwear, r.skull)
-    } catch (e: Throwable) {
-        Log.w(Rotator.TAG, "look: $e")
-        ""
-    }
+    override fun look(path: String): String = looker.look(path)
 
     data class Seen(val people: Float, val swimwear: Float, val skull: Float, val notes: String)
 
@@ -73,6 +72,15 @@ class PhoneHost(private val context: Context) : Host {
                     max(1, (info.size.height.toLong() * maxPx / long).toInt()),
                 )
             }
+
+        /** The check's numbers for the Go core, "" if it failed. */
+        fun lookAt(path: String): String = try {
+            val r = look(decode(File(path), 1024))
+            String.format(Locale.ROOT, "%.3f %.3f %.3f", r.people, r.swimwear, r.skull)
+        } catch (e: Throwable) {
+            Log.w(Rotator.TAG, "look: $e")
+            ""
+        }
 
         /** Everything runs on the phone; the models are part of the app. */
         fun look(b: Bitmap): Seen {

@@ -263,3 +263,11 @@ library update can't break them silently.
 - **Recent pictures and Save to Pictures (M):** the Mac's grid, and saving to the phone's gallery.
 - **Offer updates in the app (M):** say when there's a new version instead of only linking to the release page.
 - **Pan on Samsung's launcher (S):** wide photos shift as you swipe between pages where the launcher reports it.
+
+## Android: still open after the critique (December 2026)
+- **Save to Gallery (S):** only 5 pictures are kept, so a favourite is soon gone.
+- **Guided setup (M):** wallpaper, widget and battery setting as steps, not separate buttons.
+- **A more modern look (M):** Material buttons, with Next as the main one.
+- **Change on unlock, on unfolding or on a double tap (S).**
+- **Choose your own markets (M).**
+- **A real Fold:** how One UI treats the lock and cover screens and sleeping apps is untested.

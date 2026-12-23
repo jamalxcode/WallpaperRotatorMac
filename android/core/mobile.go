@@ -103,7 +103,7 @@ func Start(dir, tempDir string, h Host) error {
 	e.fetcher.check = func(path string, img Image) error {
 		var r VisionResult
 		if n, _ := fmt.Sscan(h.Look(path), &r.HumanArea, &r.Swimsuit, &r.Skull); n != 3 {
-			return nil // couldn't look: rely on the other filters, like the Mac
+			return fmt.Errorf("%w: couldn't be checked for people", errUnsuitable)
 		}
 		return visionVerdict(img.Kind, r)
 	}
@@ -117,7 +117,7 @@ func Start(dir, tempDir string, h Host) error {
 	for i, s := range e.sources {
 		e.sources[i] = screenSized{s}
 	}
-	maxDownload = phoneMaxDownload
+	suitPhone()
 	if items := e.history.All(); len(items) > 0 {
 		e.current = items[len(items)-1]
 	}
@@ -201,14 +201,14 @@ func Current() string {
 }
 
 // Next finds and downloads a new picture (or, offline, goes back to one already
-// on the phone). It takes a few seconds to a few minutes.
-func Next() (err error) {
+// on the phone; fresh is then false). It takes a few seconds to a few minutes.
+func Next() (fresh bool, err error) {
 	e := eng
 	if e == nil {
-		return errNotStarted
+		return false, errNotStarted
 	}
 	if !e.busy.TryLock() {
-		return nil // already changing
+		return true, nil // already changing
 	}
 	defer e.busy.Unlock()
 	defer debug.FreeOSMemory()
@@ -234,16 +234,16 @@ func Next() (err error) {
 	if err != nil {
 		log.Print("change: ", err)
 		if !isNetworkError(err) && !errors.Is(err, errSourcesResting) && !errors.Is(err, errNothingNew) {
-			return err
+			return false, err
 		}
 		s, ok := offlinePick(e.history.All(), savedDir, cur.Path, rand.New(rand.NewPCG(rand.Uint64(), 1)))
 		if !ok {
-			return err
+			return false, err
 		}
 		e.mu.Lock()
 		e.current = s
 		e.mu.Unlock()
-		return nil
+		return false, nil
 	}
 	host.Fit(path)
 	s := Shown{ID: img.ID, Title: img.Title, Credit: img.Credit, PageURL: img.PageURL, Source: img.Source,
@@ -254,7 +254,7 @@ func Next() (err error) {
 	e.mu.Unlock()
 	e.history.Push(s)
 	keepLast(e.history, cacheDir, picturesKept)
-	return nil
+	return true, nil
 }
 
 // Previous goes back one picture; false if there's none.

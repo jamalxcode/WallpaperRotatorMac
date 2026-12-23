@@ -106,13 +106,14 @@ It needs Android 12 or later on a 64-bit phone, and its layouts are sized for fo
 4. Tap **App battery settings → Battery → Unrestricted**, or the phone may put the app to sleep and stop the
    changes.
 
-To update, download the new version and open it; your settings stay. (**Look for updates** in the app opens the
-release page.)
+To update, download the new version and open it; your settings stay. The app tells you when there is one.
 
 #### How the Android version differs
 The sources, word filters, repeat checks, weather and prices are the same code as on Mac and Windows; the app
 around them is written for Android, in [`android/`](android).
 
+- **Pictures that suit a phone:** tall and squarish pictures come first, since a wide photo loses about two thirds
+  of itself on the cover screen. Crops are placed around what stands out in the picture, not always its middle.
 - **Folding:** each screen gets its own crop of the same picture, redrawn as you fold or unfold. A painting that
   would lose more than 40% on the tall cover screen is shown whole over a blurred copy instead.
 - **The info box is a widget** that changes with its size: only 📺 📻 🔥 📰, then the time and weather, then
@@ -123,9 +124,13 @@ around them is written for Android, in [`android/`](android).
   private folder (never in your Gallery). Older ones are deleted at each change.
 - **No full-resolution downloads:** the app asks for a screen-sized copy wherever the source offers one, refuses
   files over 6 MB, and stores each picture no taller than the Fold's cover screen (2,520 px).
+- **A failed change is tried again** after 2, 5, 15 and 30 minutes instead of waiting for the next turn.
+- **Update notice:** once a day the app asks GitHub for the newest version, and says so in its window and on the
+  widget when there is one. You download and open it yourself.
 - **Next wallpaper** is on the widget and can be added to Quick Settings.
 - **Image check on the phone:** Google's ML Kit looks for people and swimwear, using models inside the app.
-  Pictures aren't sent anywhere. It doesn't recognise skulls; the word filters handle those.
+  Pictures aren't sent anywhere, and one that can't be checked is skipped. It doesn't recognise skulls; the word
+  filters handle those. The check runs in a process of its own that ends after each change, to free its memory.
 - **Not there:** recent-pictures grid, Save to Pictures, Keep Screen On, and installing updates by itself.
 
 ## Using it

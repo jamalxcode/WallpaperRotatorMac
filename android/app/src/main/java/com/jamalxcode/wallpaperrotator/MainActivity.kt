@@ -33,6 +33,7 @@ import android.widget.Toast
 import com.jamalxcode.wallpaperrotator.core.Core
 import org.json.JSONArray
 import java.io.File
+import kotlin.concurrent.thread
 
 /** Now showing and the settings: one column on the cover screen, two on the inner one. */
 class MainActivity : Activity() {
@@ -43,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var health: TextView
     private lateinit var next: Button
     private lateinit var setWallpaper: Button
+    private lateinit var update: Button
     private var shownPath = ""
     private var page = ""
     private val listener = { show() }
@@ -76,6 +78,7 @@ class MainActivity : Activity() {
         super.onStart()
         Rotator.onChange(listener)
         show()
+        thread { Rotator.start(); Rotator.checkForUpdate() } // may wait on the network: not on Rotator.background
     }
 
     override fun onStop() {
@@ -86,6 +89,8 @@ class MainActivity : Activity() {
     // ---- now showing
 
     private fun nowShowing(c: LinearLayout) {
+        update = button("") { open(Core.downloadURL(Rotator.update())) }.apply { visibility = View.GONE }
+        c.addView(row(update))
         image = ImageView(this).apply {
             adjustViewBounds = true
             maxHeight = dp(420)
@@ -100,15 +105,27 @@ class MainActivity : Activity() {
         c.addView(title); c.addView(credit); c.addView(about)
         next = button("Next") { Schedule.next(this) }
         c.addView(row(button("Previous") { Rotator.previous() }, next))
-        c.addView(row(
-            button("About this picture") { if (page.isNotEmpty()) open(page) },
-            button("Never show again") {
-                Rotator.background.execute { Core.ban(); runOnUiThread { Schedule.next(this) } }
-            },
-        ))
+        c.addView(row(button("About this picture") { if (page.isNotEmpty()) open(page) }))
         setWallpaper = button("Set as live wallpaper") { chooseWallpaper() }
         c.addView(row(setWallpaper))
         c.addView(row(button("Add the info box widget") { addWidget() }))
+        c.addView(row(button("Never show this picture again…") { ban() }))
+    }
+
+    private fun ban() {
+        val asked = shownPath
+        if (asked.isEmpty()) return
+        AlertDialog.Builder(this).setTitle("Never show this picture again?")
+            .setMessage("“${title.text}” won’t come back, and a new picture takes its place. This can’t be undone.")
+            .setPositiveButton("Never show it") { _, _ ->
+                Rotator.background.execute {
+                    // It may have changed by itself while the question was open.
+                    val same = Rotator.current()?.path == asked
+                    if (same) Core.ban()
+                    runOnUiThread { if (same) Schedule.next(this) else toast("The picture had already changed, so nothing was removed") }
+                }
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun show() {
@@ -119,10 +136,13 @@ class MainActivity : Activity() {
         Rotator.background.execute {
             val p = try { Rotator.current() } catch (e: Throwable) { null }
             val rest = Core.health()
+            val newer = Rotator.update()
             val thumb: Bitmap? = if (p != null && p.path != shownPath) try { PhoneHost.decode(File(p.path), 1400) } catch (e: Throwable) { null } else null
             runOnUiThread {
                 health.text = if (rest.isEmpty()) "" else "Resting after errors:\n$rest"
                 health.visibility = if (rest.isEmpty()) View.GONE else View.VISIBLE
+                update.text = "⬆ Version $newer is ready. Download it"
+                update.visibility = if (newer.isEmpty()) View.GONE else View.VISIBLE
                 if (p == null) {
                     title.text = if (Rotator.busy) "Finding your first picture…" else "No picture yet"
                     credit.text = Rotator.problem

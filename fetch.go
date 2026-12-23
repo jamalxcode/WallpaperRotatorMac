@@ -27,8 +27,6 @@ const (
 	minWidth     = 1920
 	matteAspect  = 0.74      // narrowest picture shown on a matte (3:4 portrait)
 	matteMinSide = 1000      // and its shortest side
-	minAspect    = 1.25      // landscape only
-	maxAspect    = 2.6       // skip extreme panoramas
 	probeBytes   = 512 << 10 // enough to read the size from almost any JPEG/PNG header
 	maxDownloads = 10        // full downloads per change attempt
 	previewMax   = 2 << 20   // a preview bigger than this is cut off (and then can't be read)
@@ -41,8 +39,14 @@ const (
 	maxPixels = 100_000_000
 )
 
-// maxDownload is the largest picture file accepted (the Android app sets less).
-var maxDownload int64 = 60 << 20
+// What suits a desktop screen; the Android app sets its own.
+var (
+	minAspect             = 1.25     // landscape only
+	maxAspect             = 2.6      // skip extreme panoramas
+	minSide               = 0        // the shorter side, in pixels
+	maxDownload     int64 = 60 << 20 // the largest picture file accepted
+	openverseAspect       = "wide"
+)
 
 var (
 	unsafeChars   = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
@@ -355,7 +359,7 @@ func (f *Fetcher) judgePreview(path string, c Image) error {
 			ar := float64(cfg.Width) / float64(cfg.Height)
 			low := minAspect
 			if c.Matte {
-				low = matteAspect
+				low = min(matteAspect, minAspect)
 			}
 			if ar < low-0.02 || ar > maxAspect+0.02 { // allow for rounding in small sizes
 				return fmt.Errorf("%w: shape %dx%d", errUnsuitable, cfg.Width, cfg.Height)
@@ -435,7 +439,7 @@ func shapeErr(w, h int) error {
 }
 
 func goodShape(w, h int) bool {
-	if w < minWidth || h <= 0 {
+	if max(w, h) < minWidth || min(w, h) < minSide || h <= 0 {
 		return false
 	}
 	ar := float64(w) / float64(h)

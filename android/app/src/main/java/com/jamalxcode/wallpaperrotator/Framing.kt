@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -49,8 +50,9 @@ object Framing {
                 val tw = max(w, (pw * s).roundToInt())
                 val th = max(h, (ph * s).roundToInt())
                 val cw = if (pan) min(tw, (w * PAN).toInt()) else w
-                val x = (tw - cw) / 2
-                val y = (th - h) / 2
+                val (fx, fy) = focus(file, w / (pw * s), h / (ph * s))
+                val x = (fx * tw - cw / 2f).roundToInt().coerceIn(0, tw - cw)
+                val y = (fy * th - h / 2f).roundToInt().coerceIn(0, th - h)
                 return ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { d, _, _ ->
                     d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                     d.setTargetSize(tw, th)
@@ -77,6 +79,64 @@ object Framing {
                 return out
             }
         }
+    }
+
+    /**
+     * Where to centre a crop that keeps [keepX] × [keepY] of the picture (each 0 to
+     * 1), so that it holds the subject. What stands out is what differs from the
+     * picture's average colour and from its own surroundings; the middle wins ties.
+     */
+    fun focus(file: File, keepX: Float, keepY: Float): Pair<Float, Float> {
+        if (keepX > 0.97f && keepY > 0.97f) return 0.5f to 0.5f
+        val b = PhoneHost.decode(file, 96)
+        val w = b.width
+        val h = b.height
+        val px = IntArray(w * h)
+        b.getPixels(px, 0, w, 0, 0, w, h)
+        b.recycle()
+        return focus(px, w, h, keepX, keepY)
+    }
+
+    fun focus(px: IntArray, w: Int, h: Int, keepX: Float, keepY: Float): Pair<Float, Float> {
+        val n = w * h
+        val ch = Array(3) { k -> FloatArray(n) { (px[it] shr (16 - 8 * k) and 255).toFloat() } }
+        val out = FloatArray(n)
+        for (c in ch) {
+            val mean = c.average().toFloat()
+            for (y in 0 until h) for (x in 0 until w) {
+                val i = y * w + x
+                val dx = c[i] - c[if (x + 1 < w) i + 1 else i]
+                val dy = c[i] - c[if (y + 1 < h) i + w else i]
+                out[i] += abs(c[i] - mean) + 2 * (abs(dx) + abs(dy))
+            }
+        }
+        // Only what clearly stands out counts, or a large sky would outweigh a bird.
+        val typical = out.average().toFloat()
+        val cols = FloatArray(w)
+        val rows = FloatArray(h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val v = max(0f, out[y * w + x] - 1.3f * typical)
+            cols[x] += v
+            rows[y] += v
+        }
+        return best(cols, keepX) to best(rows, keepY)
+    }
+
+    /** The centre (0 to 1) of the stretch of [v], [keep] long, that holds the most. */
+    private fun best(v: FloatArray, keep: Float): Float {
+        val n = (v.size * keep).roundToInt().coerceIn(1, v.size)
+        val total = v.sum()
+        if (n == v.size || total <= 0f) return 0.5f
+        var top = -1f
+        var at = 0.5f
+        for (i in 0..v.size - n) {
+            var sum = 0f
+            for (k in i until i + n) sum += v[k]
+            val centre = (i + n / 2f) / v.size
+            val score = sum / total - 0.55f * abs(centre - 0.5f)
+            if (score > top) { top = score; at = centre }
+        }
+        return at
     }
 
     /** A soft copy filling w × h: shrunk to a few pixels and stretched back in two steps. */

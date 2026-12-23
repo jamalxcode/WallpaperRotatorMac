@@ -297,3 +297,10 @@ Each of v1.6.6, v1.7.0, v1.9.0 and v1.9.2 was followed by "update the README, de
 - **The Android signing key matters more than the code.** Phones only accept an update signed with the same key as
   the first install, so it is kept in GitHub's secrets (which can't be read back) and on the Mac, outside the repository; losing it would
   mean uninstalling and starting again.
+- **Critique of the Android version, and five fixes (23 December 2026).** It was collecting desktop-shaped pictures
+  for a tall screen. Now tall and squarish ones come first and crops follow the subject; failed changes are retried
+  within minutes; the app says when an update is out; and "Never show again" asks first.
+- **Give heavy models their own process.** The people check left the wallpaper's process at up to 370 MB. In a
+  separate process that ends after each change, the app stays near 85 MB.
+- **Judge crops by eye, on real pictures.** A sheet of 24 pictures with the old and new crop drawn on each showed the
+  first version drifting to the edge on evenly textured ones; a stronger pull to the middle fixed most of them.

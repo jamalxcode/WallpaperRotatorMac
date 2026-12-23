@@ -153,6 +153,8 @@ func (ArtInstitute) Candidates(ctx context.Context) ([]Image, error) {
 			Source:  "Art Institute of Chicago",
 			Kind:    KindArt,
 			Desc:    a.Thumbnail.AltText,
+			Width:   a.Thumbnail.Width,
+			Height:  a.Thumbnail.Height,
 			Matte:   true, // portrait and square works go on a matte
 			Preview: base + "/full/500,/0/default.jpg",
 			Headers: aicHeaders,
@@ -408,7 +410,7 @@ func (Openverse) Candidates(ctx context.Context) ([]Image, error) {
 	topic := funTopics[rand.IntN(len(funTopics))]
 	q := url.Values{
 		"q": {topic}, "license": {"cc0,pdm"}, "mature": {"false"},
-		"size": {"large"}, "aspect_ratio": {"wide"}, "page_size": {"20"},
+		"size": {"large"}, "aspect_ratio": {openverseAspect}, "page_size": {"20"},
 		"page": {fmt.Sprint(1 + rand.IntN(3))},
 		// rawpixel's files are 1024 px WebP behind .jpg names: whole pages of them
 		// used to end in "image/webp pictures aren't supported".
@@ -466,6 +468,8 @@ func (Openverse) Candidates(ctx context.Context) ([]Image, error) {
 			Source:  "Openverse",
 			Kind:    KindPhoto,
 			Probe:   true,
+			Width:   it.Width,
+			Height:  it.Height,
 			Preview: it.Thumbnail,
 			urls:    func(context.Context) ([]string, error) { return []string{u}, nil },
 		})

@@ -53,6 +53,46 @@ class DeviceTest {
         }
     }
 
+    /** A bright spot off to one side ends up on screen, not cut away. */
+    @Test fun cropsKeepTheSubject() {
+        for ((sx, sy) in listOf(0.12f to 0.5f, 0.85f to 0.4f, 0.5f to 0.5f)) {
+            val b = Bitmap.createBitmap(3000, 2000, Bitmap.Config.ARGB_8888)
+            val c = Canvas(b)
+            c.drawColor(Color.rgb(60, 90, 70))
+            c.drawCircle(3000 * sx, 2000 * sy, 170f, android.graphics.Paint().apply { color = Color.rgb(250, 200, 40) })
+            val f = File(app.cacheDir, "test-subject.png")
+            f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            for (pan in listOf(false, true)) {
+                val r = Framing.render(f.path, "fill", 1080, 2520, pan)
+                val left = (r.width - 1080) / 2
+                val seen = (0 until r.width step 6).filter { Color.red(r.getPixel(it, (2520 * sy).toInt())) > 200 }
+                assertTrue("subject at $sx, pan $pan", seen.isNotEmpty() && seen.last() - seen.first() > 380)
+                if (!pan) assertTrue(seen.first() >= left && seen.last() <= left + 1080)
+            }
+        }
+    }
+
+    /** Middle and subject crops side by side, for looking at: pictures in files/look. */
+    @Test fun cropSheet() {
+        val files = File(app.filesDir, "look").listFiles()?.sorted()?.take(24) ?: return
+        val sheet = Bitmap.createBitmap(8 * 300, 3 * 330, Bitmap.Config.ARGB_8888)
+        val c = Canvas(sheet)
+        files.forEachIndexed { i, f ->
+            val x = i % 8 * 300f
+            val y = i / 8 * 330f
+            val p = PhoneHost.decode(f, 290)
+            c.drawBitmap(p, x, y, null)
+            val keep = minOf(1f, 1080f / 2520 * p.height / p.width)
+            val at = Framing.focus(f, keep, 1f).first
+            val half = p.width * keep / 2
+            val line = android.graphics.Paint().apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 3f; color = Color.WHITE }
+            c.drawRect(x + p.width / 2 - half, y + 2, x + p.width / 2 + half, y + p.height - 2, line)
+            line.color = Color.RED
+            c.drawRect(x + p.width * at - half, y, x + p.width * at + half, y + p.height.toFloat(), line)
+        }
+        save(sheet, "crops")
+    }
+
     @Test fun picturesAreStoredAtScreenSize() {
         for ((pw, ph) in listOf(6000 to 4000, 3000 to 4000, 1920 to 1280)) {
             val f = picture(pw, ph)

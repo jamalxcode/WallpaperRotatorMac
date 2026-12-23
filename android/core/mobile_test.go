@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -61,8 +62,63 @@ func TestScreenCopies(t *testing.T) {
 		"https://ids.si.edu/ids/download?id=SAAM-1_1.jpg":                                      "https://ids.si.edu/ids/deliveryService?id=SAAM-1_1&max=3000",
 		"https://images-assets.nasa.gov/image/x/x~orig.jpg":                                    "",
 	} {
-		if got := screenCopy(u); got != want {
+		if got := screenCopy(u, 0, 0); got != want {
 			t.Errorf("%s:\n got %s\nwant %s", u, got, want)
 		}
+	}
+}
+
+func TestCommonsCopiesFitTheShape(t *testing.T) {
+	u := "https://upload.wikimedia.org/wikipedia/commons/0/06/A.jpg?utm_source=x"
+	for size, want := range map[[2]int]string{
+		{6000, 4000}: "3840px", {4000, 6000}: "1280px", {4000, 5000}: "1920px", {3000, 2000}: "", {1200, 2000}: "",
+	} {
+		got := screenCopy(u, size[0], size[1])
+		if (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("%v: %q, want %s", size, got, want)
+		}
+	}
+}
+
+func TestTallPicturesFirst(t *testing.T) {
+	var in []Image
+	for i := range 40 {
+		img := Image{Width: 3000, Height: 2000}
+		if i < 10 {
+			img = Image{Width: 2000, Height: 3000}
+		}
+		in = append(in, img)
+	}
+	n := 0
+	out := tallFirst(in)
+	for _, i := range out {
+		if wide(i) {
+			n++
+		}
+	}
+	if len(out) != 15 || n != 5 {
+		t.Errorf("%d pictures, %d wide", len(out), n)
+	}
+	if len(tallFirst(in[10:])) != 30 {
+		t.Error("all wide: keep them")
+	}
+}
+
+func TestPhoneShapes(t *testing.T) {
+	a, b, c, d, o := minAspect, maxAspect, minSide, maxDownload, openverseAspect
+	defer func() { minAspect, maxAspect, minSide, maxDownload, openverseAspect = a, b, c, d, o }()
+	suitPhone()
+	for size, want := range map[[2]int]bool{
+		{2000, 3000}: true, {1920, 1258}: true, {1080, 2400}: true, {900, 2400}: false, {5000, 2000}: false, {1500, 1500}: false,
+	} {
+		if goodShape(size[0], size[1]) != want {
+			t.Error(size, "want", want)
+		}
+	}
+}
+
+func TestNewer(t *testing.T) {
+	if !Newer("1.17.0", "1.16.9") || !Newer("1.10.0", "1.9.9") || Newer("1.16.0", "1.16.0") || Newer("1.2.0", "2.0.0") || Newer("x", "1.0.0") {
+		t.Error("version order")
 	}
 }
