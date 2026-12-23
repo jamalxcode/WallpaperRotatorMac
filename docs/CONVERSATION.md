@@ -1,9 +1,65 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. [December 2026](#december-2026-the-windows-version) added the Windows version, and
+learned. The newest comes first: [the Android version](#december-2026-the-android-version) of 23 December
+2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: the Android version
+
+One long session on 23 December 2026, from a question to three releases: v1.17.0, v1.18.0 and v1.18.1,
+with v1.16.0 tagged but never published. Everything was tested on an emulator set to the Galaxy Z Fold 7's two
+screen sizes, not yet on a real Samsung phone.
+
+### What was asked and built
+
+| Version | Request | What changed |
+|---|---|---|
+| — | "Would it be possible to convert this to an Android app with all the links… that would work on a foldable Samsung Fold 8 and Fold 7? Give me 20 points about that." | An answer, not code: a live wallpaper for the pictures and a home screen widget for the info box. |
+| 1.16.0 | "Yes, keep the original Mac and PC version, and have this as a new version, shown on README to download." | The Android app in `android/`: the shared Go code built with gomobile, a live wallpaper framed for each screen, a widget in seven sizes, and ML Kit for the people check. |
+| 1.16.0 | "Not save the wallpaper on the Android and fill its limited storage, only the last 5 images"; "I don't want full resolution downloads on the Android." | Five pictures kept (the Mac keeps 30), screen-sized copies asked for, files over 6 MB refused, pictures stored at 2,520 px tall or less. Most changes used 1–2.5 MB of data; the five took about 7 MB. |
+| — | "Yes, publish v1.16.0." | The signing key was made and saved. GitHub had no Apple silicon machine free and cancelled the Mac build, twice, so nothing was published. |
+| 1.17.0 | "Critique the Android wallpaper changer, how can it be done better?" and "Yes, build them." | Tall and squarish pictures first, crops around what stands out, retries after 2, 5, 15 and 30 minutes, the people check in its own process, an update notice, and a question before "Never show again". |
+| 1.18.0 | The same question again, then "Yes, build them." | A guided first run, one main button with the rare ones in a menu, the phone's own colours, Save to Gallery, and paintings that fill more of the cover screen. |
+| 1.18.1 | Found while checking v1.18.0. | Grim anatomy and violence added to the shared word list; square and tall featured pictures from Commons must be about nature, places or space. |
+
+### Decisions
+
+- **One set of sources and filters.** The shared Go files are copied into the Android build unchanged; only what touches
+  the system was written anew. Where a phone needs something else (shapes, sizes), the shared file has a variable that
+  the Android code sets.
+- **One picture for both screens.** Tall and squarish pictures suit both of a Fold's screens better than wide ones, so
+  choosing those was simpler than keeping two pictures.
+- **Say when there's an update, don't install it.** Android asks the user to approve every install from outside a store.
+- **Skip what can't be checked.** On the phone a picture whose people check fails isn't shown.
+- **Skip v1.16.0** rather than wait for a machine: v1.17.0 held all of it.
+
+### Lessons
+
+- **Render every widget size, not just the one on screen.** The market rows were cut off at four of the first
+  sizes; a test now fails on any clipped or shortened text.
+- **Run the release build, not only the debug one.** Code shrinking made the release version crash at start
+  while the debug version worked.
+- **A time without a day can hide old data.** heat.sala.company had stopped updating on 19 December, and the box
+  still said "Prices 9:57 AM". The Android widget shows the date once prices aren't from today.
+- **The Android signing key matters more than the code.** Phones only accept an update signed with the same key as
+  the first install, so it is kept in GitHub's secrets (which can't be read back) and on the Mac, outside the repository; losing it would
+  mean uninstalling and starting again.
+- **Give heavy models their own process.** The people check left the wallpaper's process at up to 370 MB. In a
+  separate process that ends after each change, the app stays near 85 MB.
+- **Judge crops by eye, on real pictures.** A sheet of 24 pictures with the old and new crop drawn on each showed the
+  first version drifting to the edge on evenly textured ones; a stronger pull to the middle fixed most of them.
+- **Open the app as a new user would.** The second critique came from a first run: "No picture yet" above seven equal
+  grey buttons. Now it fetches a picture by itself, sets up one step at a time (each step is checked on the phone, so
+  doing it another way counts), and has one main button, with the rare ones in a menu.
+- **A flayed anatomical figure got through** (an "écorché" from Wikimedia Commons), seen while checking v1.18.0. Its words
+  weren't on the block list, and the phone's image check has no label for such things. Accepting new shapes on the phone
+  also let in pictures the Mac had only ever skipped for their shape. The shared list now covers these
+  words, and square or tall featured pictures must be about nature, places or space. After widening what a source may
+  offer, read a list of what newly gets in: this one also held a flogging, an assassination and a nude.
+- **GitHub ran short of Apple silicon machines** on 23 December 2026 and cancelled v1.16.0's Mac build twice. v1.16.0
+  was skipped; the Mac app is now built on Intel machines, which still makes the universal app.
 
 ## December 2026: Windows features on the Mac
 
@@ -280,37 +336,3 @@ Each of v1.6.6, v1.7.0, v1.9.0 and v1.9.2 was followed by "update the README, de
   name the old picture, so the info box measured the wrong one. Go now passes the file it set.
 - **Check a data file's size before polling it.** heat's rates.json is ~220 KB; read every 10 minutes it
   would cost ~32 MB a day for figures that change daily, so the box keeps it for an hour.
-- **The Android version (23 December 2026).** Asked for "a new version" that keeps the Mac and PC ones and
-  works on the Fold 7 and Fold 8. The shared Go files are copied into the build unchanged, so there is one set of
-  sources and filters; only files that touch the system were written anew. Tested on an emulator with the Fold 7's
-  two screen sizes, not yet on a real Samsung.
-- **Render every widget size, not just the one on screen.** The market rows were cut off at four of the first
-  sizes; a test now fails on any clipped or shortened text.
-- **Run the release build, not only the debug one.** Code shrinking made the release version crash at start
-  while the debug version worked.
-- **A time without a day can hide old data.** heat.sala.company had stopped updating on 19 December, and the box
-  still said "Prices 9:57 AM". The Android widget shows the date once prices aren't from today.
-- **A phone is short of room.** Asked that Android keep only the last 5 pictures and not download full
-  resolution. It now holds 5 (the Mac keeps 30), asks for screen-sized copies, refuses files over 6 MB and stores
-  pictures at 2,520 px tall or less. In a test run most changes used 1–2.5 MB of data, the largest 5 MB, and the
-  5 pictures took about 7 MB.
-- **The Android signing key matters more than the code.** Phones only accept an update signed with the same key as
-  the first install, so it is kept in GitHub's secrets (which can't be read back) and on the Mac, outside the repository; losing it would
-  mean uninstalling and starting again.
-- **Critique of the Android version, and five fixes (23 December 2026).** It was collecting desktop-shaped pictures
-  for a tall screen. Now tall and squarish ones come first and crops follow the subject; failed changes are retried
-  within minutes; the app says when an update is out; and "Never show again" asks first.
-- **Give heavy models their own process.** The people check left the wallpaper's process at up to 370 MB. In a
-  separate process that ends after each change, the app stays near 85 MB.
-- **Judge crops by eye, on real pictures.** A sheet of 24 pictures with the old and new crop drawn on each showed the
-  first version drifting to the edge on evenly textured ones; a stronger pull to the middle fixed most of them.
-- **Open the app as a new user would.** The second critique came from a first run: "No picture yet" above seven equal
-  grey buttons. Now it fetches a picture by itself, sets up one step at a time (each step is checked on the phone, so
-  doing it another way counts), and has one main button, with the rare ones in a menu.
-- **A flayed anatomical figure got through** (an "écorché" from Wikimedia Commons), seen while checking v1.18.0. Its words
-  weren't on the block list, and the phone's image check has no label for such things. Accepting new shapes on the phone
-  also let in pictures the Mac had only ever skipped for their shape. The shared list now covers these
-  words, and square or tall featured pictures must be about nature, places or space. After widening what a source may
-  offer, read a list of what newly gets in: this one also held a flogging, an assassination and a nude.
-- **GitHub ran short of Apple silicon machines** on 23 December 2026 and cancelled v1.16.0's Mac build twice. v1.16.0
-  was skipped; the Mac app is now built on Intel machines, which still makes the universal app.

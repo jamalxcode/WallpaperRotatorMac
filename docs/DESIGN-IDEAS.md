@@ -22,7 +22,8 @@ a white glow, and v1.15.3 lets the update check fall back to the releases page w
 says "Forbidden". v1.15.4 reads the releases page first, v1.15.5 made each market's mini chart open
 on TradingView, and v1.15.6 put 🔥 for heat.sala.company between 📻 and 📰. v1.15.7 fixed the nightly
 Sources check (APOD reads more days, Openverse skips rawpixel, Commons "too busy" answers are errors,
-Wildlife tries three subjects) and let back in 3,113 square pictures turned away before the matte.
+Wildlife tries three subjects) and let back in 3,113 square pictures turned away before the matte. v1.17.0
+to v1.18.1 brought [the Android version](#android), and stronger word filters for all three apps.
 
 ## Mac critique (7 December 2026)
 
@@ -256,17 +257,18 @@ library update can't break them silently.
   warning on first open.
 
 ## Android
-- **Date old prices on Mac and Windows too (S):** the box shows only the time of the figures, even when they're
-  days old. The Android widget already shows the date.
-- **Try it on a real Fold (S):** whether One UI allows a live wallpaper on the lock and cover screens, and how its
-  launcher sizes the widget.
-- **Recent pictures and Save to Pictures (M):** the Mac's grid, and saving to the phone's gallery.
-- **Offer updates in the app (M):** say when there's a new version instead of only linking to the release page.
-- **Pan on Samsung's launcher (S):** wide photos shift as you swipe between pages where the launcher reports it.
+Released on 23 December 2026 (v1.17.0–v1.18.1). Two critiques that day are done: pictures and crops that suit a phone,
+retries, less memory, an update notice, a guided first run, clearer buttons, Save to Gallery and better framed art.
+Still open:
 
-## Android: still open after the critique (December 2026)
+- **Try it on a real Fold (S):** first of all. How One UI treats a live wallpaper on the lock and cover screens, sizes
+  the widget, reports page swipes (wide pictures pan with them) and puts apps to sleep is all untested.
+- **A stronger content check on the phone (M):** the word filters are the only thing that stops skulls and grim pictures
+  there, since ML Kit has no labels for them.
 - **Different pictures for each screen (M):** a tall one for the cover, a squarer one inside.
 - **Smarter crops (M):** crops follow what stands out, not what the subject is; one chose reeds over a sunset.
 - **Change on unlock, on unfolding or on a double tap (S).**
-- **Choose your own markets (M).**
-- **A real Fold:** how One UI treats the lock and cover screens and sleeping apps is untested.
+- **Choose your own markets and clocks (M)** for the widget.
+- **Recent pictures (S):** the Mac's grid, for the five that are kept.
+- **Date old prices on Mac and Windows too (S):** the box there shows only the time of the figures, even when they're
+  days old. The Android widget shows the date.

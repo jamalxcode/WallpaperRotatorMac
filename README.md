@@ -312,11 +312,12 @@ first. Clicking Connect with an empty box never deletes anything.
 1. **Safe sources and searches.** NASA, US-government nature photos, *featured* Commons photos, and
    museum searches limited to scenery.
 2. **Word filters** on titles, descriptions, keywords and categories ([`filter.go`](filter.go)). Art
-   gets an extra list (Venus, nymphs, bathers…), and dull or grim photos (maps, documents, specimens,
-   stranded animals) are skipped.
+   gets an extra list (Venus, nymphs, bathers…), and dull or grim pictures (maps, documents, specimens,
+   stranded animals, bodies, violence) are skipped.
 3. **On-device image check.** Apple's Vision framework looks at every picture before it's shown and
    skips swimwear, skulls, and pictures where people fill much of the frame. Space photos may show
-   astronauts. Nothing leaves your Mac.
+   astronauts. Nothing leaves your Mac. The Android app does the same with Google's ML Kit, which can't
+   recognise skulls; Windows has no such check.
 4. **Never Show Again** for anything that still slips through.
 
 No filter is perfect. You can also turn every source down except NASA and Wildlife.
@@ -334,6 +335,9 @@ and banned lists (each saved safely with a `.bak` copy), `deviantart-secret`, `W
 (capped at 2 MB while running) and `crash.log` (the error and stack if the app ever crashes).
 Pictures go to `images` there, or to `<folder>\images` if you chose a picture folder; Save to
 Pictures copies to `Pictures\Wallpapers` (or `<folder>\Saved`).
+
+On **Android** everything is in the app's private storage and goes when you uninstall it. Pictures you saved stay in
+the Gallery, in the album *Wallpaper Rotator*.
 
 Upgrading from the old "Wallpaper Changer" moves your settings, history and DeviantArt secret over
 automatically.
@@ -357,6 +361,8 @@ android/build-core.sh                             # the shared Go code, as app/l
 cd android && ./gradlew assembleDebug             # the app
 ./gradlew connectedDebugAndroidTest               # tests, on a connected phone or emulator
 ```
+Releases are signed with a key kept in the repository's secrets (`ANDROID_KEYSTORE_BASE64` and
+`ANDROID_KEYSTORE_PASSWORD`). Phones refuse an update signed with any other key.
 
 | File | Role |
 |---|---|
@@ -380,7 +386,7 @@ cd android && ./gradlew assembleDebug             # the app
 | `platform_darwin.m/.h/.go` | macOS APIs: wallpaper, Spaces, lock/sleep/power/network monitor, login item (`SMAppService`), Keychain, Vision, small image copies (ImageIO) |
 | `settings_darwin.m/.h/.go` | Native window (tabs), app menus, Dock menu, alerts, the Recent grid view |
 | `android/core/` | What the shared Go code needs on Android, and the functions the app calls |
-| `android/app/` | The Android app (Kotlin): live wallpaper, framing per screen, widget, schedule, settings |
+| `android/app/` | The Android app (Kotlin): live wallpaper, framing per screen, picture check, widget, schedule, guided setup, settings |
 | `assets/icon.png` | App icon (`make` builds `AppIcon.icns` from it; `tools/mkresources` the Windows icon) |
 | `win32_windows.go` | Win32 and COM bindings (no cgo) |
 | `platform_windows.go` | Wallpaper per monitor, lock/display/energy-saver/metered-network monitor, Run-key start at sign-in |
@@ -400,8 +406,8 @@ On Windows, `go vet` needs `-unsafeptr=false` (Win32 message parameters are poin
 To profile memory or CPU, start the app with `WR_PPROF=127.0.0.1:6060` set and use
 `go tool pprof http://127.0.0.1:6060/debug/pprof/heap` (off unless that variable is set).
 
-More notes: [docs/CONVERSATION.md](docs/CONVERSATION.md) covers both working sessions, November 2026
-(the Mac features) and December 2026 (the Windows version, new sources, the reviews), with the design
+More notes: [docs/CONVERSATION.md](docs/CONVERSATION.md) covers the working sessions: November 2026
+(the Mac features) and December 2026 (the Windows version, new sources, the reviews, the Android version), with the design
 decisions and what was learned; [docs/DESIGN-IDEAS.md](docs/DESIGN-IDEAS.md) lists ideas not built yet.
 
 ## Known limitations
@@ -420,6 +426,8 @@ decisions and what was learned; [docs/DESIGN-IDEAS.md](docs/DESIGN-IDEAS.md) lis
   the info box uses Segoe UI, so titles in scripts it lacks (Chinese, Arabic…) show as boxes.
 - **Windows:** Windows doesn't let apps pin themselves to Start; the app adds the Start menu entry and
   you pin it.
+- **Android:** tested on an emulator at the Fold 7's screen sizes, not yet on a real Samsung phone.
+- **Android:** it isn't in the Play Store, so each update is a download you open and approve yourself.
 
 ## License
 [MIT](LICENSE). The pictures belong to their sources: public domain or CC0, except DeviantArt art,
