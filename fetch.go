@@ -25,11 +25,10 @@ import (
 
 const (
 	minWidth     = 1920
-	matteAspect  = 0.74 // narrowest picture shown on a matte (3:4 portrait)
-	matteMinSide = 1000 // and its shortest side
-	minAspect    = 1.25 // landscape only
-	maxAspect    = 2.6  // skip extreme panoramas
-	maxDownload  = 60 << 20
+	matteAspect  = 0.74      // narrowest picture shown on a matte (3:4 portrait)
+	matteMinSide = 1000      // and its shortest side
+	minAspect    = 1.25      // landscape only
+	maxAspect    = 2.6       // skip extreme panoramas
 	probeBytes   = 512 << 10 // enough to read the size from almost any JPEG/PNG header
 	maxDownloads = 10        // full downloads per change attempt
 	previewMax   = 2 << 20   // a preview bigger than this is cut off (and then can't be read)
@@ -41,6 +40,9 @@ const (
 	// Pictures larger than this aren't decoded (memory); 100 MP is far beyond any screen.
 	maxPixels = 100_000_000
 )
+
+// maxDownload is the largest picture file accepted (the Android app sets less).
+var maxDownload int64 = 60 << 20
 
 var (
 	unsafeChars   = regexp.MustCompile(`[^A-Za-z0-9._-]+`)

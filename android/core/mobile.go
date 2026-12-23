@@ -91,6 +91,14 @@ func Start(dir, tempDir string, h Host) error {
 	host = h
 
 	e := &engine{cfg: loadConfig(), history: loadHistory(historyPth)}
+	// Also what a download left behind if Android ended the app halfway.
+	keepLast(e.history, cacheDir, picturesKept)
+	for _, pattern := range []string{"small-*.png", "wallpaper-preview-*.part"} {
+		left, _ := filepath.Glob(filepath.Join(tempDir, pattern))
+		for _, p := range left {
+			_ = os.Remove(p)
+		}
+	}
 	e.fetcher = NewFetcher(loadIDSet(seenPath, seenLimit), loadIDSet(bannedPath, 0), loadHashSet(looksPath, 2000))
 	e.fetcher.check = func(path string, img Image) error {
 		var r VisionResult
@@ -106,6 +114,10 @@ func Start(dir, tempDir string, h Host) error {
 			return readSecretFile(daIDPath), readSecretFile(daSecretPath), true
 		}},
 	}
+	for i, s := range e.sources {
+		e.sources[i] = screenSized{s}
+	}
+	maxDownload = phoneMaxDownload
 	if items := e.history.All(); len(items) > 0 {
 		e.current = items[len(items)-1]
 	}
@@ -118,6 +130,36 @@ func Start(dir, tempDir string, h Host) error {
 	theInfoBox.mu.Unlock()
 	eng = e
 	return nil
+}
+
+// picturesKept is how many pictures stay on the phone, the current one included.
+// The Mac and Windows apps keep historyLen; phones have less room.
+const picturesKept = 5
+
+// keepLast forgets all but the newest n pictures and deletes every other file in
+// dir, which is the app's own private folder.
+func keepLast(h *History, dir string, n int) {
+	h.mu.Lock()
+	if len(h.items) > n {
+		h.items = append([]Shown(nil), h.items[len(h.items)-n:]...)
+		h.saveLocked()
+	}
+	keep := map[string]bool{}
+	for _, s := range h.items {
+		keep[s.Path] = true
+	}
+	h.mu.Unlock()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, f := range entries {
+		if p := filepath.Join(dir, f.Name()); !f.IsDir() && !keep[p] {
+			if err := os.Remove(p); err != nil {
+				log.Print("cleaning up: ", err)
+			}
+		}
+	}
 }
 
 var errNotStarted = errors.New("not started")
@@ -211,7 +253,7 @@ func Next() (err error) {
 	e.current = s
 	e.mu.Unlock()
 	e.history.Push(s)
-	pruneCache(historyLen+2, e.history.All())
+	keepLast(e.history, cacheDir, picturesKept)
 	return nil
 }
 
@@ -251,7 +293,7 @@ func Ban() {
 		e.fetcher.looks.Add(h)
 	}
 	e.history.Remove(cur.ID)
-	// The file stays until pruneCache: the wallpaper may still be drawing it.
+	// The file stays until keepLast: the wallpaper may still be drawing it.
 }
 
 type sourceInfo struct {

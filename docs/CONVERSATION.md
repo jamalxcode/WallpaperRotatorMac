@@ -290,3 +290,7 @@ Each of v1.6.6, v1.7.0, v1.9.0 and v1.9.2 was followed by "update the README, de
   while the debug version worked.
 - **A time without a day can hide old data.** heat.sala.company had stopped updating on 19 December, and the box
   still said "Prices 9:57 AM". The Android widget shows the date once prices aren't from today.
+- **A phone is short of room.** Asked that Android keep only the last 5 pictures and not download full
+  resolution. It now holds 5 (the Mac keeps 30), asks for screen-sized copies, refuses files over 6 MB and stores
+  pictures at 2,520 px tall or less. In a test run most changes used 1–2.5 MB of data, the largest 5 MB, and the
+  5 pictures took about 7 MB.

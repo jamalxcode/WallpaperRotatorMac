@@ -19,6 +19,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** What the Go core asks the phone to do: decode pictures and look for people in them. */
 class PhoneHost(private val context: Context) : Host {
@@ -32,20 +33,17 @@ class PhoneHost(private val context: Context) : Host {
         false
     }
 
-    /**
-     * Keeps a new picture no larger than the screens need: the tall cover screen
-     * wants about 2,600 px of height, the inner one about 2,200.
-     */
+    /** Stores a new picture no taller than the screens need: the tall cover screen wants the most. */
     override fun fit(path: String) {
         try {
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(path, o)
-            val scale = min(1.0, max(MAX_HEIGHT.toDouble() / o.outHeight, 0.0))
-            if (o.outWidth <= 0 || (scale > 0.95 && File(path).length() < 6_000_000)) return
-            val b = decode(File(path), (max(o.outWidth, o.outHeight) * scale).toInt())
+            if (o.outWidth <= 0 || (o.outHeight <= MAX_HEIGHT && File(path).length() < MAX_BYTES)) return
+            val scale = min(1.0, MAX_HEIGHT.toDouble() / o.outHeight)
+            val b = decode(File(path), (max(o.outWidth, o.outHeight) * scale).roundToInt())
             val tmp = File("$path.fit")
-            tmp.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-            if (!tmp.renameTo(File(path))) tmp.delete()
+            tmp.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            if (tmp.length() >= File(path).length() || !tmp.renameTo(File(path))) tmp.delete()
         } catch (e: Throwable) {
             Log.w(Rotator.TAG, "fit: $e")
         }
@@ -63,7 +61,8 @@ class PhoneHost(private val context: Context) : Host {
     data class Seen(val people: Float, val swimwear: Float, val skull: Float, val notes: String)
 
     companion object {
-        const val MAX_HEIGHT = 2600
+        const val MAX_HEIGHT = 2520 // the Fold's cover screen; its inner one is 2,184
+        const val MAX_BYTES = 2_500_000L
 
         fun decode(f: File, maxPx: Int): Bitmap =
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(f)) { d, info, _ ->

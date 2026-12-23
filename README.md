@@ -121,6 +121,10 @@ around them is written for Android, in [`android/`](android).
   world clocks, markets and the calendar. Tap a market to open its TradingView chart.
 - **Changes every 15 minutes to once a day** (hourly at first; Android allows no less than 15 minutes), on Wi-Fi
   only unless you say otherwise. The widget's weather and prices refresh every 30 minutes; tap ⟳ for now.
+- **Light on storage:** only the last 5 pictures stay on the phone, the current one included, in the app's
+  private folder (never in your Gallery). Older ones are deleted at each change.
+- **No full-resolution downloads:** the app asks for a screen-sized copy wherever the source offers one, refuses
+  files over 6 MB, and stores each picture no taller than the Fold's cover screen (2,520 px).
 - **Next wallpaper** is on the widget and can be added to Quick Settings.
 - **Image check on the phone:** Google's ML Kit looks for people and swimwear, using models inside the app.
   Pictures aren't sent anywhere. It doesn't recognise skulls; the word filters handle those.

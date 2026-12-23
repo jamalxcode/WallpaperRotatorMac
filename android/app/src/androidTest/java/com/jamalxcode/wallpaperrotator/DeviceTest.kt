@@ -53,6 +53,18 @@ class DeviceTest {
         }
     }
 
+    @Test fun picturesAreStoredAtScreenSize() {
+        for ((pw, ph) in listOf(6000 to 4000, 3000 to 4000, 1920 to 1280)) {
+            val f = picture(pw, ph)
+            PhoneHost(app).fit(f.path)
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.path, o)
+            val h = minOf(ph, PhoneHost.MAX_HEIGHT)
+            assertEquals("$pw×$ph", h, o.outHeight)
+            assertEquals("$pw×$ph", pw * h / ph.toFloat(), o.outWidth.toFloat(), 1f)
+        }
+    }
+
     @Test fun paintingsAreNotCutInHalf() {
         assertEquals(Framing.Way.MATTE, Framing.choose("matte", 3000, 2000, 1080, 2520))
         assertEquals(Framing.Way.FILL, Framing.choose("matte", 2000, 2200, 1968, 2184))
