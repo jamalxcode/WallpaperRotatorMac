@@ -175,7 +175,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 		c.aura(m.e, cx, top, style, glow)
 		ew := c.text(m.e, cx, top, 0, style)
 		if m.k == linkAwake && d.Awake {
-			c.steam(cx-2*fit, top+21*fit, fit)
+			c.steam(cx-2*fit, top+15*fit, fit)
 		}
 		link(m.k, cx-ew/2, top, ew, 52*fit)
 	}
@@ -337,13 +337,13 @@ func (c *canvas) steam(x, y, u float64) {
 	k := u * c.s
 	area := image.Rect(int((x-14*u)*c.s), int((y-36*u)*c.s), int((x+14*u)*c.s), int((y+5*u)*c.s))
 	m := image.NewAlpha(image.Rect(0, 0, area.Dx(), area.Dy()))
-	for _, w := range [][3]float64{{-6.5, 23, 0.4}, {0, 30, 2.6}, {6.5, 24, 0.9}} { // place, height, phase
+	for _, w := range [][3]float64{{-7, 23, 0.4}, {0, 30, 0.7}, {7, 24, 1.0}} { // place, height, phase
 		for i := 0; i <= 120; i++ {
 			t := float64(i) / 120
-			rad := (0.6 + 1.2*math.Sin(math.Pi*math.Min(1, t*1.1))) * k
+			rad := (0.6 + 1.3*math.Sin(math.Pi*math.Min(1, t*1.1))) * k
 			px := x*c.s + (w[0]+2.1*math.Sin(2*math.Pi*t*1.15+w[2]))*k - float64(area.Min.X)
 			py := y*c.s - w[1]*t*k - float64(area.Min.Y)
-			a := 0.95 * math.Min(1, (0.6+t)) * math.Min(1, (1-t)/0.4)
+			a := 0.95 * math.Min(1, (0.6+t)) * math.Min(1, (1-t)/0.3)
 			for yy := int(py - rad - 1); yy <= int(py+rad+1); yy++ {
 				for xx := int(px - rad - 1); xx <= int(px+rad+1); xx++ {
 					if !(image.Point{xx, yy}.In(m.Rect)) {
@@ -357,7 +357,7 @@ func (c *canvas) steam(x, y, u float64) {
 			}
 		}
 	}
-	soft := blur(m, 0.6*k)
+	soft := blur(m, 0.4*k)
 	paintMaskAt(c.fills, soft, area.Dx(), area.Dy(), area.Min, white(1, 1))
 	putFloats(soft)
 }
