@@ -15,6 +15,8 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 - **Built:** a ☕ left of 📺 in the info box. It is the existing Keep Screen On option, so the menu and the cup always
   agree and the choice is remembered. On: in colour with an amber glow. Off: the same cup in dark grey.
 - **Five emoji need more room than four.** With a long city name they are drawn smaller instead of over the date.
+- **"Strengthen the white glow on Windows too."** The pictures showed the glow around the icons hidden by their own dark
+  outline. It now follows each icon's shape and reaches past the outline, as on the Mac.
 - **Seeing the Windows box from a Mac:** the CI run now saves pictures of it, cup on and off, with the window snapshots.
 
 ## December 2026: the Android version

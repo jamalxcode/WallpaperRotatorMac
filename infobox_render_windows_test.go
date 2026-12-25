@@ -107,3 +107,20 @@ func TestWorldClockZones(t *testing.T) {
 		}
 	}
 }
+
+// TestIconGlow: the white glow shows beside the icons, outside their dark outline.
+func TestIconGlow(t *testing.T) {
+	img, links := renderInfoBox(infoData{City: "KUWAIT", Temp: "21°C"}, 1.25, time.Now(), nil)
+	for _, l := range links {
+		if l.kind != linkNews { // the last icon: nothing glows to its right
+			continue
+		}
+		y, brightest := int((l.y+l.h/2)*1.25), 0
+		for x := int((l.x + l.w - 12) * 1.25); x < int((l.x+l.w+8)*1.25); x++ {
+			brightest = max(brightest, int(img.RGBAAt(x, y).B))
+		}
+		if brightest < 90 {
+			t.Errorf("brightest beside the newspaper is %d of 255", brightest)
+		}
+	}
+}

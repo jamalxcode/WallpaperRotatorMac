@@ -164,15 +164,15 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	for i, m := range media {
 		cx := gapMid + (float64(i)-(n-1)/2)*step
 		style := st(46*fit, wRegular, ibPrimary, 0)
-		glow, bell := color.RGBA{255, 255, 255, 255}, softBell
+		glow := white(1, 1)
 		if m.k == linkAwake {
 			if d.Awake {
-				glow, bell = color.RGBA{255, 158, 26, 255}, wideBell
+				glow = color.RGBA{255, 158, 26, 255}
 			} else {
 				style.off = true
 			}
 		}
-		c.halo(cx, top+29*fit, 40*fit, glow, bell)
+		c.aura(m.e, cx, top, style, glow)
 		ew := c.text(m.e, cx, top, 0, style)
 		link(m.k, cx-ew/2, top, ew, 52*fit)
 	}
@@ -311,34 +311,22 @@ func (c *canvas) month(first time.Time, today int, x0, width float64) {
 	}
 }
 
-// halo paints a soft white aura (centre cx, cy, radius r, in points) behind a
-// clickable emoji, so it reads as a button on any picture.
-func (c *canvas) halo(cx, cy, r float64, col color.RGBA, bell func(d float64) float64) {
-	rgb := [3]float64{float64(col.R), float64(col.G), float64(col.B)}
-	b := c.base.Bounds()
-	x0, x1 := int((cx-r)*c.s), int(math.Ceil((cx+r)*c.s))
-	y0, y1 := int((cy-r)*c.s), int(math.Ceil((cy+r)*c.s))
-	for y := max(y0, b.Min.Y); y < min(y1, b.Max.Y); y++ {
-		for x := max(x0, b.Min.X); x < min(x1, b.Max.X); x++ {
-			d := math.Hypot((float64(x)+0.5)/c.s-cx, (float64(y)+0.5)/c.s-cy) / r
-			if d >= 1 {
-				continue
-			}
-			a := bell(d)
-			i := c.base.PixOffset(x, y)
-			p := c.base.Pix[i : i+4 : i+4]
-			for k := 0; k < 3; k++ {
-				p[k] = uint8(rgb[k]*a + float64(p[k])*(1-a))
-			}
-			p[3] = uint8(255*a + float64(p[3])*(1-a))
-		}
+// aura is a soft glow around a clickable emoji, following its shape as on the
+// Mac, so it reads as a button. It reaches past the emoji's dark outline.
+func (c *canvas) aura(e string, cx, top float64, st textStyle, col color.RGBA) {
+	px := st.size * c.s
+	g := emojiGlyphFor([]rune(e)[0], px)
+	if g == nil {
+		return
 	}
+	// where text() puts the emoji
+	left, baseline := (cx-c.measure(e, st)/2)*c.s, (top+st.size*0.95)*c.s
+	at := image.Pt(int(math.Floor(left)), int(math.Floor(baseline))).Add(g.off)
+	b := g.mask.Bounds()
+	m := blur(dilate(g.mask, 5*c.s), 4.5*c.s)
+	paintMaskAt(c.base, m, b.Dx(), b.Dy(), at, col)
+	putFloats(m)
 }
-
-// How strong a halo is at d (0 = middle, 1 = edge): a soft one, next to nothing at
-// the edge, and one that still shows outside the emoji's dark outline.
-func softBell(d float64) float64 { return 0.5 * math.Exp(-5*d*d) }
-func wideBell(d float64) float64 { return 1 - d*d*d }
 
 // lineShadowRGBA lets dotted() draw into the alpha shadow layer too.
 func (c *canvas) lineShadowRGBA() *alphaAsRGBA { return &alphaAsRGBA{c.lineShadow} }
