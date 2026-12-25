@@ -163,15 +163,16 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	top := 26 + (1-fit)*27 // same middle line at any size
 	for i, m := range media {
 		cx := gapMid + (float64(i)-(n-1)/2)*step
-		glow, style := color.RGBA{255, 255, 255, 255}, st(46*fit, wRegular, ibPrimary, 0)
+		style := st(46*fit, wRegular, ibPrimary, 0)
+		glow, bell := color.RGBA{255, 255, 255, 255}, softBell
 		if m.k == linkAwake {
 			if d.Awake {
-				glow = color.RGBA{255, 158, 26, 255}
+				glow, bell = color.RGBA{255, 158, 26, 255}, wideBell
 			} else {
 				style.off = true
 			}
 		}
-		c.halo(cx, top+29*fit, 40*fit, glow)
+		c.halo(cx, top+29*fit, 40*fit, glow, bell)
 		ew := c.text(m.e, cx, top, 0, style)
 		link(m.k, cx-ew/2, top, ew, 52*fit)
 	}
@@ -312,7 +313,7 @@ func (c *canvas) month(first time.Time, today int, x0, width float64) {
 
 // halo paints a soft white aura (centre cx, cy, radius r, in points) behind a
 // clickable emoji, so it reads as a button on any picture.
-func (c *canvas) halo(cx, cy, r float64, col color.RGBA) {
+func (c *canvas) halo(cx, cy, r float64, col color.RGBA, bell func(d float64) float64) {
 	rgb := [3]float64{float64(col.R), float64(col.G), float64(col.B)}
 	b := c.base.Bounds()
 	x0, x1 := int((cx-r)*c.s), int(math.Ceil((cx+r)*c.s))
@@ -323,7 +324,7 @@ func (c *canvas) halo(cx, cy, r float64, col color.RGBA) {
 			if d >= 1 {
 				continue
 			}
-			a := 0.5 * math.Exp(-5*d*d) // a soft bell, next to nothing at the edge
+			a := bell(d)
 			i := c.base.PixOffset(x, y)
 			p := c.base.Pix[i : i+4 : i+4]
 			for k := 0; k < 3; k++ {
@@ -333,6 +334,11 @@ func (c *canvas) halo(cx, cy, r float64, col color.RGBA) {
 		}
 	}
 }
+
+// How strong a halo is at d (0 = middle, 1 = edge): a soft one, next to nothing at
+// the edge, and one that still shows outside the emoji's dark outline.
+func softBell(d float64) float64 { return 0.5 * math.Exp(-5*d*d) }
+func wideBell(d float64) float64 { return 1 - d*d*d }
 
 // lineShadowRGBA lets dotted() draw into the alpha shadow layer too.
 func (c *canvas) lineShadowRGBA() *alphaAsRGBA { return &alphaAsRGBA{c.lineShadow} }
