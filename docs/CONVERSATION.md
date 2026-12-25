@@ -8,7 +8,7 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 
 ## December 2026: the coffee cup
 
-25 December 2026, on Mac and Windows; pushed, not yet in a release.
+25 December 2026, on Mac and Windows; released as v1.19.0.
 
 - **Asked:** "Add for the Mac and PC version a coffee cup toggle similar to the Caffeine app that keeps the screen from
   sleeping when pressed, between the time and video.sala.company button."
