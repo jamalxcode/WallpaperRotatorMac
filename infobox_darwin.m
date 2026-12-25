@@ -160,14 +160,16 @@ static void aura(NSString *e, CGFloat cx, CGFloat y, NSDictionary *a, NSColor *c
 	for (int i = 0; i < 3; i++) [e drawAtPoint:NSMakePoint(left, y) withAttributes:m];
 }
 
-// An emoji in dim greys, for a switch that's off. Drawn once per size, sharp on Retina.
-static NSImage *greyEmoji(NSString *e, NSDictionary *a) {
+// The coffee cup emoji without its coffee and steam, for Keep Screen On being off: the
+// inside of the cup is painted over the coffee. Places are in points of the 46 pt
+// emoji (50 wide), from its top left. Drawn once per size, sharp on Retina.
+static NSImage *emptyCup(NSDictionary *a) {
 	static NSImage *last;
-	static NSString *lastKey;
+	static NSSize lastSize;
+	NSString *e = @"☕";
 	NSSize sz = [e sizeWithAttributes:a];
-	NSString *key = [NSString stringWithFormat:@"%@%@", e, NSStringFromSize(sz)];
-	if ([key isEqualToString:lastKey]) return last;
-	const CGFloat k = 3;
+	if (last && NSEqualSizes(sz, lastSize)) return last;
+	const CGFloat k = 4, u = sz.width / 50;
 	NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
 	                                                                pixelsWide:(NSInteger)ceil(sz.width * k)
 	                                                                pixelsHigh:(NSInteger)ceil(sz.height * k)
@@ -180,20 +182,66 @@ static NSImage *greyEmoji(NSString *e, NSDictionary *a) {
 	                                                              bitsPerPixel:32];
 	if (!rep) return nil;
 	rep.size = sz;
+	NSRect (^oval)(CGFloat, CGFloat, CGFloat, CGFloat) = ^(CGFloat x, CGFloat y, CGFloat rx, CGFloat ry) {
+		return NSMakeRect((x - rx) * u, sz.height - (y + ry) * u, 2 * rx * u, 2 * ry * u);
+	};
 	[NSGraphicsContext saveGraphicsState];
 	NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
 	[e drawAtPoint:NSZeroPoint withAttributes:filled(a)];
+
+	// the steam above the rim
+	[NSGraphicsContext saveGraphicsState];
+	NSBezierPath *above = [NSBezierPath bezierPathWithRect:NSMakeRect(12 * u, sz.height - 19 * u, 24 * u, 19 * u)];
+	[above appendBezierPathWithOvalInRect:oval(24.3, 20.2, 15.6, 6.1)];
+	above.windingRule = NSWindingRuleEvenOdd;
+	[above addClip];
+	NSRectFillUsingOperation(NSMakeRect(0, sz.height - 19 * u, sz.width, 19 * u), NSCompositingOperationClear);
 	[NSGraphicsContext restoreGraphicsState];
-	for (NSInteger y = 0; y < rep.pixelsHigh; y++) {
-		uint8_t *p = rep.bitmapData + y * rep.bytesPerRow;
-		for (NSInteger x = 0; x < rep.pixelsWide; x++, p += 4)
-			p[0] = p[1] = p[2] = (uint8_t)((0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) * 0.55);
-	}
+
+	// the inside: a wall that darkens towards the bottom, and the bottom itself
+	NSBezierPath *inside = [NSBezierPath bezierPathWithOvalInRect:oval(24.1, 20.4, 13.9, 5.35)];
+	[inside addClip];
+	[[[NSGradient alloc] initWithStartingColor:[NSColor colorWithSRGBRed:0.66 green:0.65 blue:0.63 alpha:1]
+	                               endingColor:[NSColor colorWithSRGBRed:0.30 green:0.29 blue:0.28 alpha:1]] drawInBezierPath:inside angle:-90];
+	NSBezierPath *bottom = [NSBezierPath bezierPathWithOvalInRect:oval(24.1, 25.2, 8.6, 3.4)];
+	[[[NSGradient alloc] initWithStartingColor:[NSColor colorWithSRGBRed:0.50 green:0.49 blue:0.48 alpha:1]
+	                               endingColor:[NSColor colorWithSRGBRed:0.66 green:0.65 blue:0.63 alpha:1]] drawInBezierPath:bottom angle:-90];
+	[NSGraphicsContext restoreGraphicsState];
 	NSImage *img = [[NSImage alloc] initWithSize:sz];
 	[img addRepresentation:rep];
 	last = img;
-	lastKey = key;
+	lastSize = sz;
 	return img;
+}
+
+// Three wisps of steam rising from the coffee, fading out at the top. x is the middle,
+// y the coffee's surface, u the size (1 = the 46 pt emoji).
+static void steam(CGFloat x, CGFloat y, CGFloat u) {
+	static const CGFloat wisps[3][3] = {{-6.5, 22, 0.4}, {0, 29, 2.6}, {6.5, 23, 0.9}}; // place, height, phase
+	NSBezierPath *path = [NSBezierPath bezierPath];
+	path.windingRule = NSWindingRuleNonZero;
+	for (int w = 0; w < 3; w++) {
+		for (int i = 0; i <= 60; i++) {
+			CGFloat t = i / 60.0, rad = (0.5 + 1.1 * sin(M_PI * MIN(1, t * 1.1))) * u;
+			CGFloat px = x + (wisps[w][0] + 2.1 * sin(2 * M_PI * t * 1.15 + wisps[w][2])) * u, py = y - wisps[w][1] * t * u;
+			[path appendBezierPathWithOvalInRect:NSMakeRect(px - rad, py - rad, 2 * rad, 2 * rad)];
+		}
+	}
+	[NSGraphicsContext saveGraphicsState];
+	NSShadow *soft = [NSShadow new];
+	soft.shadowColor = [NSColor colorWithWhite:1 alpha:0.7];
+	soft.shadowOffset = NSZeroSize;
+	soft.shadowBlurRadius = 3;
+	[soft set];
+	CGContextRef cx = NSGraphicsContext.currentContext.CGContext;
+	CGContextBeginTransparencyLayer(cx, NULL); // one shadow for the faded wisps
+	[path addClip];
+	NSGradient *fade = [[NSGradient alloc] initWithColorsAndLocations:[NSColor colorWithWhite:1 alpha:0], 0.0,
+	                                                                  [NSColor colorWithWhite:1 alpha:0.9], 0.45,
+	                                                                  [NSColor colorWithWhite:1 alpha:0.55], 1.0, nil];
+	[fade drawInRect:NSMakeRect(x - 12 * u, y - 31 * u, 24 * u, 33 * u) angle:90];
+	CGContextEndTransparencyLayer(cx);
+	[NSGraphicsContext restoreGraphicsState];
 }
 
 // Values from the JSON, ignoring nulls and wrong types.
@@ -423,13 +471,24 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 		NSSize sz = [e sizeWithAttributes:emoji];
 		CGFloat cx = gapMid + (i - (n - 1) / 2) * step;
 		WCLink kind = [media[i][1] integerValue];
-		BOOL on = kind == WCLinkAwake && awake;
-		aura(e, cx, top, emoji, on ? [NSColor colorWithSRGBRed:1 green:0.62 blue:0.1 alpha:1] : NSColor.whiteColor);
-		NSImage *grey = kind == WCLinkAwake && !awake ? greyEmoji(e, emoji) : nil;
-		if (grey)
-			[grey drawInRect:NSMakeRect(cx - sz.width / 2, top, sz.width, sz.height) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
-		else
+		NSRect at = NSMakeRect(cx - sz.width / 2, top, sz.width, sz.height);
+		NSImage *empty = kind == WCLinkAwake && !awake ? emptyCup(emoji) : nil;
+		if (empty) {
+			[NSGraphicsContext saveGraphicsState];
+			NSShadow *white = [NSShadow new];
+			white.shadowColor = NSColor.whiteColor;
+			white.shadowOffset = NSZeroSize;
+			white.shadowBlurRadius = 20;
+			[white set];
+			for (int n = 0; n < 3; n++)
+				[empty drawInRect:at fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+			[NSGraphicsContext restoreGraphicsState];
+		} else {
+			BOOL on = kind == WCLinkAwake;
+			aura(e, cx, top, emoji, on ? [NSColor colorWithSRGBRed:1 green:0.62 blue:0.1 alpha:1] : NSColor.whiteColor);
 			text(e, cx, top, 0, emoji);
+			if (on) steam(cx - 0.9 * fit, top + 20 * fit, fit);
+		}
 		link(kind, NSMakeRect(cx - sz.width / 2, top, sz.width, sz.height));
 	}
 	rule(106);

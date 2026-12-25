@@ -169,11 +169,14 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 			if d.Awake {
 				glow = color.RGBA{255, 158, 26, 255}
 			} else {
-				style.off = true
+				style.empty = true
 			}
 		}
 		c.aura(m.e, cx, top, style, glow)
 		ew := c.text(m.e, cx, top, 0, style)
+		if m.k == linkAwake && d.Awake {
+			c.steam(cx-2*fit, top+21*fit, fit)
+		}
 		link(m.k, cx-ew/2, top, ew, 52*fit)
 	}
 	c.rule(106)
@@ -326,6 +329,37 @@ func (c *canvas) aura(e string, cx, top float64, st textStyle, col color.RGBA) {
 	m := blur(dilate(g.mask, 5*c.s), 4.5*c.s)
 	paintMaskAt(c.base, m, b.Dx(), b.Dy(), at, col)
 	putFloats(m)
+}
+
+// steam draws three wisps rising from the coffee, fading out at the top. x is the
+// middle, y the coffee's surface, u the size (1 = the 46 pt emoji).
+func (c *canvas) steam(x, y, u float64) {
+	k := u * c.s
+	area := image.Rect(int((x-14*u)*c.s), int((y-36*u)*c.s), int((x+14*u)*c.s), int((y+5*u)*c.s))
+	m := image.NewAlpha(image.Rect(0, 0, area.Dx(), area.Dy()))
+	for _, w := range [][3]float64{{-6.5, 23, 0.4}, {0, 30, 2.6}, {6.5, 24, 0.9}} { // place, height, phase
+		for i := 0; i <= 120; i++ {
+			t := float64(i) / 120
+			rad := (0.6 + 1.2*math.Sin(math.Pi*math.Min(1, t*1.1))) * k
+			px := x*c.s + (w[0]+2.1*math.Sin(2*math.Pi*t*1.15+w[2]))*k - float64(area.Min.X)
+			py := y*c.s - w[1]*t*k - float64(area.Min.Y)
+			a := 0.95 * math.Min(1, (0.6+t)) * math.Min(1, (1-t)/0.4)
+			for yy := int(py - rad - 1); yy <= int(py+rad+1); yy++ {
+				for xx := int(px - rad - 1); xx <= int(px+rad+1); xx++ {
+					if !(image.Point{xx, yy}.In(m.Rect)) {
+						continue
+					}
+					edge := math.Min(1, math.Max(0, rad+0.5-math.Hypot(float64(xx)+0.5-px, float64(yy)+0.5-py)))
+					if v := uint8(255 * a * edge); v > m.AlphaAt(xx, yy).A {
+						m.SetAlpha(xx, yy, color.Alpha{A: v})
+					}
+				}
+			}
+		}
+	}
+	soft := blur(m, 0.6*k)
+	paintMaskAt(c.fills, soft, area.Dx(), area.Dy(), area.Min, white(1, 1))
+	putFloats(soft)
 }
 
 // lineShadowRGBA lets dotted() draw into the alpha shadow layer too.

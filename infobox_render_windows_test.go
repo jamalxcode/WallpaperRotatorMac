@@ -49,7 +49,7 @@ func savePNG(img *image.RGBA, p string) {
 }
 
 // TestCoffeeCup: the cup sits between the time and 📺, in colour with an amber
-// glow while the screen is kept on and grey when it isn't.
+// glow while the screen is kept on, and empty when it isn't.
 func TestCoffeeCup(t *testing.T) {
 	warmth := func(awake bool) int { // how much redder than blue the cup's area is
 		d := infoData{City: "KUWAIT", Temp: "21°C", Range: "17° / 26° · Clear", Icon: "sun.max", Awake: awake}

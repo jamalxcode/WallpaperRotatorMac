@@ -201,7 +201,7 @@ General) for a panel in the middle of the main display, over every wallpaper:
   for the yields. Click a tiny chart to open that asset's full chart on [TradingView](https://www.tradingview.com)
   (BTC → Bitstamp BTCUSD, XAUT → OKX XAUTUSDT, the funds on their exchanges, yields on TVC, WTI as TVC USOIL);
 - a coffee cup beside the time that keeps the screen on, like the Caffeine app: click it to switch
-  **Keep Screen On**. It's in colour with an amber glow while on, and grey while off;
+  **Keep Screen On**. It's full and steaming with an amber glow while on, and empty while off;
 - a large 📺, 📻, 🔥 and 📰 linking to [video.sala.company](https://video.sala.company/),
   [radio.sala.company](https://radio.sala.company/), [heat.sala.company](https://heat.sala.company/)
   and [news.sala.company](https://news.sala.company/),

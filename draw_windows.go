@@ -375,7 +375,7 @@ type textStyle struct {
 	col    color.RGBA
 	kern   float64 // extra space after each character, design units
 	plain  bool    // no outline or glow (text on the solid tab)
-	off    bool    // emoji in dim greys: a switch that's off
+	empty  bool    // the coffee cup without its coffee
 	target *image.RGBA
 }
 
@@ -458,7 +458,7 @@ func (c *canvas) drawRun(s string, left, top, maxW float64, st textStyle) {
 			continue
 		}
 		if isEmoji(r) {
-			adv := c.drawEmoji(r, float64(dot.X)/64, baseline, px, fill, !st.plain, st.off)
+			adv := c.drawEmoji(r, float64(dot.X)/64, baseline, px, fill, !st.plain, st.empty)
 			dot.X += fixed.Int26_6(adv * 64)
 		} else {
 			if prev >= 0 {
@@ -545,7 +545,7 @@ func emojiAdvance(r rune, px float64) float64 {
 
 // drawEmoji draws one emoji with its colour layers at (x, baseline) in pixels.
 // Returns its advance in pixels.
-func (c *canvas) drawEmoji(r rune, x, baseline, px float64, dst *image.RGBA, outlined, off bool) float64 {
+func (c *canvas) drawEmoji(r rune, x, baseline, px float64, dst *image.RGBA, outlined, empty bool) float64 {
 	g := emojiGlyphFor(r, px)
 	if g == nil {
 		return px
@@ -553,8 +553,8 @@ func (c *canvas) drawEmoji(r rune, x, baseline, px float64, dst *image.RGBA, out
 	at := image.Pt(int(math.Floor(x)), int(math.Floor(baseline))).Add(g.off)
 	rect := g.col.Bounds().Add(at)
 	col := g.col
-	if off {
-		col = dimGrey(g.col)
+	if empty {
+		col = emptyCup(g.col)
 	}
 	draw.Draw(dst, rect, col, image.Point{}, draw.Over)
 	if outlined {
@@ -563,14 +563,51 @@ func (c *canvas) drawEmoji(r rune, x, baseline, px float64, dst *image.RGBA, out
 	return g.adv
 }
 
-// dimGrey is a darker copy without colour.
-func dimGrey(src *image.RGBA) *image.RGBA {
-	out := image.NewRGBA(src.Rect)
+// emptyCup is the coffee cup emoji without its coffee: whatever is brown becomes
+// the inside of the cup, a grey wall and a lighter bottom.
+func emptyCup(src *image.RGBA) *image.RGBA {
+	brownness := func(p []uint8) int { return int(p[0]) - int(p[2]) }
+	most, coffee := 0, [3]float64{}
 	for i := 0; i+3 < len(src.Pix); i += 4 {
-		p := src.Pix[i : i+4 : i+4]
-		v := uint8((0.299*float64(p[0]) + 0.587*float64(p[1]) + 0.114*float64(p[2])) * 0.55)
-		out.Pix[i], out.Pix[i+1], out.Pix[i+2], out.Pix[i+3] = v, v, v, p[3]
+		if p := src.Pix[i : i+4]; p[3] == 255 && brownness(p) > most {
+			most, coffee = brownness(p), [3]float64{float64(p[0]), float64(p[1]), float64(p[2])}
+		}
 	}
+	if most < 20 {
+		return src // no coffee found in this font's cup
+	}
+	area := image.Rectangle{}
+	each := func(f func(x, y int, p []uint8)) {
+		b := src.Bounds()
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				i := src.PixOffset(x, y)
+				f(x, y, src.Pix[i:i+4])
+			}
+		}
+	}
+	each(func(x, y int, p []uint8) {
+		if brownness(p) > most/2 {
+			area = area.Union(image.Rect(x, y, x+1, y+1))
+		}
+	})
+	out := image.NewRGBA(src.Rect)
+	copy(out.Pix, src.Pix)
+	each(func(x, y int, p []uint8) {
+		k := min(float64(brownness(p))/float64(most), 1) // less than 1 along the smooth edge
+		if k <= 0 {
+			return
+		}
+		u := (float64(x-area.Min.X) + 0.5) / float64(area.Dx())
+		v := (float64(y-area.Min.Y) + 0.5) / float64(area.Dy())
+		shade := 150 - 35*v // the wall, darker further down
+		d := math.Hypot((u-0.5)/0.30, (v-0.64)/0.27)
+		shade += (205 - shade) * min(max((1.04-d)/0.08, 0), 1) // the bottom
+		o := out.PixOffset(x, y)
+		for c := 0; c < 3; c++ {
+			out.Pix[o+c] = uint8(min(max(float64(p[c])+k*(shade-coffee[c]), 0), float64(p[3])))
+		}
+	})
 	return out
 }
 
