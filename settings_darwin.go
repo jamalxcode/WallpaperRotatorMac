@@ -99,6 +99,8 @@ func goSettingsAction(action, index, value C.int) {
 			a.SetPresence(i != 0, on)
 		case C.WCActionInfoBox:
 			a.SetInfoBox(on)
+		case C.WCActionToggleAwake:
+			a.ToggleKeepAwake()
 		}
 	}()
 }

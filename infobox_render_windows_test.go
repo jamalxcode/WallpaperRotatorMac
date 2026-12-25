@@ -33,13 +33,55 @@ func TestRenderInfoBox(t *testing.T) {
 	if charts != len(infoSymbols)-1 { // row 4 is drawn as missing ("—"), so it has no chart
 		t.Fatalf("%d chart links, want %d", charts, len(infoSymbols)-1)
 	}
-	if p := os.Getenv("INFOBOX_PNG"); p != "" {
-		bg := image.NewRGBA(img.Bounds())
-		draw.Draw(bg, bg.Bounds(), image.NewUniform(color.RGBA{70, 110, 150, 255}), image.Point{}, draw.Src)
-		draw.Draw(bg, bg.Bounds(), img, image.Point{}, draw.Over)
-		f, _ := os.Create(p)
-		defer f.Close()
-		_ = png.Encode(f, bg)
+	savePNG(img, os.Getenv("INFOBOX_PNG"))
+}
+
+func savePNG(img *image.RGBA, p string) {
+	if p == "" {
+		return
+	}
+	bg := image.NewRGBA(img.Bounds())
+	draw.Draw(bg, bg.Bounds(), image.NewUniform(color.RGBA{70, 110, 150, 255}), image.Point{}, draw.Src)
+	draw.Draw(bg, bg.Bounds(), img, image.Point{}, draw.Over)
+	f, _ := os.Create(p)
+	defer f.Close()
+	_ = png.Encode(f, bg)
+}
+
+// TestCoffeeCup: the cup sits between the time and 📺, in colour with an amber
+// glow while the screen is kept on and grey when it isn't.
+func TestCoffeeCup(t *testing.T) {
+	warmth := func(awake bool) int { // how much redder than blue the cup's area is
+		d := infoData{City: "KUWAIT", Temp: "21°C", Range: "17° / 26° · Clear", Icon: "sun.max", Awake: awake}
+		img, links := renderInfoBox(d, 1.25, time.Date(2026, 12, 2, 9, 41, 0, 0, time.Local), nil)
+		if awake {
+			savePNG(img, os.Getenv("INFOBOX_AWAKE_PNG"))
+		}
+		var clock, cup, tv *linkRect
+		for i := range links {
+			switch l := &links[i]; {
+			case l.kind == linkClock && clock == nil:
+				clock = l
+			case l.kind == linkAwake:
+				cup = l
+			case l.kind == linkVideo:
+				tv = l
+			}
+		}
+		if clock == nil || cup == nil || tv == nil || cup.x < clock.x+clock.w-20 || cup.x >= tv.x {
+			t.Fatalf("clock %+v, cup %+v, TV %+v", clock, cup, tv)
+		}
+		sum := 0
+		for y := int(cup.y * 1.25); y < int((cup.y+cup.h)*1.25); y++ {
+			for x := int(cup.x * 1.25); x < int((cup.x+cup.w/2)*1.25); x++ { // left half: clear of the TV's glow
+				c := img.RGBAAt(x, y)
+				sum += int(c.R) - int(c.B)
+			}
+		}
+		return sum
+	}
+	if on, off := warmth(true), warmth(false); on < off+10000 {
+		t.Errorf("cup on (%d) should be much warmer than off (%d)", on, off)
 	}
 }
 

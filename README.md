@@ -178,7 +178,8 @@ a hotspot) the menu-bar icon gets a small pause mark in its corner.
 running app to do the same.
 
 **Keep Screen On** stops the display and the Mac from sleeping (it runs macOS's `caffeinate`). A ☕
-shows next to the menu-bar icon while it's on, and it's remembered across restarts and updates.
+shows next to the menu-bar icon while it's on, and it's remembered across restarts and updates. The coffee
+cup in the info box is the same switch.
 
 ### The info box
 Turn on **Show Info Box** in the menu-bar menu (or **Show the info box on the desktop** in Settings →
@@ -199,6 +200,8 @@ General) for a panel in the middle of the main display, over every wallpaper:
   oil (from Yahoo Finance's public chart data, since heat keeps daily closes only), and the last month
   for the yields. Click a tiny chart to open that asset's full chart on [TradingView](https://www.tradingview.com)
   (BTC → Bitstamp BTCUSD, XAUT → OKX XAUTUSDT, the funds on their exchanges, yields on TVC, WTI as TVC USOIL);
+- a coffee cup beside the time that keeps the screen on, like the Caffeine app: click it to switch
+  **Keep Screen On**. It's in colour with an amber glow while on, and grey while off;
 - a large 📺, 📻, 🔥 and 📰 linking to [video.sala.company](https://video.sala.company/),
   [radio.sala.company](https://radio.sala.company/), [heat.sala.company](https://heat.sala.company/)
   and [news.sala.company](https://news.sala.company/),
@@ -209,7 +212,7 @@ General) for a panel in the middle of the main display, over every wallpaper:
 
 The panel is a light, mostly see-through shade with solid text, outlined in dark with a soft glow so it reads on bright pictures too. It sits below windows and
 desktop icons, and lets clicks through to the desktop except on its links: the time or world clocks
-open **Clock**, the weather opens **Weather**, 📺, 📻, 🔥 and 📰 open their sites, and
+open **Clock**, the weather opens **Weather**, the cup switches **Keep Screen On**, 📺, 📻, 🔥 and 📰 open their sites, and
 "heat.sala.company" opens the site. Like the
 pictures, it downloads nothing while the screen is locked, or on Low Power Mode or a phone hotspot
 unless you've turned that pause off.

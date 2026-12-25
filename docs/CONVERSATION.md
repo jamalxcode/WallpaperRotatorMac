@@ -1,10 +1,21 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. The newest comes first: [the Android version](#december-2026-the-android-version) of 23 December
-2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
+learned. The newest comes first: [the coffee cup](#december-2026-the-coffee-cup), then
+[the Android version](#december-2026-the-android-version) of 23 December 2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: the coffee cup
+
+25 December 2026, on Mac and Windows; pushed, not yet in a release.
+
+- **Asked:** "Add for the Mac and PC version a coffee cup toggle similar to the Caffeine app that keeps the screen from
+  sleeping when pressed, between the time and video.sala.company button."
+- **Built:** a ☕ left of 📺 in the info box. It is the existing Keep Screen On option, so the menu and the cup always
+  agree and the choice is remembered. On: in colour with an amber glow. Off: the same cup in dark grey.
+- **Five emoji need more room than four.** With a long city name they are drawn smaller instead of over the date.
+- **Seeing the Windows box from a Mac:** the CI run now saves pictures of it, cup on and off, with the window snapshots.
 
 ## December 2026: the Android version
 

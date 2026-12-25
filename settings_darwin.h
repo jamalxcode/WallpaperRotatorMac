@@ -20,6 +20,7 @@ enum {
 	WCActionPresence = 14,   // index = show in menu bar, value = show in Dock
 	WCActionRemoveDeviantKeys = 15,
 	WCActionInfoBox = 16,    // value = show the desktop info box
+	WCActionToggleAwake = 17, // the info box's coffee cup: Keep Screen On
 };
 
 // Labels are newline-separated. All functions are safe to call from any thread.

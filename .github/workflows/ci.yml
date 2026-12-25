@@ -43,7 +43,9 @@ jobs:
       - name: Window snapshots
         continue-on-error: true
         shell: bash
-        run: go run . --snapshot snapshots
+        run: |
+          go run . --snapshot snapshots
+          INFOBOX_PNG="$PWD/snapshots/infobox.png" INFOBOX_AWAKE_PNG="$PWD/snapshots/infobox-awake.png" go test -count=1 -run 'TestRenderInfoBox$|TestCoffeeCup' .
       - uses: actions/upload-artifact@v4
         if: always()
         with:

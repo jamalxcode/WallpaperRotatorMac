@@ -635,6 +635,10 @@ func openInfoLink(k infoLink, chart string) {
 		if strings.HasPrefix(chart, "https://www.tradingview.com/") {
 			openURL(chart)
 		}
+	case linkAwake:
+		if a := theApp; a != nil {
+			a.ToggleKeepAwake()
+		}
 	case linkVideo:
 		openURL("https://video.sala.company/")
 	case linkRadio:

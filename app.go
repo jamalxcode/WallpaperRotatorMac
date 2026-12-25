@@ -527,9 +527,29 @@ func (a *App) SetPresence(menuBar, dock bool) {
 	settingsSetPresence(menuBar, dock)
 }
 
+// keepAwakeMu applies one change of Keep Screen On at a time, so quick clicks end in the right state.
+var keepAwakeMu sync.Mutex
+
 func (a *App) SetKeepAwake(on bool) {
+	keepAwakeMu.Lock()
+	defer keepAwakeMu.Unlock()
+	a.applyKeepAwake(on)
+}
+
+// ToggleKeepAwake is a click on the info box's coffee cup.
+func (a *App) ToggleKeepAwake() {
+	keepAwakeMu.Lock()
+	defer keepAwakeMu.Unlock()
+	a.mu.Lock()
+	on := !a.cfg.KeepAwake
+	a.mu.Unlock()
+	a.applyKeepAwake(on)
+}
+
+func (a *App) applyKeepAwake(on bool) {
 	a.update(func(c *Config) { c.KeepAwake = on })
 	setKeepAwake(on)
+	theInfoBox.setAwake(on)
 }
 
 func (a *App) SetKeepRunning(on bool) { a.update(func(c *Config) { c.KeepRunning = on }) }

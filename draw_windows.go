@@ -375,6 +375,7 @@ type textStyle struct {
 	col    color.RGBA
 	kern   float64 // extra space after each character, design units
 	plain  bool    // no outline or glow (text on the solid tab)
+	off    bool    // emoji in dim greys: a switch that's off
 	target *image.RGBA
 }
 
@@ -457,7 +458,7 @@ func (c *canvas) drawRun(s string, left, top, maxW float64, st textStyle) {
 			continue
 		}
 		if isEmoji(r) {
-			adv := c.drawEmoji(r, float64(dot.X)/64, baseline, px, fill, !st.plain)
+			adv := c.drawEmoji(r, float64(dot.X)/64, baseline, px, fill, !st.plain, st.off)
 			dot.X += fixed.Int26_6(adv * 64)
 		} else {
 			if prev >= 0 {
@@ -544,18 +545,33 @@ func emojiAdvance(r rune, px float64) float64 {
 
 // drawEmoji draws one emoji with its colour layers at (x, baseline) in pixels.
 // Returns its advance in pixels.
-func (c *canvas) drawEmoji(r rune, x, baseline, px float64, dst *image.RGBA, outlined bool) float64 {
+func (c *canvas) drawEmoji(r rune, x, baseline, px float64, dst *image.RGBA, outlined, off bool) float64 {
 	g := emojiGlyphFor(r, px)
 	if g == nil {
 		return px
 	}
 	at := image.Pt(int(math.Floor(x)), int(math.Floor(baseline))).Add(g.off)
 	rect := g.col.Bounds().Add(at)
-	draw.Draw(dst, rect, g.col, image.Point{}, draw.Over)
+	col := g.col
+	if off {
+		col = dimGrey(g.col)
+	}
+	draw.Draw(dst, rect, col, image.Point{}, draw.Over)
 	if outlined {
 		draw.DrawMask(c.textMask, rect, image.Opaque, image.Point{}, g.mask, image.Point{}, draw.Over)
 	}
 	return g.adv
+}
+
+// dimGrey is a darker copy without colour.
+func dimGrey(src *image.RGBA) *image.RGBA {
+	out := image.NewRGBA(src.Rect)
+	for i := 0; i+3 < len(src.Pix); i += 4 {
+		p := src.Pix[i : i+4 : i+4]
+		v := uint8((0.299*float64(p[0]) + 0.587*float64(p[1]) + 0.114*float64(p[2])) * 0.55)
+		out.Pix[i], out.Pix[i+1], out.Pix[i+2], out.Pix[i+3] = v, v, v, p[3]
+	}
+	return out
 }
 
 // renderEmojiInto draws an emoji's colour layers into dst (and its shape into

@@ -115,6 +115,7 @@ func (a *App) onReady() {
 	keepAwake := a.cfg.KeepAwake
 	a.mu.Unlock()
 	setKeepAwake(keepAwake)
+	theInfoBox.setAwake(keepAwake)
 	var srcLabels, ivLabels []string
 	for _, s := range a.sources {
 		srcLabels = append(srcLabels, sourceLabels[s.Name()])

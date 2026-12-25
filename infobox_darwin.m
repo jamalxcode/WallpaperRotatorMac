@@ -7,6 +7,7 @@
 #include "settings_darwin.h"
 
 void wcInfoBoxChecked(int on); // settings_darwin.m
+extern void goSettingsAction(int action, int index, int value);
 
 // Everything is drawn in this design size and scaled to the window.
 static const CGFloat kW = 740, kH = 636, kPad = 28;
@@ -19,7 +20,7 @@ static const CGFloat kScaleRefW = 828;
 static const CGFloat kScreenShare = 0.44, kPanelAlpha = 0.22;
 
 // Parts of the box that open something when clicked.
-typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCLinkVideo, WCLinkRadio, WCLinkNews, WCLinkChart };
+typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCLinkVideo, WCLinkRadio, WCLinkNews, WCLinkChart, WCLinkAwake };
 
 @interface WCInfoView : NSView
 @property(copy) NSDictionary *data;
@@ -147,15 +148,52 @@ static CGFloat text(NSString *s, CGFloat x, CGFloat y, int align, NSDictionary *
 
 // A soft white aura around a clickable emoji, following its shape, so it reads as a
 // button on any picture: the emoji's own blurred shadow in white, laid down three times.
-static void aura(NSString *e, CGFloat cx, CGFloat y, NSDictionary *a) {
+// (The coffee cup's is amber while the screen is kept on.)
+static void aura(NSString *e, CGFloat cx, CGFloat y, NSDictionary *a, NSColor *color) {
 	NSShadow *sh = [NSShadow new];
-	sh.shadowColor = [NSColor colorWithWhite:1 alpha:1];
+	sh.shadowColor = color;
 	sh.shadowOffset = NSZeroSize;
 	sh.shadowBlurRadius = 20;
 	NSMutableDictionary *m = [a mutableCopy];
 	m[NSShadowAttributeName] = sh;
 	CGFloat left = cx - [e sizeWithAttributes:a].width / 2;
 	for (int i = 0; i < 3; i++) [e drawAtPoint:NSMakePoint(left, y) withAttributes:m];
+}
+
+// An emoji in dim greys, for a switch that's off. Drawn once per size, sharp on Retina.
+static NSImage *greyEmoji(NSString *e, NSDictionary *a) {
+	static NSImage *last;
+	static NSString *lastKey;
+	NSSize sz = [e sizeWithAttributes:a];
+	NSString *key = [NSString stringWithFormat:@"%@%@", e, NSStringFromSize(sz)];
+	if ([key isEqualToString:lastKey]) return last;
+	const CGFloat k = 3;
+	NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+	                                                                pixelsWide:(NSInteger)ceil(sz.width * k)
+	                                                                pixelsHigh:(NSInteger)ceil(sz.height * k)
+	                                                             bitsPerSample:8
+	                                                           samplesPerPixel:4
+	                                                                  hasAlpha:YES
+	                                                                  isPlanar:NO
+	                                                            colorSpaceName:NSDeviceRGBColorSpace
+	                                                               bytesPerRow:0
+	                                                              bitsPerPixel:32];
+	if (!rep) return nil;
+	rep.size = sz;
+	[NSGraphicsContext saveGraphicsState];
+	NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+	[e drawAtPoint:NSZeroPoint withAttributes:filled(a)];
+	[NSGraphicsContext restoreGraphicsState];
+	for (NSInteger y = 0; y < rep.pixelsHigh; y++) {
+		uint8_t *p = rep.bitmapData + y * rep.bytesPerRow;
+		for (NSInteger x = 0; x < rep.pixelsWide; x++, p += 4)
+			p[0] = p[1] = p[2] = (uint8_t)((0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) * 0.55);
+	}
+	NSImage *img = [[NSImage alloc] initWithSize:sz];
+	[img addRepresentation:rep];
+	last = img;
+	lastKey = key;
+	return img;
 }
 
 // Values from the JSON, ignoring nulls and wrong types.
@@ -366,22 +404,33 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	}
 	if (temp.length && !icon.length) link(WCLinkWeather, NSMakeRect(right - MAX(tempW, rangeW), 24, MAX(tempW, rangeW), 70));
 
-	// ---- Large TV, radio, heat and newspaper, centred in the gap between the time and the weather:
+	// ---- Coffee cup (Keep Screen On), then large TV, radio, heat and newspaper, centred in the gap between the time and the weather:
 	// video.sala.company, radio.sala.company, heat.sala.company, news.sala.company
-	NSDictionary *emoji = attrs([NSFont systemFontOfSize:46], primary(), 0);
-	NSArray *media = @[ @[ @"📺", @(WCLinkVideo) ], @[ @"📻", @(WCLinkRadio) ], @[ @"🔥", @(WCLinkHeat) ], @[ @"📰", @(WCLinkNews) ] ];
+	BOOL awake = [d[@"awake"] isKindOfClass:NSNumber.class] && [d[@"awake"] boolValue];
+	NSArray *media = @[ @[ @"☕", @(WCLinkAwake) ], @[ @"📺", @(WCLinkVideo) ], @[ @"📻", @(WCLinkRadio) ], @[ @"🔥", @(WCLinkHeat) ], @[ @"📰", @(WCLinkNews) ] ];
 	CGFloat timeRight = kPad + MAX(timeW, dateW);
 	CGFloat gapEnd = weatherLeft > timeRight ? weatherLeft - 14 : right; // a little air before the weather
 	CGFloat gapMid = (timeRight + gapEnd) / 2;
 	CGFloat n = media.count;
 	CGFloat step = MAX(56, MIN(80, (gapEnd - timeRight - 56) / (n - 1))); // centre-to-centre, tighter when space is short
+	// Long city names leave less than five full-size emoji need: draw them smaller instead of over the text.
+	CGFloat fit = MAX(0.65, MIN(1, (gapEnd - timeRight) / (56 * n)));
+	if (fit < 1) step = 56 * fit;
+	CGFloat top = 26 + (1 - fit) * 27; // same middle line at any size
+	NSDictionary *emoji = attrs([NSFont systemFontOfSize:46 * fit], primary(), 0);
 	for (NSUInteger i = 0; i < media.count; i++) {
 		NSString *e = media[i][0];
 		NSSize sz = [e sizeWithAttributes:emoji];
 		CGFloat cx = gapMid + (i - (n - 1) / 2) * step;
-		aura(e, cx, 26, emoji);
-		text(e, cx, 26, 0, emoji);
-		link([media[i][1] integerValue], NSMakeRect(cx - sz.width / 2, 26, sz.width, sz.height));
+		WCLink kind = [media[i][1] integerValue];
+		BOOL on = kind == WCLinkAwake && awake;
+		aura(e, cx, top, emoji, on ? [NSColor colorWithSRGBRed:1 green:0.62 blue:0.1 alpha:1] : NSColor.whiteColor);
+		NSImage *grey = kind == WCLinkAwake && !awake ? greyEmoji(e, emoji) : nil;
+		if (grey)
+			[grey drawInRect:NSMakeRect(cx - sz.width / 2, top, sz.width, sz.height) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+		else
+			text(e, cx, top, 0, emoji);
+		link(kind, NSMakeRect(cx - sz.width / 2, top, sz.width, sz.height));
 	}
 	rule(106);
 
@@ -554,6 +603,9 @@ static void openLink(WCLink kind, NSString *url) {
 	case WCLinkChart:
 		if (url.length && [url hasPrefix:@"https://www.tradingview.com/"]) [ws openURL:[NSURL URLWithString:url]];
 		return;
+	case WCLinkAwake:
+		goSettingsAction(WCActionToggleAwake, 0, 0);
+		return;
 	case WCLinkVideo:
 		[ws openURL:[NSURL URLWithString:@"https://video.sala.company/"]];
 		return;
@@ -665,7 +717,8 @@ static void updateLinkWindows(void) {
 		WCLinkView *lv = (WCLinkView *)p.contentView;
 		lv.kind = [links[i][0] integerValue];
 		lv.url = [links[i] count] > 2 ? links[i][2] : nil;
-		lv.toolTip = lv.url ? @"Open the chart on TradingView" : nil;
+		lv.toolTip = lv.url ? @"Open the chart on TradingView"
+		             : lv.kind == WCLinkAwake ? @"Keep the screen on, or let it sleep again" : nil;
 		p.contentView.needsDisplay = YES;
 		[p orderFront:nil];
 	}

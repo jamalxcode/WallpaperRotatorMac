@@ -98,6 +98,7 @@ type infoData struct {
 	Credit  string       `json:"credit"`
 	File    string       `json:"pictureFile,omitempty"` // the wallpaper's file, to judge how bright it is behind the picture line
 	Updated string       `json:"updated"`
+	Awake   bool         `json:"awake,omitempty"` // Keep Screen On, shown by the coffee cup (Mac and Windows)
 	Markets []infoMarket `json:"markets"`
 }
 
@@ -150,6 +151,19 @@ func (b *infoBox) setPicture(title, credit, file string) {
 		return
 	}
 	b.data.Picture, b.data.Credit, b.data.File = title, credit, file
+	if b.on {
+		b.pushLocked()
+	}
+}
+
+// setAwake fills or empties the coffee cup (Keep Screen On).
+func (b *infoBox) setAwake(on bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if on == b.data.Awake {
+		return
+	}
+	b.data.Awake = on
 	if b.on {
 		b.pushLocked()
 	}

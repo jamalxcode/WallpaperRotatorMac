@@ -35,6 +35,7 @@ const (
 	linkVideo
 	linkRadio
 	linkNews
+	linkAwake // the coffee cup: Keep Screen On
 	linkChart // a row's mini chart: its TradingView page (url)
 )
 
@@ -140,7 +141,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 		link(linkWeather, right-math.Max(tempW, rangeW), 24, math.Max(tempW, rangeW), 70)
 	}
 
-	// ---- TV, radio, heat and newspaper, centred between the time and the weather
+	// ---- coffee cup (Keep Screen On), TV, radio, heat and newspaper, centred between the time and the weather
 	timeRight := ibPad + math.Max(timeW, dateW)
 	gapEnd := right
 	if weatherLeft > timeRight {
@@ -150,14 +151,29 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	media := []struct {
 		e string
 		k infoLink
-	}{{"📺", linkVideo}, {"📻", linkRadio}, {"🔥", linkHeat}, {"📰", linkNews}}
+	}{{"☕", linkAwake}, {"📺", linkVideo}, {"📻", linkRadio}, {"🔥", linkHeat}, {"📰", linkNews}}
 	n := float64(len(media))
 	step := math.Max(56, math.Min(80, (gapEnd-timeRight-56)/(n-1)))
+	// Long city names leave less than five full-size emoji need: draw them smaller
+	// instead of over the text.
+	fit := math.Max(0.65, math.Min(1, (gapEnd-timeRight)/(56*n)))
+	if fit < 1 {
+		step = 56 * fit
+	}
+	top := 26 + (1-fit)*27 // same middle line at any size
 	for i, m := range media {
 		cx := gapMid + (float64(i)-(n-1)/2)*step
-		c.halo(cx, 26+29, 40)
-		ew := c.text(m.e, cx, 26, 0, st(46, wRegular, ibPrimary, 0))
-		link(m.k, cx-ew/2, 26, ew, 52)
+		glow, style := color.RGBA{255, 255, 255, 255}, st(46*fit, wRegular, ibPrimary, 0)
+		if m.k == linkAwake {
+			if d.Awake {
+				glow = color.RGBA{255, 158, 26, 255}
+			} else {
+				style.off = true
+			}
+		}
+		c.halo(cx, top+29*fit, 40*fit, glow)
+		ew := c.text(m.e, cx, top, 0, style)
+		link(m.k, cx-ew/2, top, ew, 52*fit)
 	}
 	c.rule(106)
 
@@ -296,7 +312,8 @@ func (c *canvas) month(first time.Time, today int, x0, width float64) {
 
 // halo paints a soft white aura (centre cx, cy, radius r, in points) behind a
 // clickable emoji, so it reads as a button on any picture.
-func (c *canvas) halo(cx, cy, r float64) {
+func (c *canvas) halo(cx, cy, r float64, col color.RGBA) {
+	rgb := [3]float64{float64(col.R), float64(col.G), float64(col.B)}
 	b := c.base.Bounds()
 	x0, x1 := int((cx-r)*c.s), int(math.Ceil((cx+r)*c.s))
 	y0, y1 := int((cy-r)*c.s), int(math.Ceil((cy+r)*c.s))
@@ -310,7 +327,7 @@ func (c *canvas) halo(cx, cy, r float64) {
 			i := c.base.PixOffset(x, y)
 			p := c.base.Pix[i : i+4 : i+4]
 			for k := 0; k < 3; k++ {
-				p[k] = uint8(255*a + float64(p[k])*(1-a))
+				p[k] = uint8(rgb[k]*a + float64(p[k])*(1-a))
 			}
 			p[3] = uint8(255*a + float64(p[3])*(1-a))
 		}
