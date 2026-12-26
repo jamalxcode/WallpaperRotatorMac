@@ -42,5 +42,41 @@ func TestStatCells(t *testing.T) {
 	if links := statsLinks(d); len(links) != 5 || links[4].url != `E:\` {
 		t.Errorf("click areas: %v", links)
 	}
+	d.hasGPU, d.gpu = true, 100
+	if c := d.cells()[1]; c != (statCell{"GPU", "100%", 100, levelOK}) {
+		t.Errorf("GPU: %v", c)
+	}
+	if size := statSize(newCanvas(10, 10, 1), d.cells()); size < 11 {
+		t.Errorf("text size %v with %d figures", size, len(d.cells()))
+	}
+	x, _ := statColumn(3, 7)
+	if links := statsLinks(d); len(links) != 5 || links[1].kind != linkBattery || links[1].x != x-8 || links[0].x+links[0].w > links[1].x+8 {
+		t.Errorf("click areas with a GPU: %v", links)
+	}
 	freeDrawingBuffers()
+}
+
+func TestGPUUse(t *testing.T) {
+	const radeon, npu = "luid_0x00000000_0x00012074_phys_0", "luid_0x00000000_0x0001412f_phys_0"
+	s := []gpuSample{
+		{"pid_1_" + radeon + "_eng_0_engtype_3D", 20}, {"pid_2_" + radeon + "_eng_0_engtype_3D", 15},
+		{"pid_1_" + radeon + "_eng_1_engtype_Copy", 30}, {"pid_1_" + npu + "_eng_0_engtype_Compute", 90},
+	}
+	use, over, ok := gpuUse(s, nil)
+	if use != 35 || !ok {
+		t.Errorf("the busiest engine: %v %v", use, ok)
+	}
+	s = append(s, gpuSample{"pid_2_" + radeon + "_eng_2_engtype_Compute 0", 274.6})
+	if use, over, _ = gpuUse(s, over); use != 35 {
+		t.Errorf("a momentary jump: %v", use)
+	}
+	if use, _, _ = gpuUse(s, over); use != 100 {
+		t.Errorf("busy twice in a row: %v", use)
+	}
+	if _, _, ok = gpuUse(s[3:4], nil); ok {
+		t.Error("an AI chip alone isn't a GPU")
+	}
+	if _, _, ok = gpuUse(nil, nil); ok {
+		t.Error("no counters, but a GPU")
+	}
 }
