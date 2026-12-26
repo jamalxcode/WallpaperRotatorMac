@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"image/png"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -126,8 +127,11 @@ func trayIcon() []byte { return menuIcon() }
 // savedDirLabel is where Save to Pictures copies to, with ~ for the home folder.
 func savedDirLabel() string { return strings.Replace(savedPicturesDir(), home, "~", 1) }
 
-// infoBoxShiftChanged: the Mac's info box stays centred (the setting is Windows-only).
-func infoBoxShiftChanged(x, y float64) {}
+// infoBoxLookChanged: the Mac's info box stays centred at its own size (the settings are Windows-only).
+func infoBoxLookChanged(Config) {}
+
+// notify: the window's note says the same; the Mac app shows no notifications.
+func notify(title, text string) { log.Printf("%s: %s", title, text) }
 
 // quitApp ends the app. An open alert is closed first: stopping the app during
 // its modal loop would only stop the alert and leave the app running.

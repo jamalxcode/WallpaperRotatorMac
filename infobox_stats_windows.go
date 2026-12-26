@@ -3,8 +3,11 @@ package main
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"log"
 	"math"
+	"strings"
+	"sync"
 	"time"
 	"unsafe"
 
@@ -74,18 +77,66 @@ func readStats(prev pcStats) pcStats {
 	return d
 }
 
-// readDrives lists the PC's own and removable drives (not network ones, which can hang).
+// The drives chosen in the settings, as letters ("CE"); "" = the first ones there
+// are, noDrives = none.
+const noDrives = "-"
+
+var chosenDrives struct {
+	sync.Mutex
+	letters string
+}
+
+func setChosenDrives(letters string) {
+	chosenDrives.Lock()
+	chosenDrives.letters = letters
+	chosenDrives.Unlock()
+}
+
+// readDrives lists the drives to show, maxDrives at most.
 func readDrives() []driveSpace {
+	chosenDrives.Lock()
+	letters := chosenDrives.letters
+	chosenDrives.Unlock()
+	return listDrives(letters, maxDrives)
+}
+
+// toggleDrive is the choice after ticking or unticking a drive in the settings'
+// list, where shown are the ones ticked now. Chosen drives that aren't plugged
+// in stay chosen.
+func toggleDrive(letters string, shown []driveSpace, letter string) string {
+	if letters == "" {
+		for _, d := range shown {
+			letters += d.root[:1]
+		}
+	}
+	letters = strings.ReplaceAll(letters, noDrives, "")
+	if strings.Contains(letters, letter) {
+		letters = strings.ReplaceAll(letters, letter, "")
+	} else {
+		letters += letter
+	}
+	if letters == "" {
+		return noDrives
+	}
+	return letters
+}
+
+// listDrives lists the PC's own and removable drives (not network ones, which can
+// hang): those in letters, or all if it's "".
+func listDrives(letters string, most int) []driveSpace {
 	mask, err := windows.GetLogicalDrives()
 	if err != nil {
 		return nil
 	}
 	var out []driveSpace
-	for i := 0; i < 26 && len(out) < maxDrives; i++ {
+	for i := 0; i < 26 && len(out) < most; i++ {
 		if mask&(1<<i) == 0 {
 			continue
 		}
 		d := driveSpace{root: string(rune('A'+i)) + `:\`}
+		if letters != "" && !strings.Contains(letters, d.root[:1]) {
+			continue
+		}
 		if t := windows.GetDriveType(u16(d.root)); t != windows.DRIVE_FIXED && t != windows.DRIVE_REMOVABLE {
 			continue
 		}
@@ -108,35 +159,65 @@ func percent(part, whole uint64) float64 {
 type statCell struct {
 	name, value string
 	full        float64 // percent
-	low         bool    // running out: a full drive, an empty battery
+	level       level   // running out: a full drive, an empty battery, little memory left
+}
+
+// level is how urgent a figure is; its bar and value take the level's colour.
+type level int
+
+const (
+	levelOK level = iota
+	levelLow
+	levelUrgent
+)
+
+func (l level) color() color.RGBA {
+	return [...]color.RGBA{ibUp, ibDown, ibAlert}[l]
+}
+
+// above is the level of a percentage that shouldn't get too high.
+func above(v, low, urgent float64) level {
+	switch {
+	case v >= urgent:
+		return levelUrgent
+	case v >= low:
+		return levelLow
+	}
+	return levelOK
 }
 
 func (d pcStats) cells() []statCell {
 	cells := []statCell{
 		{name: "CPU", value: fmt.Sprintf("%.0f%%", d.cpu), full: math.Round(d.cpu)},
-		{name: "Memory", value: fmt.Sprintf("%.0f%%", d.ram), full: math.Round(d.ram)},
+		{name: "Memory", value: fmt.Sprintf("%.0f%%", d.ram), full: math.Round(d.ram), level: above(math.Round(d.ram), 80, 90)},
 	}
 	if d.hasBattery {
 		c := statCell{name: "Battery", value: fmt.Sprintf("%d%%", d.battery), full: float64(d.battery)}
 		if d.pluggedIn {
 			c.value = "⚡" + c.value
 		}
-		c.low = d.battery <= 20 && !d.pluggedIn
+		if !d.pluggedIn {
+			c.level = above(100-float64(d.battery), 80, 90) // 20% and 10% left
+		}
 		cells = append(cells, c)
 	}
 	for _, v := range d.drives {
 		c := statCell{name: v.root[:2], value: "Empty"}
 		if v.total > 0 {
 			c.full = math.Round(percent(v.total-v.free, v.total))
-			c.low = c.full >= 95
-			c.value = fmt.Sprintf("%.0f GB free", float64(v.free)/(1<<30))
-			if tb := float64(v.free) / (1 << 40); tb >= 1 {
-				c.value = fmt.Sprintf("%.1f TB free", tb)
-			}
+			c.level = above(c.full, 90, 95)
+			c.value = v.freeText()
 		}
 		cells = append(cells, c)
 	}
 	return cells
+}
+
+func (v driveSpace) freeText() string {
+	if tb := float64(v.free) / (1 << 40); tb >= 1 {
+		return fmt.Sprintf("%.1f TB free", tb)
+	}
+	return fmt.Sprintf("%.0f GB free", float64(v.free)/(1<<30))
 }
 
 const statGap = 26.0
@@ -170,16 +251,16 @@ func renderStats(cells []statCell, s float64) *image.RGBA {
 	top := 13 + (16-size)*0.95 // the same baseline at any size
 	for i, v := range cells {
 		x, w := statColumn(i, len(cells))
+		value := ibPrimary
+		if v.level != levelOK {
+			value = v.level.color()
+		}
 		c.text(v.name, x, top, -1, st(size, wRegular, ibSecondary, 0))
-		c.text(v.value, x+w, top, 1, st(size, wSemibold, ibPrimary, 0))
+		c.text(v.value, x+w, top, 1, st(size, wSemibold, value, 0))
 		c.fillRoundRect(c.lineShadow, x-1, 38, w+2, 7, 3.5, image.White)
 		c.fillRoundRect(c.lines, x, 39, w, 5, 2.5, white(1, 0.4))
 		if v.full > 0 {
-			col := ibUp
-			if v.low {
-				col = ibDown
-			}
-			c.fillRoundRect(c.lines, x, 39, math.Max(w*v.full/100, 5), 5, 2.5, col)
+			c.fillRoundRect(c.lines, x, 39, math.Max(w*v.full/100, 5), 5, 2.5, v.level.color())
 		}
 	}
 	return c.compose()
@@ -270,7 +351,7 @@ func (b *infoBoxWindow) showStats(img *image.RGBA, s float64) {
 	if v, _, _ := pIsWindowVisible.Call(uintptr(b.statsHwnd)); v == 0 || windowRect(b.statsHwnd) != at {
 		b.raiseStats(at)
 	}
-	updateLayered(b.statsHwnd, img, true, at)
+	updateLayered(b.statsHwnd, img, true, at, currentInfoLook().opacity)
 }
 
 func (b *infoBoxWindow) raiseStats(at RECT) {

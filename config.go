@@ -75,10 +75,16 @@ type Config struct {
 	// downloads in <folder>/images and saved favourites in <folder>/Saved.
 	ImageFolder string `json:"image_folder,omitempty"`
 	// InfoBoxShift moves the info box left (<0) or right (>0) of centre, as a share
-	// of the display's width (Windows; -0.3 to 0.3).
+	// of the display's width (Windows; -0.5 to 0.5).
 	InfoBoxShift float64 `json:"info_box_shift,omitempty"`
 	// InfoBoxShiftY moves it up (<0) or down (>0), as a share of the display's height.
 	InfoBoxShiftY float64 `json:"info_box_shift_y,omitempty"`
+	// InfoBoxSize and InfoBoxOpacity: 1 (or 0, not set) = as designed (Windows).
+	InfoBoxSize    float64 `json:"info_box_size,omitempty"`
+	InfoBoxOpacity float64 `json:"info_box_opacity,omitempty"`
+	// InfoBoxDrives are the letters of the drives in the box's PC line ("CE"),
+	// "" = the first three, "-" = none (Windows).
+	InfoBoxDrives string `json:"info_box_drives,omitempty"`
 	// TrayIconShown: the tray icon was moved into the taskbar corner once (Windows).
 	TrayIconShown bool `json:"tray_icon_shown,omitempty"`
 	// When updates were last looked for automatically (about once a week).
@@ -104,6 +110,8 @@ func loadConfig() Config { return loadConfigFrom(configPath) }
 var pictureFolders struct {
 	sync.RWMutex
 	images, saved string
+	want          string // the folder chosen in the settings ("" = the defaults)
+	away          bool   // it can't be used right now, so the defaults stand in
 }
 
 // imagesDir is where downloads are kept now.
@@ -127,19 +135,71 @@ func savedPicturesDir() string {
 }
 
 // useImageFolder points downloads and saved pictures at dir ("" = the defaults).
-// If dir can't be used (a drive that isn't there), the defaults stay.
+// If dir can't be used (a drive that isn't there), the defaults stand in until
+// checkImageFolder finds it again.
 func useImageFolder(dir string) error {
 	images, saved := "", ""
 	var err error
 	if dir != "" {
 		images, saved = filepath.Join(dir, "images"), filepath.Join(dir, "Saved")
-		if err = os.MkdirAll(images, 0o755); err != nil {
+		if err = canSaveIn(images); err != nil {
 			images, saved = "", ""
 		}
 	}
 	pictureFolders.Lock()
 	pictureFolders.images, pictureFolders.saved = images, saved
+	pictureFolders.want, pictureFolders.away = dir, err != nil
 	pictureFolders.Unlock()
+	return err
+}
+
+// chosenImageFolder is the folder picked in the settings, and whether it can't
+// be used at the moment (its drive was unplugged, say).
+func chosenImageFolder() (dir string, away bool) {
+	pictureFolders.RLock()
+	defer pictureFolders.RUnlock()
+	return pictureFolders.want, pictureFolders.away
+}
+
+// checkImageFolder makes sure pictures can be saved before any are downloaded.
+// When the chosen folder has gone it switches to the app's own, and back again
+// once the folder returns; changed says it switched. The error means pictures
+// can't be saved in either.
+func checkImageFolder() (changed bool, err error) {
+	dir, wasAway := chosenImageFolder()
+	if dir != "" {
+		err := useImageFolder(dir)
+		changed = (err != nil) != wasAway
+		if err == nil {
+			if changed {
+				log.Printf("picture folder %s is back; using it again", dir)
+			}
+			return changed, nil
+		}
+		if changed {
+			log.Printf("picture folder unavailable, using the default for now: %v", err)
+		}
+	}
+	return changed, canSaveIn(imagesDir())
+}
+
+// canSaveIn makes dir if needed and tries writing a file there: a card that was
+// pulled out, a full disk and a read-only folder all look fine until then.
+func canSaveIn(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, "preview-check-*.part") // pruneCache clears any left behind
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(make([]byte, 4096))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if rerr := os.Remove(f.Name()); err == nil {
+		err = rerr
+	}
 	return err
 }
 

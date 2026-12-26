@@ -9,6 +9,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"io/fs"
 	"log"
 	"math"
 	"math/rand/v2"
@@ -282,6 +283,11 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 				}
 				if err != nil {
 					lastErr = err
+					if isDiskError(err) {
+						// Nothing wrong with the picture: it stays available for later,
+						// and trying more of them would only fail the same way.
+						return Image{}, "", fmt.Errorf("couldn't save a picture: %w", err)
+					}
 					log.Printf("skip %s: %v", c.ID, err)
 					if errors.Is(err, errUnsuitable) {
 						break // other sizes of the same image won't help
@@ -293,6 +299,7 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 					f.looks.Add(look)
 				}
 				f.noteShown(src.Name())
+				c.Title = betterTitle(c.Title, c.Credit, c.Desc)
 				return c, path, nil
 			}
 			if !isNetworkError(lastErr) {
@@ -305,6 +312,14 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 		lastErr = errSourcesResting
 	}
 	return Image{}, "", lastErr
+}
+
+// isDiskError reports whether err came from reading or writing a file here (a
+// missing drive, a full disk), not from the network or the picture itself.
+func isDiskError(err error) bool {
+	var pe *fs.PathError
+	var le *os.LinkError
+	return errors.As(err, &pe) || errors.As(err, &le)
 }
 
 var errSourcesResting = errors.New("no source has a new picture right now (resting after errors, or out of new ones)")

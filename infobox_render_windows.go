@@ -55,6 +55,7 @@ var (
 	ibSecondary = white(0.9, 1)
 	ibUp        = rgba(0.42, 0.66, 1.0, 1)
 	ibDown      = rgba(0.96, 0.70, 0.29, 1)
+	ibAlert     = rgba(1.0, 0.45, 0.42, 1)
 )
 
 // weatherEmoji stands in for the SF Symbols the Mac uses.
