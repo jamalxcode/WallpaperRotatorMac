@@ -492,6 +492,83 @@ var (
 	materials = regexp.MustCompile(`(?i)^(a work made of|(oil|ink|tempera|watercolou?r|gouache|acrylic|pastel|graphite|charcoal|chalk|etching|engraving|lithograph|albumen|gelatin|pen|photograph)\b.{0,40}(,| on | and |$))`)
 )
 
+var (
+	// Wikidata's own markup, which some Commons pictures carry after (or as) their
+	// title: "Red Panda title QS:P1476,en:'Red Panda ' label QS:Len,'Red Panda '".
+	wikidataTail = regexp.MustCompile(`(?i)(^|\s+)(title|label|description)\s+QS:.*$`)
+	wikidataName = regexp.MustCompile(`QS:\w+,(?:[a-z-]+:)?["'](.+?)\s*["'](\s|$)`)
+
+	fileStamp = regexp.MustCompile(`^\d{12,14}[!_ -]*`) // "20080406165033!V-22 Osprey refueling"
+	// Tags on wallpapers: "[4K UHD]", "[AI][4K]", "(4k)", "- 4K Wallpaper".
+	sizeTag  = regexp.MustCompile(`(?i)\s*[\[(](?:(?:AI|SFM|U?HD|[248]K|available)[\s/,]*)+[\])]\s*`)
+	sizeTail = regexp.MustCompile(`(?i)\s*[-–]?\s*\b(wallpaper\s+[248]K|[248]K(\s+U?HD)?(\s+wallpaper)?)$`)
+	// What else can trail a title; each is taken off in turn until none is left.
+	codeTails = []*regexp.Regexp{
+		sizeTail,
+		regexp.MustCompile(`\s*\(\d{1,3}\)$`),                                           // the third of several: "(3)"
+		regexp.MustCompile(`\s*\(\S*\d{5,}\S*\)$`),                                      // "(art002e009288)", "(190521-F-XN348-9173)"
+		regexp.MustCompile(`[\s,.-]*\b(LCCN|LOC)\s*\d{6,}\S*$`),                         // Library of Congress
+		regexp.MustCompile(`\s*-\s*NARA\s*-\s*\d+.*$`),                                  // US National Archives
+		regexp.MustCompile(`[\s,]*\bRP-[A-Z]-\S*\d+$`),                                  // Rijksmuseum
+		regexp.MustCompile(`(?i)\s*\(titel op object\)$`),                               // "title on the object"
+		regexp.MustCompile(`[\s,–-]+(DSC[NF]?|IMGP?|PXL|YELL)[_-]?\d{3,}(\s\d{1,2})?$`), // cameras, Yellowstone's archive
+		regexp.MustCompile(`\s+(\d{1,2}\s+)?DxO\b.*$`),                                  // a photo program and what it did
+		regexp.MustCompile(`(?i)\s*-\s*restored\b.*$|\s+(edit\s?\d*|cropped|retouched)$`),
+	}
+	letters = regexp.MustCompile(`\pL`)
+	comfyUI = regexp.MustCompile(`(?i)^comfyui[\s_].*\b(temp|output)\b`) // an AI program's file name
+)
+
+// stripCodes takes catalogue numbers, file names' leftovers and markup off a
+// title. What's left always has a few letters; otherwise the title stays.
+func stripCodes(title string) string {
+	t := strings.TrimSpace(title)
+	take := func(s string) bool {
+		s = strings.Trim(s, " ,;–-…")
+		if s == t || len(letters.FindAllString(s, 3)) < 3 {
+			return false
+		}
+		t = s
+		return true
+	}
+	if m := wikidataTail.FindStringIndex(t); m != nil {
+		if !take(t[:m[0]]) {
+			if n := wikidataName.FindStringSubmatch(t); n != nil {
+				take(n[1])
+			}
+		}
+	}
+	if fileStamp.MatchString(t) {
+		take(fileStamp.ReplaceAllString(t, ""))
+	}
+	if sizeTag.MatchString(t) {
+		take(sizeTag.ReplaceAllString(t, " "))
+	}
+	if strings.Contains(t, "_") && !strings.Contains(t, " ") {
+		take(strings.ReplaceAll(t, "_", " "))
+	}
+	for again := true; again; {
+		again = false
+		for _, re := range codeTails {
+			if re.MatchString(t) && take(re.ReplaceAllString(t, "")) {
+				again = true
+			}
+		}
+		if i := strings.LastIndexByte(t, ' '); i > 0 && hexCode(t[i+1:]) && take(t[:i]) { // "263462bc"
+			again = true
+		}
+		if s := numberTail.ReplaceAllString(t, ""); s != t && len([]rune(s)) >= 8 && take(s) {
+			again = true
+		}
+	}
+	return strings.Join(strings.Fields(t), " ")
+}
+
+// hexCode reports whether w is an 8-digit hexadecimal number, not a word.
+func hexCode(w string) bool {
+	return len(w) == 8 && strings.Trim(w, "0123456789abcdef") == "" && strings.ContainsAny(w, "0123456789")
+}
+
 // betterTitle replaces a title that says nothing ("Untitled", "Landscape", a
 // photo number) with something from the description or the artist's name.
 func betterTitle(title, credit, desc string) string {
@@ -501,10 +578,8 @@ func betterTitle(title, credit, desc string) string {
 			return strings.ToUpper(string(r[:1])) + string(r[1:])
 		}
 	}
-	if s := numberTail.ReplaceAllString(t, ""); len([]rune(s)) >= 8 {
-		t = s
-	}
-	code := codeTitle.MatchString(t) || photoID.MatchString(t)
+	t = stripCodes(t)
+	code := codeTitle.MatchString(t) || photoID.MatchString(t) || comfyUI.MatchString(t)
 	if t != "" && !code && !bareTitle.MatchString(t) {
 		return t
 	}
