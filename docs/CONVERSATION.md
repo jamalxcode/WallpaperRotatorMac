@@ -1,11 +1,35 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. The newest comes first: [your PC in the info box](#december-2026-your-pc-in-the-info-box), then
+learned. The newest comes first: [the missing drive](#december-2026-the-missing-drive-and-a-box-you-can-move), then
+[your PC in the info box](#december-2026-your-pc-in-the-info-box),
 [the coffee cup](#december-2026-the-coffee-cup) and
 [the Android version](#december-2026-the-android-version) of 23 December 2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: the missing drive, and a box you can move
+
+Also 26 December 2026; released as v1.21.0.
+
+- **Asked:** "Critique the Windows version, how can it be made better, give me 20 points", then "do 1 2 3 4 5 10 12 14".
+  The list came from the app's own log, the running app, its code and the settings screens. What's left of it is in
+  [the design ideas](DESIGN-IDEAS.md#second-windows-critique-26-december-2026).
+- **What the log showed.** On 25 December the picture drive (D:) vanished at 13:20. The app went on downloading pictures it
+  couldn't save until it restarted at 16:56, marked each one as seen, and said nothing outside the log.
+- **The missing drive (1–4).** The app tries writing to the picture folder before each change, uses its own folder while the
+  chosen one is away, and goes back when it returns. A failed save leaves the picture for another day. Repeated
+  failures wait longer each time, and the third brings a Windows notification.
+- **Titles (10).** "Untitled (landscape with trees)" is now "Landscape with trees". The critique also blamed "VANDENBERG AIR
+  FORCE BASE, Calif", but those were from 2 December, before that was fixed: check a log line's date against the fixes since.
+- **Moving the box (12).** Clicks pass through the box, so it can't be dragged itself. A frame is laid over it instead, and the
+  box follows. Moving slides the finished drawing; only a new size draws it again.
+- **The PC line (14)** warns in amber and red, and its drives can be chosen. Then: "make the bars more thick, 1 character size
+  tall", so they're as tall as the text above them.
+- **The content check (5): "Skip the content check."** The plan was YOLOX-Nano (3.7 MB, Apache 2.0) run by Windows' own machine
+  learning. It would have caught pictures full of people, but not swimwear or skulls.
+- **Not tried by hand before the release:** dragging with the mouse, the Drives menu, and pulling the drive out. The tests
+  imitate the drive going and coming back.
 
 ## December 2026: your PC in the info box
 

@@ -89,7 +89,7 @@ only the parts that talk to the system are Windows-specific.
   emoji, the clock and weather links open the Clock and Weather apps, and the tiny market charts open TradingView.
 - **Your PC in the info box:** a line with processor use, memory, battery (⚡ when plugged in) and the free space on up to
   three drives (choose them with **Drives…** on the General tab), updated every two seconds. Low battery, high memory use and
-  nearly full drives turn amber, then red. Click CPU or Memory for Task Manager, Battery for power settings, or a drive to open it.
+  nearly full drives turn amber, then red (memory at 80% and 90% used, drives at 90% and 95% full, battery at 20% and 10% left). Click CPU or Memory for Task Manager, Battery for power settings, or a drive to open it.
 - **No on-device image check:** Apple's Vision framework has no Windows counterpart here, so the safe
   searches and word filters (below) do the work, plus **Never Show This Again**.
 - **Files** live in `%LOCALAPPDATA%\WallpaperRotator` (settings, history, recent pictures and the log,
@@ -213,7 +213,8 @@ General) for a panel in the middle of the main display, over every wallpaper:
   each with a soft white glow so they read as buttons;
 - on Windows, a line about your PC: processor use, memory, battery and free space on each drive
   ([details](#how-the-windows-version-differs));
-- the title and credit of the picture on your desktop, on a solid tab centred under the box, with a
+- the title and credit of the picture on your desktop (a picture its source calls only "Untitled" gets a line from its
+  description or the artist's name instead), on a solid tab centred under the box, with a
   soft shadow and a border that fades into the picture: white with black letters where the picture
   behind it is bright, black with white letters where it is dark.
 

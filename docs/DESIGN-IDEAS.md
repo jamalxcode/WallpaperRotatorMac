@@ -25,7 +25,36 @@ Sources check (APOD reads more days, Openverse skips rawpixel, Commons "too busy
 Wildlife tries three subjects) and let back in 3,113 square pictures turned away before the matte. v1.17.0
 to v1.18.1 brought [the Android version](#android), and stronger word filters for all three apps. v1.19.0 and v1.19.1
 added the coffee cup for Keep Screen On, and v1.20.0 put the PC's processor, memory, battery and drives in the
-Windows info box.
+Windows info box. v1.21.0 keeps going when the picture drive disappears, says when changes fail, replaces empty titles,
+and lets the Windows box be moved, resized and faded.
+
+## Second Windows critique (26 December 2026)
+
+Twenty points from the log of 2–26 December, the running app (57 MB of private memory), its code and the settings screens.
+
+**Done in v1.21.0:** using the app's own folder while the picture drive is missing; not marking pictures that couldn't be
+saved as seen; a notification after three failures in a row; longer waits between tries; better titles; moving, resizing
+and fading the info box; amber and red warnings and a choice of drives in the PC line.
+
+**Decided against (26 December):** an image check on Windows. YOLOX-Nano (3.7 MB, Apache 2.0) through Windows' machine learning
+would catch pictures full of people, but not swimwear or skulls. The word filters stay.
+
+Still open:
+
+- **Try v1.21.0 by hand (S), first of all:** drag the box with the mouse, use the Drives menu, and take the picture drive out
+  while the app runs.
+- **Let the pictures of 25 December back in (S):** the ones that failed to save that afternoon are still marked as seen.
+- **A slower default (S):** 4 minutes is up to 360 pictures a day; 15 would let each be noticed.
+- **Favourites (S–M)** and **a limit on one subject per hour (S–M):** see below; the log had runs of fox pictures.
+- **A box for the Smithsonian key (S):** the shared demo key ran out 17 times. A key works today, but only from config.json.
+- **Choose what the info box shows (M):** a switch for each section, and the markets and cities.
+- **Keep off the picture's subject (M):** put the box over the calmest part of each picture.
+- **Titles in other scripts (S–M):** Arabic and Chinese show as boxes, because the box uses only Segoe UI.
+- **Sign the program (S–M, costs money):** SmartScreen warns and Smart App Control can block it.
+- **Pause for full-screen apps (S):** it keeps downloading and drawing behind games, films and presentations.
+- **A picture per monitor (M),** and "main display only" as a setting in the window (it's only in config.json).
+- **A more modern window (M):** sliders that follow dark mode, and a window that can be made larger.
+- **Test the desktop behaviour in CI (M):** monitors changing and clicks in the info box have no automated checks.
 
 ## Mac critique (7 December 2026)
 
@@ -61,8 +90,9 @@ Still open from it:
 Compared on 2 December 2026 by looking for the Mac's empty stand-ins (`os_darwin.go`) where Windows
 does something. Four were brought over in v1.14.0 and the global shortcuts after it; these are left:
 
-- **Info box position and height (S–M):** the settings (`info_box_shift`, `info_box_shift_y`) are
-  already shared; the Mac needs the window code (`infoBoxShiftChanged`) and sliders in Settings → General.
+- **Moving, resizing and fading the info box (M):** the settings (`info_box_shift`, `info_box_shift_y`, `info_box_size`,
+  `info_box_opacity`) are already shared; the Mac needs the window code (`infoBoxLookChanged`) and a way to drag it.
+- **A notification when changes keep failing (S):** the Mac says so only in the window and the log (`notify`).
 - **The computer's own figures in the info box (M):** v1.20.0's line with processor, memory, battery and drives.
   Left out on purpose: the owner asked for it on Windows only.
 - **`--snapshot` (M):** draw each Settings tab, light and dark, to PNG files, so Mac layout changes can
@@ -216,8 +246,7 @@ library update can't break them silently.
   border has also only been seen on the black tab.
 - **See the Windows emoji glow on screen — done.** v1.19.1's glow follows each icon's shape; it was seen on the owner's
   desktop on 26 December 2026.
-- **The PC line, what's left (S each, Windows):** a switch to hide it; choosing which drives show (it takes the first
-  three); network speed, the busiest apps and a three-day forecast, which the Rainmeter widgets had; and trying it on a PC
+- **The PC line, what's left (S each, Windows):** a switch to hide it; network speed, the busiest apps and a three-day forecast, which the Rainmeter widgets had; and trying it on a PC
   without a battery and trying each of its clicks, which are only covered by tests of where they are.
 - **About this picture (S):** the description now shows on Now Showing (v1.13.3 Windows, v1.14.0
   Mac). Still open: click the title in the box to see it, where it was taken and a link to the original.
