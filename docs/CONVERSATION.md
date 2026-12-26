@@ -1,10 +1,34 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. The newest comes first: [the coffee cup](#december-2026-the-coffee-cup), then
+learned. The newest comes first: [your PC in the info box](#december-2026-your-pc-in-the-info-box), then
+[the coffee cup](#december-2026-the-coffee-cup) and
 [the Android version](#december-2026-the-android-version) of 23 December 2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: your PC in the info box
+
+26 December 2026, on Windows only; released as v1.20.0.
+
+- **Asked:** "I did some widget style set up for my Windows PC but I can't remember the name." It was Rainmeter, with
+  five home-made panels (DeskWidgets): clock, weather, drives, top processes and system. Then: "Incorporate that info for
+  the Windows version of wallpaper changer only (not the Mac) and then remove Rainmeter."
+- **"Have them as part of the info panel, not separate."** The first draft copied the five panels as windows of their own,
+  to drag about and switch on and off in a new tab. It was dropped before anyone saw it.
+- **"CPU, drive and memory is good enough", then "add battery too."** The box already had the clock and the weather. The
+  three-day forecast, network speed and top processes went with Rainmeter.
+- **Built:** a line above the footer with CPU, memory, battery (⚡ when plugged in) and up to three drives, each with a bar.
+  Clicking opens Task Manager, power settings or the drive.
+- **Two speeds, two windows.** The box is redrawn once a minute because its outlines and glow are costly. The new line changes
+  every two seconds, so it is a small see-through window lying exactly over its place in the box. The whole app used
+  0.23 s of processor time in 25 s.
+- **Checked against Rainmeter** on the same screen before removing it: the same battery, memory and free space. The DeskWidgets
+  skins stay in their own repository.
+- **Look at the installed version first.** The PC had updated itself to v1.19.1 while the source folder there was 33 commits
+  behind; building from it would have undone three weeks of work.
+- **A window can't be found by an empty title.** PowerShell turns `$null` into "" for a Windows call, so the request to quit
+  reached nobody. `[NullString]::Value` works.
 
 ## December 2026: the coffee cup
 

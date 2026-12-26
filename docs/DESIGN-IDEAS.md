@@ -23,7 +23,9 @@ says "Forbidden". v1.15.4 reads the releases page first, v1.15.5 made each marke
 on TradingView, and v1.15.6 put 🔥 for heat.sala.company between 📻 and 📰. v1.15.7 fixed the nightly
 Sources check (APOD reads more days, Openverse skips rawpixel, Commons "too busy" answers are errors,
 Wildlife tries three subjects) and let back in 3,113 square pictures turned away before the matte. v1.17.0
-to v1.18.1 brought [the Android version](#android), and stronger word filters for all three apps.
+to v1.18.1 brought [the Android version](#android), and stronger word filters for all three apps. v1.19.0 and v1.19.1
+added the coffee cup for Keep Screen On, and v1.20.0 put the PC's processor, memory, battery and drives in the
+Windows info box.
 
 ## Mac critique (7 December 2026)
 
@@ -61,10 +63,13 @@ does something. Four were brought over in v1.14.0 and the global shortcuts after
 
 - **Info box position and height (S–M):** the settings (`info_box_shift`, `info_box_shift_y`) are
   already shared; the Mac needs the window code (`infoBoxShiftChanged`) and sliders in Settings → General.
+- **The computer's own figures in the info box (M):** v1.20.0's line with processor, memory, battery and drives.
+  Left out on purpose: the owner asked for it on Windows only.
 - **`--snapshot` (M):** draw each Settings tab, light and dark, to PNG files, so Mac layout changes can
   be checked without screen captures and kept as CI artifacts like the Windows ones.
 - **Redraw only the clock strip (M):** Windows measured a full redraw at ~0.1 s a minute, so this is
-  small; the Mac box redraws everything each minute too.
+  small; the Mac box redraws everything each minute too. v1.20.0 shows a way on Windows: its PC line is a
+  small window of its own over the box.
 
 Not worth bringing over: the fallback when no picture viewer is installed (the Mac has Preview), the
 45-second wait after sign-in (macOS already starts login items late), Uninstall from the Apps list
@@ -209,8 +214,11 @@ library update can't break them silently.
 - **See the white picture tab on screen (S):** v1.9.2's black tab was checked over seven dark
   wallpapers; the white one (about 1 picture in 5) was only checked by measurement. v1.10.1's feathered
   border has also only been seen on the black tab.
-- **See the Windows emoji glow on screen (S):** v1.15.2's round glow on Windows builds but was only
-  checked on the Mac's shape glow; compare the two and match them if the disc looks heavy.
+- **See the Windows emoji glow on screen — done.** v1.19.1's glow follows each icon's shape; it was seen on the owner's
+  desktop on 26 December 2026.
+- **The PC line, what's left (S each, Windows):** a switch to hide it; choosing which drives show (it takes the first
+  three); network speed, the busiest apps and a three-day forecast, which the Rainmeter widgets had; and trying it on a PC
+  without a battery and trying each of its clicks, which are only covered by tests of where they are.
 - **About this picture (S):** the description now shows on Now Showing (v1.13.3 Windows, v1.14.0
   Mac). Still open: click the title in the box to see it, where it was taken and a link to the original.
 - **US market holidays (S):** the list stops after 2027. Compute the rules, or read the dates from heat.

@@ -208,6 +208,8 @@ General) for a panel in the middle of the main display, over every wallpaper:
   [radio.sala.company](https://radio.sala.company/), [heat.sala.company](https://heat.sala.company/)
   and [news.sala.company](https://news.sala.company/),
   each with a soft white glow so they read as buttons;
+- on Windows, a line about your PC: processor use, memory, battery and free space on each drive
+  ([details](#how-the-windows-version-differs));
 - the title and credit of the picture on your desktop, on a solid tab centred under the box, with a
   soft shadow and a border that fades into the picture: white with black letters where the picture
   behind it is bright, black with white letters where it is dark.
@@ -252,7 +254,7 @@ the download link above.
   and memory is handed back after each change. Each new picture is shrunk to just cover your largest
   display before it's set, because macOS keeps the wallpaper decoded in memory: a 7,000-pixel
   picture costs it several times what the screen needs (a 49 MB download became 4 MB). This helps
-  most on Macs with less memory or a smaller screen. Saved pictures are kept at that size too. The info box redraws only when something changes,
+  most on Macs with less memory or a smaller screen. Saved pictures are kept at that size too. The info box redraws only when something changes (on Windows its PC line is drawn separately, every two seconds),
   and not at all while the screen is asleep or locked.
 - **Works offline.** With no internet it rotates through recent pictures and your saved favourites.
 - Each source's search results are cached and used up one at a time, so every API is queried rarely.
