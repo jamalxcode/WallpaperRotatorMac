@@ -69,8 +69,10 @@ only the parts that talk to the system are Windows-specific.
   already holds those, Win+Alt+Page Down / Page Up, then Ctrl+Win+Alt+→ / ←; the General tab shows
   which are in use). `WallpaperRotator.exe --next` and `--previous` do the same from a shortcut or
   script.
-- **Info box position:** Position and Height sliders on the General tab move it left or right and up
-  or down, clear of desktop widgets.
+- **Info box position, size and opacity:** **Move or Resize…** on the General tab puts a frame over the box: drag it
+  to move, drag its corner or scroll to resize (or use the arrow keys, + and −), then **Done**. An Opacity slider makes the box fainter.
+- **If the picture drive goes away** (an SD card taken out, a full disk), pictures go to the app's own folder until it's
+  back. After three failed changes in a row a notification says why, and the app tries less and less often, up to every 30 minutes.
 - **Double-click the picture** on Now Showing to open it full size.
 - **Region settings** come from Settings → Time & language → Language & region → Regional format.
 - **Easy on sign-in:** when started at sign-in it waits 45 seconds before downloading, and it checks
@@ -86,7 +88,8 @@ only the parts that talk to the system are Windows-specific.
 - **The info box** sits just above the desktop and below every other window, on the main display, and clicks pass through it. Its weather icons are
   emoji, the clock and weather links open the Clock and Weather apps, and the tiny market charts open TradingView.
 - **Your PC in the info box:** a line with processor use, memory, battery (⚡ when plugged in) and the free space on up to
-  three drives, updated every two seconds. Click CPU or Memory for Task Manager, Battery for power settings, or a drive to open it.
+  three drives (choose them with **Drives…** on the General tab), updated every two seconds. Low battery, high memory use and
+  nearly full drives turn amber, then red. Click CPU or Memory for Task Manager, Battery for power settings, or a drive to open it.
 - **No on-device image check:** Apple's Vision framework has no Windows counterpart here, so the safe
   searches and word filters (below) do the work, plus **Never Show This Again**.
 - **Files** live in `%LOCALAPPDATA%\WallpaperRotator` (settings, history, recent pictures and the log,
@@ -398,6 +401,7 @@ Releases are signed with a key kept in the repository's secrets (`ANDROID_KEYSTO
 | `win32_windows.go` | Win32 and COM bindings (no cgo) |
 | `platform_windows.go` | Wallpaper per monitor, lock/display/energy-saver/metered-network monitor, Run-key start at sign-in |
 | `ui_windows.go` / `settings_windows.go` / `theme_windows.go` | UI thread and alerts / the window / light, dark and high-contrast theming |
+| `infobox_move_windows.go` | The info box's place, size and opacity, and the frame for moving it |
 | `infobox_stats_windows.go` | The info box's PC line: processor, memory, battery and drives |
 | `infobox_windows.go`, `infobox_render_windows.go`, `draw_windows.go` | Info box window and click areas / its layout / pure-Go drawing (outlines, blur, colour emoji) |
 | `shell_windows.go` | Restart after a crash, Start menu shortcut, tray icon visibility, Settings → Apps entry and uninstall |

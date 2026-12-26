@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"log"
@@ -74,14 +75,14 @@ const (
 	idFolderDefault
 	idSep3
 	idHealth
-	idInfoPosYLabel
-	idInfoPosY
-	idInfoPosYHint
+	idInfoMove
+	idInfoReset
+	idInfoDrives
 	idHotkeys
 	idDesc
-	idInfoPosLabel
-	idInfoPos
-	idInfoPosHint
+	idInfoOpacityLabel
+	idInfoOpacity
+	idInfoOpacityHint
 )
 
 const (
@@ -132,9 +133,11 @@ type settingsState struct {
 	daHasSecret, daSkipAI     bool
 	folder                    string // where pictures are kept now
 	customFolder              bool
+	folderAway                string // the chosen folder, while its drive is missing
 	health                    string // sources resting after errors
 	description               string // about the current picture
-	infoShift, infoShiftY     float64
+	infoOpacity               float64
+	infoDrives                string // see Config.InfoBoxDrives
 }
 
 type thumbBitmap struct {
@@ -323,18 +326,16 @@ func (sw *settingsWindow) build() {
 	sw.checkbox(paneGeneral, idKeepAwake, "Keep the screen on (don't let the display or the PC sleep)", L, 110, inner, 22)
 	sw.add(paneGeneral, "STATIC", "", SS_OWNERDRAW, 0, idSep1, L, 144, inner, 2)
 	sw.checkbox(paneGeneral, idInfoBox, "Show the info box on the desktop", L, 156, inner, 22)
-	sw.label(paneGeneral, idInfoHelp, "A clock, weather, world times, the month and market moves from heat.sala.company, "+
-		"on the main display. Other windows stay on top.", L, 182, inner, 40).gray = true
-	sw.label(paneGeneral, idInfoPosLabel, "Position", L, 230, 70, 22)
-	pos := sw.add(paneGeneral, "msctls_trackbar32", "", TBS_AUTOTICKS|WS_TABSTOP, 0, idInfoPos, L+70, 226, 250, 30)
-	sendMessage(pos.hwnd, TBM_SETRANGE, 1, uintptr(12<<16)) // -0.30 … +0.30 in steps of 0.05
-	sendMessage(pos.hwnd, TBM_SETPAGESIZE, 0, 1)
-	sw.label(paneGeneral, idInfoPosHint, "left ← centre → right", L+326, 230, 120, 22).gray = true
-	sw.label(paneGeneral, idInfoPosYLabel, "Height", L, 262, 70, 22)
-	posY := sw.add(paneGeneral, "msctls_trackbar32", "", TBS_AUTOTICKS|WS_TABSTOP, 0, idInfoPosY, L+70, 258, 250, 30)
-	sendMessage(posY.hwnd, TBM_SETRANGE, 1, uintptr(12<<16))
-	sendMessage(posY.hwnd, TBM_SETPAGESIZE, 0, 1)
-	sw.label(paneGeneral, idInfoPosYHint, "up ← middle → down", L+326, 262, 120, 22).gray = true
+	sw.label(paneGeneral, idInfoHelp, "A clock, weather, world times, the month, market moves from heat.sala.company "+
+		"and this PC, on the main display. Other windows stay on top.", L, 182, inner, 40).gray = true
+	sw.button(paneGeneral, idInfoMove, "Move or Resize…", L, 226, 130, 30)
+	sw.button(paneGeneral, idInfoReset, "Reset", L+136, 226, 76, 30)
+	sw.button(paneGeneral, idInfoDrives, "Drives…", L+218, 226, 90, 30)
+	sw.label(paneGeneral, idInfoOpacityLabel, "Opacity", L, 266, 70, 22)
+	op := sw.add(paneGeneral, "msctls_trackbar32", "", TBS_AUTOTICKS|WS_TABSTOP, 0, idInfoOpacity, L+70, 262, 250, 30)
+	sendMessage(op.hwnd, TBM_SETRANGE, 1, uintptr(opacitySteps<<16))
+	sendMessage(op.hwnd, TBM_SETPAGESIZE, 0, 1)
+	sw.label(paneGeneral, idInfoOpacityHint, "", L+326, 266, 120, 22).gray = true
 	sw.add(paneGeneral, "STATIC", "", SS_OWNERDRAW, 0, idSep2, L, 298, inner, 2)
 	sw.label(paneGeneral, idFolderLabel, "", L, 310, inner, 36)
 	sw.button(paneGeneral, idFolderChange, "Change…", L, 348, 110, 30)
@@ -607,9 +608,15 @@ func (sw *settingsWindow) apply() {
 	if !s.customFolder {
 		sw.set(idFolderLabel, "Pictures are kept in the app's folder: "+s.folder)
 	}
+	if s.folderAway != "" {
+		sw.set(idFolderLabel, s.folderAway+" isn't available. For now pictures are kept in "+s.folder)
+	}
 	sw.enable(idFolderDefault, s.customFolder)
-	setSlider(sw.byID[idInfoPos].hwnd, int(math.Round(s.infoShift/0.05))+6)
-	setSlider(sw.byID[idInfoPosY].hwnd, int(math.Round(s.infoShiftY/0.05))+6)
+	setSlider(sw.byID[idInfoOpacity].hwnd, opacityStep(s.infoOpacity))
+	sw.set(idInfoOpacityHint, fmt.Sprintf("%.0f%%", s.infoOpacity*100))
+	for _, id := range []int{idInfoMove, idInfoReset, idInfoDrives, idInfoOpacity} {
+		sw.enable(id, s.infoBox)
+	}
 	// Screen readers name the picture tiles by their title (owner-drawn, so the
 	// text isn't shown, only announced).
 	sw.set(idThumb, "Current wallpaper: "+s.title)
@@ -947,17 +954,13 @@ func (sw *settingsWindow) proc(h windows.HWND, msg uint32, w, l uintptr) uintptr
 		sw.rememberPlace()
 		return 0
 	case WM_HSCROLL:
-		if c := sw.ctlByHandle(windows.HWND(l)); c != nil && (c.id == idInfoPos || c.id == idInfoPosY) {
+		if c := sw.ctlByHandle(windows.HWND(l)); c != nil && c.id == idInfoOpacity {
+			v := opacityAt(int(sendMessage(c.hwnd, TBM_GETPOS, 0, 0)))
+			sw.set(idInfoOpacityHint, fmt.Sprintf("%.0f%%", v*100))
 			const tbEndTrack = 8
-			if sliderCommitted(loword(w), tbEndTrack) {
-				v := float64(int(sendMessage(c.hwnd, TBM_GETPOS, 0, 0))-6) * 0.05
-				if c.id == idInfoPos {
-					sw.state.infoShift = v
-					act(func(a *App) { a.SetInfoBoxShift(v) })
-				} else {
-					sw.state.infoShiftY = v
-					act(func(a *App) { a.SetInfoBoxShiftY(v) })
-				}
+			if sliderCommitted(loword(w), tbEndTrack) && v != sw.state.infoOpacity {
+				sw.state.infoOpacity = v
+				act(func(a *App) { a.SetInfoBoxOpacity(v) })
 			}
 			return 0
 		}
@@ -1164,6 +1167,12 @@ func (sw *settingsWindow) command(id int, code uint32, h windows.HWND) {
 	case idInfoBox:
 		on := sw.isChecked(idInfoBox)
 		act(func(a *App) { a.SetInfoBox(on) })
+	case idInfoMove:
+		startMovingInfoBox()
+	case idInfoReset:
+		act(func(a *App) { a.SetInfoBoxLook(0, 0, 1) })
+	case idInfoDrives:
+		sw.drivesMenu()
 	case idUpdates:
 		act((*App).CheckForUpdates)
 	case idOpenLog:
@@ -1184,6 +1193,56 @@ func (sw *settingsWindow) command(id int, code uint32, h windows.HWND) {
 			act(func(a *App) { a.OpenRecentInPreview(i) })
 		}
 	}
+}
+
+// The opacity slider goes from minInfoAlpha to 1 in steps of 5%.
+const opacitySteps = 12
+
+func opacityStep(v float64) int { return int(math.Round((v - minInfoAlpha) / 0.05)) }
+
+func opacityAt(step int) float64 { return math.Round((minInfoAlpha+float64(step)*0.05)*100) / 100 }
+
+// drivesMenu lists the drives, the ones in the info box ticked.
+func (sw *settingsWindow) drivesMenu() {
+	letters := sw.state.infoDrives
+	shown, all := listDrives(letters, maxDrives), listDrives("", 26)
+	ticked := map[string]bool{}
+	for _, d := range shown {
+		ticked[d.root] = true
+	}
+	const mfGrayed, mfChecked = 0x1, 0x8
+	m, _, _ := pCreatePopupMenu.Call()
+	defer pDestroyMenu.Call(m)
+	for i, d := range all {
+		name, flags := d.root[:2]+"  "+d.freeText(), uintptr(MF_STRING)
+		if d.total == 0 {
+			name = d.root[:2] + "  Empty"
+		}
+		if ticked[d.root] {
+			flags |= mfChecked
+		} else if len(shown) >= maxDrives {
+			flags |= mfGrayed // untick one first
+		}
+		pAppendMenuW.Call(m, flags, uintptr(i+1), uintptr(unsafe.Pointer(u16(name))))
+	}
+	pAppendMenuW.Call(m, MF_SEPARATOR, 0, 0)
+	auto := uintptr(MF_STRING)
+	if letters == "" {
+		auto |= mfChecked
+	}
+	const autoID = 100
+	pAppendMenuW.Call(m, auto, autoID, uintptr(unsafe.Pointer(u16(fmt.Sprintf("Automatic (the first %d)", maxDrives)))))
+	r := windowRect(sw.byID[idInfoDrives].hwnd)
+	cmd, _, _ := pTrackPopupMenu.Call(m, TPM_RETURNCMD|TPM_RIGHTBUTTON, uintptr(r.Left), uintptr(r.Bottom), 0, uintptr(sw.hwnd), 0)
+	switch {
+	case cmd == autoID:
+		letters = ""
+	case cmd >= 1 && int(cmd) <= len(all):
+		letters = toggleDrive(letters, shown, all[cmd-1].root[:1])
+	default:
+		return
+	}
+	act(func(a *App) { a.SetInfoBoxDrives(letters) })
 }
 
 func (sw *settingsWindow) recentMenu(i int) {

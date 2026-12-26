@@ -48,8 +48,10 @@ type App struct {
 	// recentShown is what the menu's picture grid shows, newest first.
 	recentShown []Shown
 	sys         SystemState
-	missed      bool // a change was skipped while auto-paused
-	offline     bool // showing saved pictures because there's no internet
+	missed      bool   // a change was skipped while auto-paused
+	offline     bool   // showing saved pictures because there's no internet
+	failures    int    // changes that failed in a row
+	failReason  string // why the last one did, for people
 
 	daSecret       string
 	daSecretLoaded bool
@@ -258,7 +260,7 @@ func (a *App) Run() {
 	}
 	for {
 		a.mu.Lock()
-		d := time.Duration(a.cfg.IntervalMin) * time.Minute
+		d := retryDelay(time.Duration(a.cfg.IntervalMin)*time.Minute, a.failures)
 		a.mu.Unlock()
 		t := time.NewTimer(d)
 		select {
@@ -304,7 +306,7 @@ func (a *App) onSystemState(st SystemState) {
 		a.kick()
 	} else if prev.Online != st.Online && st.Online {
 		a.mu.Lock()
-		wasOffline := a.offline
+		wasOffline := a.offline || a.failures > 0
 		a.mu.Unlock()
 		if wasOffline && a.autoPauseReason() == "" {
 			go a.change()
@@ -340,12 +342,22 @@ func (a *App) change() {
 
 	var shown Shown
 	var err error
-	if online {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-		var img Image
-		var path string
-		img, path, err = a.fetcher.Fetch(ctx, a.sources, a.weights())
-		cancel()
+	// Is there somewhere to save a picture? Asked before downloading anything.
+	folderChanged, folderErr := checkImageFolder()
+	if folderChanged {
+		a.syncUI()
+	}
+	if online && folderErr != nil {
+		err = fmt.Errorf("nowhere to save pictures: %w", folderErr)
+	} else if online {
+		img, path, ferr := a.fetch()
+		if isDiskError(ferr) { // the drive went away in the middle: use the other folder
+			if changed, e := checkImageFolder(); changed && e == nil {
+				a.syncUI()
+				img, path, ferr = a.fetch()
+			}
+		}
+		err = ferr
 		if err == nil {
 			if strings.HasSuffix(path, ".jpg") {
 				fitToScreens(path) // only our own downloads, never saved pictures
@@ -369,9 +381,11 @@ func (a *App) change() {
 	if err == nil {
 		err = setWallpaper(shown.Path)
 	}
+	a.noteOutcome(err)
 	if err != nil {
 		log.Print("change failed: ", err)
 		a.refreshStatus(false)
+		a.syncUI()
 		if a.cur().ID == "" {
 			msg, sub := "Couldn't fetch a picture", "Will try again at the next change."
 			if errors.Is(err, errNoSources) {
@@ -391,6 +405,62 @@ func (a *App) change() {
 	}
 	a.refreshStatus(false)
 	a.syncUI()
+}
+
+func (a *App) fetch() (Image, string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	return a.fetcher.Fetch(ctx, a.sources, a.weights())
+}
+
+// failuresToTell is how many changes in a row may fail before the app says so.
+const failuresToTell = 3
+
+// noteOutcome counts failed changes in a row, and tells the user once when the
+// wallpaper has stopped changing (it used to show only in the log).
+func (a *App) noteOutcome(err error) {
+	if errors.Is(err, errNoSources) {
+		return // the user's own choice; the window says so
+	}
+	a.mu.Lock()
+	if err == nil {
+		n := a.failures
+		a.failures, a.failReason = 0, ""
+		a.mu.Unlock()
+		if n >= failuresToTell {
+			log.Printf("changing pictures again after %d failures", n)
+		}
+		return
+	}
+	a.failures++
+	n, reason := a.failures, failureReason(err)
+	a.failReason = reason
+	a.mu.Unlock()
+	if n == failuresToTell {
+		notify("The wallpaper has stopped changing", reason+" Trying again, less often.")
+	}
+}
+
+// failureReason explains a failed change in plain words (the log has the details).
+func failureReason(err error) string {
+	switch {
+	case isDiskError(err):
+		return "Pictures can't be saved in " + filepath.Dir(imagesDir()) + ". Check the drive and its free space."
+	case isNetworkError(err):
+		return "The picture sites can't be reached."
+	}
+	return "None of the sources gave a usable picture. The log has the details."
+}
+
+// retryDelay is the wait before the next change: the usual interval, then twice
+// as long after each further failure, up to half an hour.
+func retryDelay(interval time.Duration, failures int) time.Duration {
+	const longest = 30 * time.Minute
+	d := interval
+	for i := 1; i < failures && d < longest; i++ {
+		d = min(2*d, longest)
+	}
+	return max(d, interval)
 }
 
 // ---- actions (menu and Settings window)
@@ -554,29 +624,35 @@ func (a *App) applyKeepAwake(on bool) {
 
 func (a *App) SetKeepRunning(on bool) { a.update(func(c *Config) { c.KeepRunning = on }) }
 
-// SetInfoBoxShift moves the info box left or right of centre.
-func (a *App) SetInfoBoxShift(v float64) {
-	v = min(max(v, -0.3), 0.3)
-	a.update(func(c *Config) { c.InfoBoxShift = v })
-	a.mu.Lock()
-	y := a.cfg.InfoBoxShiftY
-	a.mu.Unlock()
-	infoBoxShiftChanged(v, y)
+// SetInfoBoxLook places the info box: how far its middle is from the display's
+// (as a share of the display's size), and how large it is (1 = as designed).
+func (a *App) SetInfoBoxLook(x, y, size float64) {
+	a.updateInfoBox(func(c *Config) { c.InfoBoxShift, c.InfoBoxShiftY, c.InfoBoxSize = x, y, size })
 }
 
-// SetInfoBoxShiftY moves the info box up or down from the middle.
-func (a *App) SetInfoBoxShiftY(v float64) {
-	v = min(max(v, -0.3), 0.3)
-	a.update(func(c *Config) { c.InfoBoxShiftY = v })
+// SetInfoBoxOpacity makes the info box fainter (1 = as designed).
+func (a *App) SetInfoBoxOpacity(v float64) {
+	a.updateInfoBox(func(c *Config) { c.InfoBoxOpacity = v })
+}
+
+// SetInfoBoxDrives chooses the drives in the info box (see Config.InfoBoxDrives).
+func (a *App) SetInfoBoxDrives(letters string) {
+	a.updateInfoBox(func(c *Config) { c.InfoBoxDrives = letters })
+}
+
+func (a *App) updateInfoBox(f func(*Config)) {
+	a.update(f)
 	a.mu.Lock()
-	x := a.cfg.InfoBoxShift
+	c := a.cfg
 	a.mu.Unlock()
-	infoBoxShiftChanged(x, v)
+	infoBoxLookChanged(c)
 }
 
 // SetImageFolder keeps new and saved pictures in dir ("" = the app's own folder).
 func (a *App) SetImageFolder(dir string) {
+	before, _ := chosenImageFolder()
 	if err := useImageFolder(dir); err != nil {
+		_ = useImageFolder(before) // carry on with the one in the settings
 		alert("Can't use that folder", err.Error(), "OK")
 		return
 	}
@@ -709,7 +785,13 @@ func (a *App) note() string {
 	if r := a.autoPauseReason(); r != "" && r != "Paused" {
 		notes = append(notes, r+".")
 	}
+	if dir, away := chosenImageFolder(); away {
+		notes = append(notes, "Your picture folder "+dir+" isn't available. Using the app's own until it's back.")
+	}
 	a.mu.Lock()
+	if a.failures >= failuresToTell {
+		notes = append(notes, fmt.Sprintf("The last %d changes failed. %s", a.failures, a.failReason))
+	}
 	if a.offline || !a.sys.Online {
 		notes = append(notes, "No internet: showing pictures already on this "+thisDevice+".")
 	}

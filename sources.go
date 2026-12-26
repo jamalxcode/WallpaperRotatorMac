@@ -481,6 +481,51 @@ func titleFromDescription(desc string) string {
 	return d
 }
 
+var (
+	untitledNote = regexp.MustCompile(`(?i)^untitled\s*\((.+)\)$`)
+	bareTitle    = regexp.MustCompile(`(?i)^\W*(untitled|no title|sans titre|(an? |the )?(landscape|seascape|marine|still life|study|sketch|view|scene))\W*$`)
+	noTitle      = regexp.MustCompile(`(?i)^\W*(untitled|no title|sans titre)\W*$`)
+	// A camera or catalogue number at the end ("Kodiak brown bears FWS 18386",
+	// "Owl cup - DSC05765"). Years have four digits, so they stay.
+	numberTail = regexp.MustCompile(`(?i)[\s,–-]+((dsc|img)[_-]?\d{3,}|(fws |nps |noaa )?\d{5,}( \d{1,3})?)$`)
+	// What museums put in a description when they only know the materials.
+	materials = regexp.MustCompile(`(?i)^(a work made of|(oil|ink|tempera|watercolou?r|gouache|acrylic|pastel|graphite|charcoal|chalk|etching|engraving|lithograph|albumen|gelatin|pen|photograph)\b.{0,40}(,| on | and |$))`)
+)
+
+// betterTitle replaces a title that says nothing ("Untitled", "Landscape", a
+// photo number) with something from the description or the artist's name.
+func betterTitle(title, credit, desc string) string {
+	t := strings.TrimSpace(title)
+	if m := untitledNote.FindStringSubmatch(t); m != nil { // "Untitled (landscape with trees)"
+		if r := []rune(strings.TrimSpace(m[1])); len(r) > 0 {
+			return strings.ToUpper(string(r[:1])) + string(r[1:])
+		}
+	}
+	if s := numberTail.ReplaceAllString(t, ""); len([]rune(s)) >= 8 {
+		t = s
+	}
+	code := codeTitle.MatchString(t) || photoID.MatchString(t)
+	if t != "" && !code && !bareTitle.MatchString(t) {
+		return t
+	}
+	by := strings.TrimSpace(strings.TrimPrefix(credit, "by "))
+	if t != "" && !code && !noTitle.MatchString(t) && by != "" {
+		return t + " by " + by // "Landscape by Asher Brown Durand"
+	}
+	if d := strings.TrimSpace(stripHTML(desc)); !materials.MatchString(d) {
+		if d = titleFromDescription(d); d != "" {
+			return d
+		}
+	}
+	if by != "" {
+		return "Untitled, by " + by
+	}
+	if t == "" {
+		return title
+	}
+	return t
+}
+
 // commonsPreview turns the 3840px thumbnail URL into a 500px one (a standard
 // Commons size, so it's usually already made). "" if it isn't that kind of URL.
 func commonsPreview(thumb string) string {

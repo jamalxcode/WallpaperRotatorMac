@@ -381,3 +381,46 @@ func showPausedIcon(paused bool) {
 		systray.SetIcon(trayIcon())
 	}
 }
+
+var pShellNotifyIcon = shell32.NewProc("Shell_NotifyIconW")
+
+// notify shows a Windows notification from the tray icon. The icon belongs to the
+// systray library, so it's found by that library's window class and icon number.
+func notify(title, text string) {
+	log.Printf("notification: %s: %s", title, text)
+	h, _, _ := pFindWindowW.Call(uintptr(unsafe.Pointer(u16("SystrayClass"))), 0)
+	for h != 0 { // another program may use the same library
+		var pid uint32
+		_, _ = windows.GetWindowThreadProcessId(windows.HWND(h), &pid)
+		if pid == windows.GetCurrentProcessId() {
+			break
+		}
+		h, _, _ = pFindWindowExW.Call(0, h, uintptr(unsafe.Pointer(u16("SystrayClass"))), 0)
+	}
+	if h == 0 {
+		return
+	}
+	n := struct { // NOTIFYICONDATAW
+		size             uint32
+		wnd              uintptr
+		id, flags, msg   uint32
+		icon             uintptr
+		tip              [128]uint16
+		state, stateMask uint32
+		info             [256]uint16
+		version          uint32
+		infoTitle        [64]uint16
+		infoFlags        uint32
+		guid             windows.GUID
+		balloonIcon      uintptr
+	}{wnd: h, id: systrayIconID}
+	const nimModify, nifInfo, niifWarning = 1, 0x10, 2
+	n.size, n.flags, n.infoFlags = uint32(unsafe.Sizeof(n)), nifInfo, niifWarning
+	copy(n.info[:len(n.info)-1], windows.StringToUTF16(clipWords(text, 250)))
+	copy(n.infoTitle[:len(n.infoTitle)-1], windows.StringToUTF16(clipWords(title, 60)))
+	if r, _, err := pShellNotifyIcon.Call(nimModify, uintptr(unsafe.Pointer(&n))); r == 0 {
+		log.Print("notification: ", err)
+	}
+}
+
+const systrayIconID = 100

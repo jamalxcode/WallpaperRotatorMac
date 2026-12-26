@@ -208,11 +208,9 @@ func settingsInit(sourceLabels, intervalLabels []string) {
 	}
 	if a := theApp; a != nil {
 		a.mu.Lock()
-		shift, shiftY := a.cfg.InfoBoxShift, a.cfg.InfoBoxShiftY
+		c := a.cfg
 		a.mu.Unlock()
-		infoShift.Lock()
-		infoShift.v, infoShift.y = shift, shiftY
-		infoShift.Unlock()
+		infoBoxLookChanged(c)
 	}
 	uiCall(func() { settingsWin.init(sourceLabels, intervalLabels) })
 	systray.SetOnTapped(func() { showPane(paneNow) })
@@ -246,19 +244,24 @@ func settingsSetStatus(title, credit, imagePath string, hasImage, busy, canGoBac
 
 func settingsSetState(intervalIndex int, weights []int, paused bool, login LoginStatus, keepRunning bool, note string) {
 	w := append([]int(nil), weights...)
-	keepAwake, infoBox, custom, shift, shiftY := false, false, false, 0.0, 0.0
+	keepAwake, infoBox, custom, opacity, drives := false, false, false, 1.0, ""
 	if a := theApp; a != nil {
 		a.mu.Lock()
-		keepAwake, infoBox, custom, shift = a.cfg.KeepAwake, a.cfg.InfoBox, a.cfg.ImageFolder != "", a.cfg.InfoBoxShift
-		shiftY = a.cfg.InfoBoxShiftY
+		keepAwake, infoBox, custom = a.cfg.KeepAwake, a.cfg.InfoBox, a.cfg.ImageFolder != ""
+		opacity, drives = infoLook{opacity: a.cfg.InfoBoxOpacity}.clamped().opacity, a.cfg.InfoBoxDrives
 		a.mu.Unlock()
 	}
 	folder := filepath.Dir(imagesDir())
+	away := ""
+	if dir, gone := chosenImageFolder(); gone {
+		away = dir
+	}
 	uiDo(func() {
 		s := &settingsWin.state
 		s.interval, s.weights, s.paused, s.login, s.keepRunning, s.note = intervalIndex, w, paused, login, keepRunning, note
 		s.keepAwake, s.infoBox = keepAwake, infoBox
-		s.folder, s.customFolder, s.infoShift, s.infoShiftY = folder, custom, shift, shiftY
+		s.folderAway = away
+		s.folder, s.customFolder, s.infoOpacity, s.infoDrives = folder, custom, opacity, drives
 		settingsWin.apply()
 	})
 }

@@ -127,46 +127,7 @@ func (b *infoBoxWindow) stopTick() {
 
 // placement works out where the box goes on the main display and its scale.
 func placement() (RECT, float64) {
-	mi := monitorInfo(primaryMonitor())
-	f := mi.Monitor
-	dpi := monitorDPI(primaryMonitor())
-	k := float64(dpi) / 96
-	logicalW := float64(f.W()) / k
-	scale := math.Min(1, logicalW*ibScreenShare/ibScaleRefW)
-	s := scale * k
-	w, h := int32(math.Round(ibW*s)), int32(math.Round(ibH*s))
-	x := f.Left + (f.W()-w)/2 + int32(infoBoxShift()*float64(f.W()))
-	x = min(max(x, f.Left), f.Right-w) // stay on the display
-	y := f.Top + (f.H()-h)/2 + int32(infoBoxShiftY()*float64(f.H()))
-	y = min(max(y, f.Top), f.Bottom-h)
-	return RECT{x, y, x + w, y + h}, s
-}
-
-var infoShift struct {
-	sync.Mutex
-	v, y float64
-}
-
-func infoBoxShiftY() float64 {
-	infoShift.Lock()
-	defer infoShift.Unlock()
-	return infoShift.y
-}
-
-// infoBoxShift is how far the box sits left (<0) or right (>0) of centre, as a
-// share of the display's width (Settings → General → Info box position).
-func infoBoxShift() float64 {
-	infoShift.Lock()
-	defer infoShift.Unlock()
-	return infoShift.v
-}
-
-// infoBoxShiftChanged moves the box (called by App.SetInfoBoxShift).
-func infoBoxShiftChanged(v, y float64) {
-	infoShift.Lock()
-	infoShift.v, infoShift.y = v, y
-	infoShift.Unlock()
-	theInfoBoxWin.redraw()
+	return placeBox(monitorInfo(primaryMonitor()).Monitor, float64(monitorDPI(primaryMonitor()))/96, currentInfoLook())
 }
 
 // ownByDesktop makes the desktop window h's owner. Windows keeps an owned window
@@ -339,6 +300,11 @@ func (b *infoBoxWindow) show(img *image.RGBA, links []linkRect, rect RECT, s flo
 		ownByDesktop(b.hwnd)
 	}
 	oldScale := b.scale
+	if moving.hwnd != 0 { // it may have been dragged on since this was drawn
+		if r, now := placement(); now == s {
+			rect = r
+		}
+	}
 	b.rect, b.scale = rect, s
 	// Desktop ownership is set when a window is made; if the desktop wasn't ready
 	// then (sign-in) or Explorer restarted, set it again.
@@ -355,11 +321,15 @@ func (b *infoBoxWindow) show(img *image.RGBA, links []linkRect, rect RECT, s flo
 	} else {
 		pSetWindowPos.Call(uintptr(b.hwnd), aboveDesktop(), uintptr(pos.X), uintptr(pos.Y), uintptr(rect.W()), uintptr(rect.H()), SWP_NOACTIVATE|SWP_SHOWWINDOW)
 	}
-	updateLayered(b.hwnd, img, b.parent == 0, rect)
+	updateLayered(b.hwnd, img, b.parent == 0, rect, currentInfoLook().opacity)
 	b.followStats(oldScale)
 	// The drawing's memory is garbage now; hand it back to Windows instead of
 	// keeping it reserved until the next redraw a minute from now.
 	go debug.FreeOSMemory()
+
+	if moving.hwnd != 0 {
+		return // the click areas come back when the moving is done
+	}
 
 	// click areas
 	for i, l := range links {
@@ -388,8 +358,9 @@ func (b *infoBoxWindow) hideAll() {
 	}
 }
 
-// updateLayered paints a premultiplied image into a layered window.
-func updateLayered(h windows.HWND, img *image.RGBA, topLevel bool, rect RECT) {
+// updateLayered paints a premultiplied image into a layered window; opacity
+// (0..1) fades all of it.
+func updateLayered(h windows.HWND, img *image.RGBA, topLevel bool, rect RECT, opacity float64) {
 	screen, _, _ := pGetDC.Call(0)
 	defer pReleaseDC.Call(0, screen)
 	mem, _, _ := pCreateCompatibleDC.Call(screen)
@@ -403,7 +374,7 @@ func updateLayered(h windows.HWND, img *image.RGBA, topLevel bool, rect RECT) {
 	defer pSelectObject.Call(mem, old)
 	size := struct{ cx, cy int32 }{int32(img.Bounds().Dx()), int32(img.Bounds().Dy())}
 	src := POINT{}
-	blend := BLENDFUNCTION{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA}
+	blend := BLENDFUNCTION{AC_SRC_OVER, 0, byte(math.Round(opacity * 255)), AC_SRC_ALPHA}
 	var dst uintptr
 	pos := POINT{rect.Left, rect.Top}
 	if topLevel {
