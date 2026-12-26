@@ -220,7 +220,11 @@ func (v driveSpace) freeText() string {
 	return fmt.Sprintf("%.0f GB free", float64(v.free)/(1<<30))
 }
 
-const statGap = 26.0
+const (
+	statGap  = 26.0
+	statBarY = 37.0
+	statBarH = 12.0 // as tall as a capital letter or a figure of the text above
+)
 
 // statColumn is where cell i of n goes across the box (design units).
 func statColumn(i, n int) (x, w float64) {
@@ -257,10 +261,10 @@ func renderStats(cells []statCell, s float64) *image.RGBA {
 		}
 		c.text(v.name, x, top, -1, st(size, wRegular, ibSecondary, 0))
 		c.text(v.value, x+w, top, 1, st(size, wSemibold, value, 0))
-		c.fillRoundRect(c.lineShadow, x-1, 38, w+2, 7, 3.5, image.White)
-		c.fillRoundRect(c.lines, x, 39, w, 5, 2.5, white(1, 0.4))
+		c.fillRoundRect(c.lineShadow, x-1, statBarY-1, w+2, statBarH+2, 4, image.White)
+		c.fillRoundRect(c.lines, x, statBarY, w, statBarH, 3, white(1, 0.4))
 		if v.full > 0 {
-			c.fillRoundRect(c.lines, x, 39, math.Max(w*v.full/100, 5), 5, 2.5, v.level.color())
+			c.fillRoundRect(c.lines, x, statBarY, math.Max(w*v.full/100, 6), statBarH, 3, v.level.color())
 		}
 	}
 	return c.compose()
