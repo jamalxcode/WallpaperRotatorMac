@@ -1,12 +1,26 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. The newest comes first: [the missing drive](#december-2026-the-missing-drive-and-a-box-you-can-move), then
+learned. The newest comes first: [the GPU bar](#december-2026-the-gpu-bar),
+[the missing drive](#december-2026-the-missing-drive-and-a-box-you-can-move), then
 [your PC in the info box](#december-2026-your-pc-in-the-info-box),
 [the coffee cup](#december-2026-the-coffee-cup) and
 [the Android version](#december-2026-the-android-version) of 23 December 2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: the GPU bar
+
+Also 26 December 2026, on Windows only; released as v1.22.0.
+
+- **Asked:** "Is there a GPU use that can be measured?", "Does it work with AMD Radeon?", then "Add the GPU bar".
+- **Where the figure comes from.** Windows keeps a counter for each program and each part of the GPU (3D, copy, video…), for any
+  maker's card. The app adds up the programs and shows the busiest part, as Task Manager does. On this PC's Radeon 8060S it agreed
+  closely with Windows' own tool for 20 seconds, and a reading costs about 3 ms of processor time.
+- **What Windows also lists.** The PC's AI chip (NPU) appears among the GPUs; it has no 3D part, so it's left out.
+- **An impossible reading.** One of the first readings said 275%, cause unknown. A jump like that is ignored once, and shown as 100% if it lasts.
+- **Fit.** Six or seven figures share the line, so the gaps shrink before the text does.
+- **Not tried before the release:** a GPU under heavy load, and cards from NVIDIA or Intel.
 
 ## December 2026: the missing drive, and a box you can move
 

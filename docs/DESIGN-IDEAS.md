@@ -27,7 +27,7 @@ to v1.18.1 brought [the Android version](#android), and stronger word filters fo
 added the coffee cup for Keep Screen On, and v1.20.0 put the PC's processor, memory, battery and drives in the
 Windows info box. v1.21.0 keeps going when the picture drive disappears, says when changes fail, replaces empty titles,
 and lets the Windows box be moved, resized and faded. v1.21.1 gave the bars in its PC line a border and a shadow, and v1.21.2 takes
-catalogue numbers, file names and markup off titles in all three apps.
+catalogue numbers, file names and markup off titles in all three apps. v1.22.0 adds GPU use to the PC line.
 
 ## Second Windows critique (26 December 2026)
 
@@ -44,6 +44,7 @@ Still open:
 
 - **Try v1.21 by hand (S), first of all:** drag the box with the mouse, use the Drives menu, and take the picture drive out
   while the app runs.
+- **Try the GPU bar under load (S):** compare it with Task Manager during a game or a video, and on a PC with an NVIDIA or Intel card.
 - **Say when an update was only just published (S):** for a minute or so after a release, GitHub's latest-release page can still
   name the old one, and the app says "You're up to date". Asking the API too, when the user checks by hand, might catch it.
 - **Let the pictures of 25 December back in (S):** the ones that failed to save that afternoon are still marked as seen.
