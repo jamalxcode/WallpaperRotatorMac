@@ -223,7 +223,7 @@ func (v driveSpace) freeText() string {
 const (
 	statGap  = 26.0
 	statBarY = 37.0
-	statBarH = 12.0 // as tall as a capital letter or a figure of the text above
+	statBarH = 13.0 // as tall as a capital letter or a figure of the text above, and its border
 )
 
 // statColumn is where cell i of n goes across the box (design units).
@@ -261,10 +261,14 @@ func renderStats(cells []statCell, s float64) *image.RGBA {
 		}
 		c.text(v.name, x, top, -1, st(size, wRegular, ibSecondary, 0))
 		c.text(v.value, x+w, top, 1, st(size, wSemibold, value, 0))
-		c.fillRoundRect(c.lineShadow, x-1, statBarY-1, w+2, statBarH+2, 4, image.White)
-		c.fillRoundRect(c.lines, x, statBarY, w, statBarH, 3, white(1, 0.4))
+		// A soft dark shadow, a white border and a dark trough: together they
+		// stand out on bright and dark pictures alike.
+		c.fillRoundRect(c.lineShadow, x-2.5, statBarY-2, w+5, statBarH+5.5, 5, image.White)
+		c.fillRoundRect(c.lines, x, statBarY, w, statBarH, 3.5, white(1, 0.95))
+		const b = 1.3 // the border's thickness
+		c.fillRoundRect(c.lines, x+b, statBarY+b, w-2*b, statBarH-2*b, 2.4, rgba(0.16, 0.17, 0.2, 1))
 		if v.full > 0 {
-			c.fillRoundRect(c.lines, x, statBarY, math.Max(w*v.full/100, 6), statBarH, 3, v.level.color())
+			c.fillRoundRect(c.lines, x+b, statBarY+b, math.Max((w-2*b)*v.full/100, 5), statBarH-2*b, 2.4, v.level.color())
 		}
 	}
 	return c.compose()
