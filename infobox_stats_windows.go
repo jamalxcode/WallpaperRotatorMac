@@ -14,7 +14,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The info box's PC line (Windows): processor, memory, battery and free space on
+// The info box's PC line (Windows): processor, GPU, memory, battery and free space on
 // each drive. It changes every couple of seconds while the rest of the box is redrawn
 // once a minute, so it has its own small window lying exactly over its place in
 // the box: a full redraw every time would keep the processor busy for nothing.
@@ -26,6 +26,8 @@ const (
 
 type pcStats struct {
 	cpu, ram   float64 // percent
+	hasGPU     bool
+	gpu        float64 // percent
 	hasBattery bool
 	battery    int // percent
 	pluggedIn  bool
@@ -47,6 +49,7 @@ var (
 // readStats takes a new reading; processor use is measured since prev.
 func readStats(prev pcStats) pcStats {
 	d := pcStats{drives: readDrives()}
+	d.gpu, d.hasGPU = readGPU()
 	var idle, kernel, user windows.Filetime
 	if r, _, _ := pGetSystemTimes.Call(uintptr(unsafe.Pointer(&idle)), uintptr(unsafe.Pointer(&kernel)), uintptr(unsafe.Pointer(&user))); r != 0 {
 		ticks := func(f windows.Filetime) uint64 { return uint64(f.HighDateTime)<<32 | uint64(f.LowDateTime) }
@@ -189,8 +192,11 @@ func above(v, low, urgent float64) level {
 func (d pcStats) cells() []statCell {
 	cells := []statCell{
 		{name: "CPU", value: fmt.Sprintf("%.0f%%", d.cpu), full: math.Round(d.cpu)},
-		{name: "Memory", value: fmt.Sprintf("%.0f%%", d.ram), full: math.Round(d.ram), level: above(math.Round(d.ram), 80, 90)},
 	}
+	if d.hasGPU {
+		cells = append(cells, statCell{name: "GPU", value: fmt.Sprintf("%.0f%%", d.gpu), full: math.Round(d.gpu)})
+	}
+	cells = append(cells, statCell{name: "Memory", value: fmt.Sprintf("%.0f%%", d.ram), full: math.Round(d.ram), level: above(math.Round(d.ram), 80, 90)})
 	if d.hasBattery {
 		c := statCell{name: "Battery", value: fmt.Sprintf("%d%%", d.battery), full: float64(d.battery)}
 		if d.pluggedIn {
@@ -222,14 +228,19 @@ func (v driveSpace) freeText() string {
 
 const (
 	statGap  = 26.0
+	statGapN = 18.0 // with six figures or more
 	statBarY = 37.0
 	statBarH = 13.0 // as tall as a capital letter or a figure of the text above, and its border
 )
 
 // statColumn is where cell i of n goes across the box (design units).
 func statColumn(i, n int) (x, w float64) {
-	w = (ibW - 2*ibPad - statGap*float64(n-1)) / float64(n)
-	return ibPad + float64(i)*(w+statGap), w
+	gap := statGap
+	if n >= 6 {
+		gap = statGapN
+	}
+	w = (ibW - 2*ibPad - gap*float64(n-1)) / float64(n)
+	return ibPad + float64(i)*(w+gap), w
 }
 
 // statSize is the text size at which every name and value fits its column.
@@ -279,14 +290,18 @@ func renderStats(cells []statCell, s float64) *image.RGBA {
 func statsLinks(d pcStats) []linkRect {
 	n := len(d.cells())
 	x, _ := statColumn(0, n)
-	x1, w1 := statColumn(1, n)
+	memory := 1 // the last of the figures Task Manager explains
+	if d.hasGPU {
+		memory = 2
+	}
+	x1, w1 := statColumn(memory, n)
 	links := []linkRect{{kind: linkTasks, x: x - 8, y: ibStatsRule + 8, w: x1 + w1 - x + 16, h: ibStatsH - 14}}
 	add := func(i int, k infoLink, target string) {
 		x, w := statColumn(i, n)
 		links = append(links, linkRect{kind: k, x: x - 8, y: ibStatsRule + 8, w: w + 16, h: ibStatsH - 14, url: target})
 	}
 	if d.hasBattery {
-		add(2, linkBattery, "")
+		add(memory+1, linkBattery, "")
 	}
 	for i, v := range d.drives {
 		add(n-len(d.drives)+i, linkDrive, v.root)

@@ -39,7 +39,7 @@ const (
 	linkNews
 	linkAwake   // the coffee cup: Keep Screen On
 	linkChart   // a row's mini chart: its TradingView page (url)
-	linkTasks   // CPU and memory: Task Manager
+	linkTasks   // CPU, GPU and memory: Task Manager
 	linkBattery // power settings
 	linkDrive   // a drive: its folder (url)
 )
