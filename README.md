@@ -85,6 +85,8 @@ only the parts that talk to the system are Windows-specific.
 - **Keep Screen On** uses a Windows power request instead of `caffeinate`.
 - **The info box** sits just above the desktop and below every other window, on the main display, and clicks pass through it. Its weather icons are
   emoji, the clock and weather links open the Clock and Weather apps, and the tiny market charts open TradingView.
+- **Your PC in the info box:** a line with processor use, memory, battery (⚡ when plugged in) and the free space on up to
+  three drives, updated every two seconds. Click CPU or Memory for Task Manager, Battery for power settings, or a drive to open it.
 - **No on-device image check:** Apple's Vision framework has no Windows counterpart here, so the safe
   searches and word filters (below) do the work, plus **Never Show This Again**.
 - **Files** live in `%LOCALAPPDATA%\WallpaperRotator` (settings, history, recent pictures and the log,
@@ -394,6 +396,7 @@ Releases are signed with a key kept in the repository's secrets (`ANDROID_KEYSTO
 | `win32_windows.go` | Win32 and COM bindings (no cgo) |
 | `platform_windows.go` | Wallpaper per monitor, lock/display/energy-saver/metered-network monitor, Run-key start at sign-in |
 | `ui_windows.go` / `settings_windows.go` / `theme_windows.go` | UI thread and alerts / the window / light, dark and high-contrast theming |
+| `infobox_stats_windows.go` | The info box's PC line: processor, memory, battery and drives |
 | `infobox_windows.go`, `infobox_render_windows.go`, `draw_windows.go` | Info box window and click areas / its layout / pure-Go drawing (outlines, blur, colour emoji) |
 | `shell_windows.go` | Restart after a crash, Start menu shortcut, tray icon visibility, Settings → Apps entry and uninstall |
 | `imaging_windows.go`, `tzmap_windows.go`, `tzdata_windows.go` | Picture decoding and scaling / Windows → IANA time zones / built-in time zone data |

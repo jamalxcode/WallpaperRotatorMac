@@ -11,16 +11,18 @@ import (
 )
 
 // renderInfoBox draws the info box like the macOS one (infobox_darwin.m). The
-// layout is in the same design units (740 × 636) and scaled by s to pixels.
+// layout is in the same design units (740 × 694: the Mac's 636 plus the PC line) and scaled by s to pixels.
 // brightness(x, y, w, h) gives how bright the wallpaper is behind a part of the
 // box (design units), 0..1, or -1 if unknown.
 
 const (
-	ibW, ibH, ibPad = 740.0, 636.0, 28.0
+	ibW, ibH, ibPad = 740.0, 636.0 + ibStatsH, 28.0
 	ibRows          = 10
 	ibRowY          = 256.0
 	ibRowPitch      = 27.0
-	ibFootRule      = ibRowY + ibRows*ibRowPitch + 14
+	ibStatsRule     = ibRowY + ibRows*ibRowPitch + 14
+	ibStatsH        = 58.0 // the PC line (infobox_stats_windows.go)
+	ibFootRule      = ibStatsRule + ibStatsH
 	ibScaleRefW     = 828.0
 	ibScreenShare   = 0.44
 	ibPanelAlpha    = 0.22
@@ -35,14 +37,17 @@ const (
 	linkVideo
 	linkRadio
 	linkNews
-	linkAwake // the coffee cup: Keep Screen On
-	linkChart // a row's mini chart: its TradingView page (url)
+	linkAwake   // the coffee cup: Keep Screen On
+	linkChart   // a row's mini chart: its TradingView page (url)
+	linkTasks   // CPU and memory: Task Manager
+	linkBattery // power settings
+	linkDrive   // a drive: its folder (url)
 )
 
 type linkRect struct {
 	kind       infoLink
 	x, y, w, h float64 // design units
-	url        string  // linkChart only
+	url        string  // linkChart and linkDrive only
 }
 
 var (
@@ -250,6 +255,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 		pctW := c.text(pct, mr, y, 1, st(17, wRegular, col, 0))
 		c.text(m.Price, mr-math.Max(112, pctW+16), y+1, 1, st(15, wRegular, ibSecondary, 0))
 	}
+	c.rule(ibStatsRule) // the PC line goes below it, in its own window
 	c.rule(ibFootRule)
 
 	// ---- footer
