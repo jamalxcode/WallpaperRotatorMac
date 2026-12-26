@@ -32,17 +32,20 @@ type infoBoxWindow struct {
 	gen        int // render generation; stale renders are dropped
 	lastRedraw time.Time
 	timer      *time.Timer
+	statsStop  chan struct{} // ends the PC line's loop
+	statsPoke  chan struct{}
 
 	// UI thread only
-	hwnd     windows.HWND
-	parent   windows.HWND // the desktop window it's inside, or 0
-	classes  bool
-	linkWins []*linkWindow
-	rect     RECT // where the box is, in screen pixels
-	scale    float64
+	hwnd      windows.HWND
+	parent    windows.HWND // the desktop window it's inside, or 0
+	classes   bool
+	linkWins  []*linkWindow
+	rect      RECT // where the box is, in screen pixels
+	scale     float64
+	statsHwnd windows.HWND // the PC line
 }
 
-var theInfoBoxWin = &infoBoxWindow{}
+var theInfoBoxWin = &infoBoxWindow{statsPoke: make(chan struct{}, 1)}
 
 // infoBoxSet shows (with the given JSON, see infoData) or hides the desktop info box.
 func infoBoxSet(on bool, data string) {
@@ -52,6 +55,13 @@ func infoBoxSet(on bool, data string) {
 	b.mu.Lock()
 	wasOn := b.on
 	b.on, b.data = on, d
+	if on && b.statsStop == nil {
+		b.statsStop = make(chan struct{})
+		go b.statsLoop(b.statsStop)
+	} else if !on && b.statsStop != nil {
+		close(b.statsStop)
+		b.statsStop = nil
+	}
 	b.mu.Unlock()
 	if !on {
 		b.stopTick()
@@ -171,7 +181,7 @@ func ownByDesktop(h windows.HWND) {
 
 // ours reports whether h is the box or one of its click areas.
 func (b *infoBoxWindow) ours(h uintptr) bool {
-	if windows.HWND(h) == b.hwnd {
+	if windows.HWND(h) == b.hwnd || windows.HWND(h) == b.statsHwnd {
 		return true
 	}
 	for _, l := range b.linkWins {
@@ -222,6 +232,7 @@ func (b *infoBoxWindow) redraw() {
 			return wallpaperBrightness(d.File, mon, on)
 		}
 		img, links := renderInfoBoxLocked(d, s, time.Now().In(localLocation()), bright)
+		links = append(links, statsLinks(readStats(pcStats{}))...)
 		uiDo(func() {
 			if !b.stale(gen) { // checked here, so a box turned off meanwhile stays off
 				b.show(img, links, rect, s)
@@ -269,6 +280,10 @@ func (b *infoBoxWindow) reattach() {
 	if b.hwnd != 0 {
 		pDestroyWindow.Call(uintptr(b.hwnd))
 		b.hwnd, b.parent = 0, 0
+	}
+	if b.statsHwnd != 0 {
+		pDestroyWindow.Call(uintptr(b.statsHwnd))
+		b.statsHwnd = 0
 	}
 	for _, l := range b.linkWins {
 		ownByDesktop(l.hwnd) // the desktop window is new
@@ -323,6 +338,7 @@ func (b *infoBoxWindow) show(img *image.RGBA, links []linkRect, rect RECT, s flo
 		b.hwnd = createWindow(WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE, infoClass, "Info Box", WS_POPUP, 0, 0, 0, 0, 0, 0)
 		ownByDesktop(b.hwnd)
 	}
+	oldScale := b.scale
 	b.rect, b.scale = rect, s
 	// Desktop ownership is set when a window is made; if the desktop wasn't ready
 	// then (sign-in) or Explorer restarted, set it again.
@@ -340,6 +356,7 @@ func (b *infoBoxWindow) show(img *image.RGBA, links []linkRect, rect RECT, s flo
 		pSetWindowPos.Call(uintptr(b.hwnd), aboveDesktop(), uintptr(pos.X), uintptr(pos.Y), uintptr(rect.W()), uintptr(rect.H()), SWP_NOACTIVATE|SWP_SHOWWINDOW)
 	}
 	updateLayered(b.hwnd, img, b.parent == 0, rect)
+	b.followStats(oldScale)
 	// The drawing's memory is garbage now; hand it back to Windows instead of
 	// keeping it reserved until the next redraw a minute from now.
 	go debug.FreeOSMemory()
@@ -362,6 +379,9 @@ func (b *infoBoxWindow) show(img *image.RGBA, links []linkRect, rect RECT, s flo
 func (b *infoBoxWindow) hideAll() {
 	if b.hwnd != 0 {
 		showWindow(b.hwnd, SW_HIDE)
+	}
+	if b.statsHwnd != 0 {
+		showWindow(b.statsHwnd, SW_HIDE)
 	}
 	for _, l := range b.linkWins {
 		showWindow(l.hwnd, SW_HIDE)
@@ -530,7 +550,7 @@ func wallpaperBrightness(file string, mon, on RECT) float64 {
 type linkWindow struct {
 	hwnd           windows.HWND
 	kind           infoLink
-	url            string // linkChart: the TradingView page
+	url            string // linkChart: the TradingView page; linkDrive: the drive
 	hover, pressed bool
 	tracking       bool
 	shape          [3]int32 // width, height and corner radius of its region
@@ -629,12 +649,18 @@ func linkProc(h windows.HWND, msg uint32, w, lp uintptr) uintptr {
 	return defWindowProc(h, msg, w, lp)
 }
 
-func openInfoLink(k infoLink, chart string) {
+func openInfoLink(k infoLink, target string) {
 	switch k {
 	case linkChart:
-		if strings.HasPrefix(chart, "https://www.tradingview.com/") {
-			openURL(chart)
+		if strings.HasPrefix(target, "https://www.tradingview.com/") {
+			openURL(target)
 		}
+	case linkTasks:
+		openURL("taskmgr.exe")
+	case linkBattery:
+		openURL("ms-settings:powersleep")
+	case linkDrive:
+		openURL(target)
 	case linkAwake:
 		if a := theApp; a != nil {
 			a.ToggleKeepAwake()
