@@ -10,7 +10,8 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 
 ## December 2026: the missing drive, and a box you can move
 
-Also 26 December 2026; released as v1.21.0, with the bars' borders in v1.21.1.
+Also 26 December 2026; released as v1.21.0, with the bars' borders in v1.21.1 and cleaner
+titles in v1.21.2.
 
 - **Asked:** "Critique the Windows version, how can it be made better, give me 20 points", then "do 1 2 3 4 5 10 12 14".
   The list came from the app's own log, the running app, its code and the settings screens. What's left of it is in
@@ -30,6 +31,10 @@ Also 26 December 2026; released as v1.21.0, with the bars' borders in v1.21.1.
   background behind the empty part, checked over a dark and a bright background: a border of one colour alone gets lost on one of them.
 - **"It's not updating, fix it."** Nothing was broken. Most of the checks came before v1.21.0 was published, and for up to a
   minute and a half afterwards GitHub's latest-release page still named v1.20.0. Now a release is announced only once that page shows it.
+- **"Clean up the leftover codes in titles" (v1.21.2).** The patterns came from the log's own titles: Wikidata markup ("Red Panda
+  title QS:P1476,en:…"), library and museum numbers, camera file names, "restored" and "[4K UHD]". All 936 logged titles were
+  compared before and after, and 72 changed. Numbers that mean something stay ("NGC 7000", "August 6, 1884", "(2019)"), and so
+  does a title that would be left almost empty ("W5 cropped"). A date run together ("20071003") goes. All three apps share it.
 - **The content check (5): "Skip the content check."** The plan was YOLOX-Nano (3.7 MB, Apache 2.0) run by Windows' own machine
   learning. It would have caught pictures full of people, but not swimwear or skulls.
 - **Not tried by hand before the release:** dragging with the mouse, the Drives menu, and pulling the drive out. The tests

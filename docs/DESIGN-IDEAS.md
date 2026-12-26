@@ -26,7 +26,8 @@ Wildlife tries three subjects) and let back in 3,113 square pictures turned away
 to v1.18.1 brought [the Android version](#android), and stronger word filters for all three apps. v1.19.0 and v1.19.1
 added the coffee cup for Keep Screen On, and v1.20.0 put the PC's processor, memory, battery and drives in the
 Windows info box. v1.21.0 keeps going when the picture drive disappears, says when changes fail, replaces empty titles,
-and lets the Windows box be moved, resized and faded. v1.21.1 gave the bars in its PC line a border and a shadow.
+and lets the Windows box be moved, resized and faded. v1.21.1 gave the bars in its PC line a border and a shadow, and v1.21.2 takes
+catalogue numbers, file names and markup off titles in all three apps.
 
 ## Second Windows critique (26 December 2026)
 
@@ -34,7 +35,7 @@ Twenty points from the log of 2–26 December, the running app (57 MB of private
 
 **Done in v1.21.0:** using the app's own folder while the picture drive is missing; not marking pictures that couldn't be
 saved as seen; a notification after three failures in a row; longer waits between tries; better titles; moving, resizing
-and fading the info box; amber and red warnings and a choice of drives in the PC line.
+and fading the info box; amber and red warnings and a choice of drives in the PC line. **In v1.21.2:** leftover codes in titles.
 
 **Decided against (26 December):** an image check on Windows. YOLOX-Nano (3.7 MB, Apache 2.0) through Windows' machine learning
 would catch pictures full of people, but not swimwear or skulls. The word filters stay.
@@ -45,7 +46,6 @@ Still open:
   while the app runs.
 - **Say when an update was only just published (S):** for a minute or so after a release, GitHub's latest-release page can still
   name the old one, and the app says "You're up to date". Asking the API too, when the user checks by hand, might catch it.
-- **Leftover codes in titles (S):** Commons pictures through Openverse can arrive as "Red Panda title QS:P1476,en:'Red Panda'".
 - **Let the pictures of 25 December back in (S):** the ones that failed to save that afternoon are still marked as seen.
 - **A slower default (S):** 4 minutes is up to 360 pictures a day; 15 would let each be noticed.
 - **Favourites (S–M)** and **a limit on one subject per hour (S–M):** see below; the log had runs of fox pictures.

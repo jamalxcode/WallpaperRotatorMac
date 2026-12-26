@@ -214,7 +214,8 @@ General) for a panel in the middle of the main display, over every wallpaper:
 - on Windows, a line about your PC: processor use, memory, battery and free space on each drive
   ([details](#how-the-windows-version-differs));
 - the title and credit of the picture on your desktop (a picture its source calls only "Untitled" gets a line from its
-  description or the artist's name instead), on a solid tab centred under the box, with a
+  description or the artist's name instead, and catalogue numbers, camera file names and tags like "[4K UHD]" are taken off),
+  on a solid tab centred under the box, with a
   soft shadow and a border that fades into the picture: white with black letters where the picture
   behind it is bright, black with white letters where it is dark.
 
