@@ -26,7 +26,7 @@ Wildlife tries three subjects) and let back in 3,113 square pictures turned away
 to v1.18.1 brought [the Android version](#android), and stronger word filters for all three apps. v1.19.0 and v1.19.1
 added the coffee cup for Keep Screen On, and v1.20.0 put the PC's processor, memory, battery and drives in the
 Windows info box. v1.21.0 keeps going when the picture drive disappears, says when changes fail, replaces empty titles,
-and lets the Windows box be moved, resized and faded.
+and lets the Windows box be moved, resized and faded. v1.21.1 gave the bars in its PC line a border and a shadow.
 
 ## Second Windows critique (26 December 2026)
 
@@ -41,8 +41,11 @@ would catch pictures full of people, but not swimwear or skulls. The word filter
 
 Still open:
 
-- **Try v1.21.0 by hand (S), first of all:** drag the box with the mouse, use the Drives menu, and take the picture drive out
+- **Try v1.21 by hand (S), first of all:** drag the box with the mouse, use the Drives menu, and take the picture drive out
   while the app runs.
+- **Say when an update was only just published (S):** for a minute or so after a release, GitHub's latest-release page can still
+  name the old one, and the app says "You're up to date". Asking the API too, when the user checks by hand, might catch it.
+- **Leftover codes in titles (S):** Commons pictures through Openverse can arrive as "Red Panda title QS:P1476,en:'Red Panda'".
 - **Let the pictures of 25 December back in (S):** the ones that failed to save that afternoon are still marked as seen.
 - **A slower default (S):** 4 minutes is up to 360 pictures a day; 15 would let each be noticed.
 - **Favourites (S–M)** and **a limit on one subject per hour (S–M):** see below; the log had runs of fox pictures.
