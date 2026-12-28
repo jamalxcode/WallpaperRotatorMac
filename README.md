@@ -139,7 +139,7 @@ around them is written for Android, in [`android/`](android).
 - **Image check on the phone:** Google's ML Kit looks for people and swimwear, using models inside the app.
   Pictures aren't sent anywhere, and one that can't be checked is skipped. It doesn't recognise skulls; the word
   filters handle those. The check runs in a process of its own that ends after each change, to free its memory.
-- **Not there:** recent-pictures grid, Keep Screen On, and installing updates by itself.
+- **Not there:** recent-pictures grid, prayer times, Keep Screen On, and installing updates by itself.
 
 ## Using it
 The app's window opens whenever you start the app yourself (Finder, Launchpad, Spotlight) or click
@@ -194,12 +194,8 @@ General) for a panel in the middle of the main display, over every wallpaper:
   [Open-Meteo](https://open-meteo.com)), refreshed every 30 minutes. The clocks and date follow your
   region settings: 12- or 24-hour time (System Settings → General → Date & Time), the order of day,
   month and year, and °C or °F (General → Language & Region);
-- the day's prayer times in one row (Fajr, Dhuhr, Asr, Maghrib, Isha). The next one is on a softly blurred blue highlight, and
-  its time turns amber in the last 15 minutes; after Isha the row shows the next day's. The city, country and flag they're for are in small letters underneath. They're worked out on your computer, so they
-  need no internet, for the city shown in the box (your time zone's city, so elsewhere in a large country they can be many minutes
-  off) and with that country's usual angles: Kuwait, Umm al-Qura, Egypt, Karachi, Turkey, ISNA and others, or the Muslim World League's.
-  Asr is the standard time, not the later Hanafi one, and mosques may differ by a minute or two. Turn them off with **Prayer times** in
-  Settings → General;
+- the day's [prayer times](#prayer-times) in one row, the current one on a softly blurred blue highlight, with the city, country
+  and flag they're for in small letters underneath;
 - New York, London, Singapore and Tokyo times;
 - this month and next side by side on a dotted grid, with today highlighted;
 - the day's moves for BTC, XAUT, SPY, QQQ, DIA, XSD, AIQ and WTI crude oil from
@@ -231,6 +227,20 @@ open **Clock**, the weather opens **Weather**, the cup switches **Keep Screen On
 "heat.sala.company" opens the site. Like the
 pictures, it downloads nothing while the screen is locked, or on Low Power Mode or a phone hotspot
 unless you've turned that pause off.
+
+### Prayer times
+Fajr, Dhuhr, Asr, Maghrib and Isha are in the info box on Mac and Windows. The highlight is on the prayer whose
+time it is now: Isha stays on until Fajr, and nothing is highlighted from sunrise, when Fajr ends, to Dhuhr. The next prayer's
+time turns amber 15 minutes before it. To hide the row, untick the prayer times box in **Settings → General**.
+
+- **Where:** the app doesn't track your location. It uses the main city of your computer's time zone, the one named at the top of the
+  box, so the times follow when the time zone changes. On Windows the country in your region settings counts too. Elsewhere in a
+  large country the times can be many minutes off: Jeddah gets Riyadh's.
+- **How:** they're worked out on your computer from the sun's position, without internet, with the country's usual method (Kuwait,
+  Umm al-Qura, Egypt, Karachi, Turkey, ISNA and others; the Muslim World League's elsewhere). Asr is the standard time, not the
+  later Hanafi one. Where summer nights never get fully dark, Fajr and Isha are a share of the night.
+- **How exact:** within a minute of [aladhan.com](https://aladhan.com) in the seven cities compared. A mosque's own times can still
+  differ by a few minutes.
 
 ### Updates
 Since v1.13.0 each release lists the SHA-256 of its downloads (`SHA256SUMS.txt`), and the updater
@@ -389,6 +399,7 @@ Releases are signed with a key kept in the repository's secrets (`ANDROID_KEYSTO
 | `menu.go` | Menu-bar / tray icon menu ([fyne.io/systray](https://github.com/fyne-io/systray)) |
 | `recent.go` | Recent Wallpapers grid: picks the last 9, opens them in Preview, puts one back |
 | `infobox.go` / `infobox_darwin.m` | Info box: weather, heat.sala.company prices, US market hours / the panel and its click areas |
+| `prayer.go` | Prayer times from the sun's position, and the city, country and flag they're for (`assets/zone.tab` and `iso3166.tab`, from tzdata) |
 | `awake_darwin.go` / `awake_windows.go` | Keep Screen On (`caffeinate` / a Windows power request) |
 | `update.go` + `update_darwin.go` / `update_windows.go` | Check for Updates: GitHub release, download, replace, restart |
 | `os_darwin.go` / `os_windows.go` | Per-OS paths, opening links and files, single-instance lock, menu wording, time zone |
@@ -412,6 +423,7 @@ Releases are signed with a key kept in the repository's secrets (`ANDROID_KEYSTO
 | `infobox_move_windows.go` | The info box's place, size and opacity, and the frame for moving it |
 | `infobox_stats_windows.go` | The info box's PC line: processor, memory, battery and drives |
 | `infobox_windows.go`, `infobox_render_windows.go`, `draw_windows.go` | Info box window and click areas / its layout / pure-Go drawing (outlines, blur, colour emoji) |
+| `flags_windows.go`, `assets/flags/` | Country flags as small pictures, since Windows' emoji font has none |
 | `shell_windows.go` | Restart after a crash, Start menu shortcut, tray icon visibility, Settings → Apps entry and uninstall |
 | `imaging_windows.go`, `tzmap_windows.go`, `tzdata_windows.go` | Picture decoding and scaling / Windows → IANA time zones / built-in time zone data |
 
@@ -427,7 +439,7 @@ To profile memory or CPU, start the app with `WR_PPROF=127.0.0.1:6060` set and u
 `go tool pprof http://127.0.0.1:6060/debug/pprof/heap` (off unless that variable is set).
 
 More notes: [docs/CONVERSATION.md](docs/CONVERSATION.md) covers the working sessions: November 2026
-(the Mac features) and December 2026 (the Windows version, new sources, the reviews, the Android version), with the design
+(the Mac features) and December 2026 (the Windows version, new sources, the reviews, the Android version, prayer times), with the design
 decisions and what was learned; [docs/DESIGN-IDEAS.md](docs/DESIGN-IDEAS.md) lists ideas not built yet.
 
 ## Known limitations
@@ -437,6 +449,7 @@ decisions and what was learned; [docs/DESIGN-IDEAS.md](docs/DESIGN-IDEAS.md) lis
 - The Recent grid and the menu-bar on/off switch reach into fyne.io/systray's internals; a new
   version of that library could break them.
 - The US market line knows NYSE holidays and early closes for 2026 and 2027 only.
+- Prayer times are for the main city of your time zone; another city, another method or the Hanafi Asr can't be chosen yet.
 - **Windows:** the program isn't code-signed, so SmartScreen warns on first start and Smart App
   Control (when on) blocks it outright. Updates are checked against the release's SHA-256 list, which
   guards against damaged downloads but not against someone who controls the GitHub account.
@@ -452,3 +465,5 @@ decisions and what was learned; [docs/DESIGN-IDEAS.md](docs/DESIGN-IDEAS.md) lis
 ## License
 [MIT](LICENSE). The pictures belong to their sources: public domain or CC0, except DeviantArt art,
 which belongs to its artists. Use **Open Image Page** for each picture's credit.
+The flags on Windows are from Google's Noto Color Emoji ([details](assets/flags/README.md)); the time zone and country lists are
+tzdata's, in the public domain.

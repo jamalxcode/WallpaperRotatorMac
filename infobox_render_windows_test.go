@@ -22,7 +22,7 @@ func TestRenderInfoBox(t *testing.T) {
 			Spark: []float64{1, 3, 2, 5, 4, 6, 5, 7}, Yield: s.Rate != "", Chart: chartURL(s.Sym)})
 	}
 	d.PrayerPlace, d.PrayerFlag = "Kuwait", "🇰🇼"
-	d.Prayers = []infoPrayer{{Name: "Fajr", Time: "5:15"}, {Name: "Dhuhr", Time: "11:46"}, {Name: "Asr", Time: "2:41", Next: true},
+	d.Prayers = []infoPrayer{{Name: "Fajr", Time: "5:15"}, {Name: "Dhuhr", Time: "11:46"}, {Name: "Asr", Time: "2:41", Now: true},
 		{Name: "Maghrib", Time: "4:57"}, {Name: "Isha", Time: "6:20"}}
 	img, links := renderInfoBox(d, 1.25, time.Date(2026, 12, 2, 9, 41, 0, 0, time.Local), func(x, y, w, h float64) float64 { return 0.2 })
 	if img.Bounds().Dx() != 925 || len(links) < 5 {
@@ -52,14 +52,14 @@ func savePNG(img *image.RGBA, p string) {
 	_ = png.Encode(f, bg)
 }
 
-// TestPrayerLineDrawn: the box grows by the prayer line, the next prayer is on blue,
+// TestPrayerLineDrawn: the box grows by the prayer line, the current prayer is on blue,
 // and the click areas below move down with what they're over.
 func TestPrayerLineDrawn(t *testing.T) {
 	d := infoData{City: "KUWAIT", Updated: "08:50"}
 	now := time.Date(2026, 12, 2, 13, 41, 0, 0, time.Local)
 	before, linksBefore := renderInfoBox(d, 1, now, nil)
 	d.PrayerPlace, d.PrayerFlag = "Kuwait", "🇰🇼"
-	d.Prayers = []infoPrayer{{Name: "Fajr", Time: "5:15"}, {Name: "Dhuhr", Time: "11:46"}, {Name: "Asr", Time: "2:41", Next: true},
+	d.Prayers = []infoPrayer{{Name: "Fajr", Time: "5:15"}, {Name: "Dhuhr", Time: "11:46"}, {Name: "Asr", Time: "2:41", Now: true},
 		{Name: "Maghrib", Time: "4:57"}, {Name: "Isha", Time: "6:20"}}
 	img, links := renderInfoBox(d, 1, now, nil)
 	if got := img.Bounds().Dy() - before.Bounds().Dy(); got != ibPrayerH {
@@ -80,7 +80,7 @@ func TestPrayerLineDrawn(t *testing.T) {
 		return sum
 	}
 	if blue(2) < blue(1)+50000 || blue(2) < blue(3)+50000 {
-		t.Errorf("the next prayer isn't on blue: %d %d %d", blue(1), blue(2), blue(3))
+		t.Errorf("the current prayer isn't on blue: %d %d %d", blue(1), blue(2), blue(3))
 	}
 }
 

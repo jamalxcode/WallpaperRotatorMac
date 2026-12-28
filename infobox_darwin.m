@@ -260,8 +260,8 @@ static NSArray *prayers(NSDictionary *d) {
 // The box's height: taller with the prayer line.
 static CGFloat boxHeight(NSDictionary *d) { return prayers(d) ? kH + kPrayerH : kH; }
 
-// The day's prayers in one row. The next one sits on a blue highlight whose edge is a
-// Gaussian blur (its time turns amber in the last minutes); the others get a wide dark
+// The day's prayers in one row. The one whose time it is sits on a blue highlight whose
+// edge is a Gaussian blur (the next one's time turns amber in its last minutes); the others get a wide dark
 // shadow, on top of the usual outline, so they read on any picture.
 static void drawPrayers(NSArray *list, NSString *place) {
 	NSShadow *shade = [NSShadow new];
@@ -272,14 +272,14 @@ static void drawPrayers(NSArray *list, NSString *place) {
 	for (NSUInteger i = 0; i < list.count; i++) {
 		NSDictionary *p = list[i];
 		if (![p isKindOfClass:NSDictionary.class]) continue;
-		BOOL next = [p[@"next"] boolValue], soon = [p[@"soon"] boolValue];
+		BOOL current = [p[@"now"] boolValue], soon = [p[@"soon"] boolValue];
 		NSString *name = str(p, @"name"), *time = str(p, @"time");
-		NSDictionary *na = attrs(font(18, next ? NSFontWeightSemibold : NSFontWeightRegular), next ? primary() : secondary(), 0.3);
-		NSDictionary *ta = attrs(font(18, next ? NSFontWeightBold : NSFontWeightSemibold),
+		NSDictionary *na = attrs(font(18, current ? NSFontWeightSemibold : NSFontWeightRegular), current ? primary() : secondary(), 0.3);
+		NSDictionary *ta = attrs(font(18, current ? NSFontWeightBold : NSFontWeightSemibold),
 		                         soon ? [NSColor colorWithSRGBRed:1 green:0.80 blue:0.36 alpha:1] : primary(), 0.3);
 		CGFloat nameW = [name sizeWithAttributes:na].width, timeW = [time sizeWithAttributes:ta].width, gap = 7;
 		CGFloat w = nameW + gap + timeW, x = kPad + colW * (i + 0.5) - w / 2;
-		if (next) {
+		if (current) {
 			NSColor *blue = [NSColor colorWithSRGBRed:0.24 green:0.45 blue:0.78 alpha:1];
 			NSBezierPath *spot = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(x - 7, y - 1, w + 14, 24) xRadius:12 yRadius:12];
 			[NSGraphicsContext saveGraphicsState];

@@ -26,7 +26,7 @@ var zoneTab string
 //go:embed assets/iso3166.tab
 var countryTab string
 
-// prayerSoon: the next prayer turns amber this long before it.
+// prayerSoon: the next prayer's time turns amber this long before it.
 const prayerSoon = 15 * time.Minute
 
 type prayerMethod struct {
@@ -172,8 +172,9 @@ func isoDegrees(s string, n int) float64 {
 
 var prayerNames = [5]string{"Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"}
 
-// prayerLine is the day's prayers for the info box, the next one marked. After
-// Isha it's the next day's. Nil where there's no place, or no sunset (polar summer).
+// prayerLine is today's prayers for the info box, the one whose time it is now marked:
+// Isha until Fajr, and none from sunrise (when Fajr ends) to Dhuhr. Nil where there's
+// no place, or no sunset (polar summer).
 func prayerLine(now time.Time) []infoPrayer {
 	p, ok := placeOfZone(localTZ())
 	if !ok {
@@ -184,36 +185,39 @@ func prayerLine(now time.Time) []infoPrayer {
 
 func (p prayerPlace) line(now time.Time, layout string) []infoPrayer {
 	y, m, d := now.In(p.loc).Date()
-	for day := range 2 {
-		times, ok := p.prayers(y, m, d+day)
-		if !ok {
-			return nil
-		}
-		next := -1
-		for i, t := range times {
-			if t.After(now) {
-				next = i
-				break
-			}
-		}
-		if next < 0 {
-			continue // all done today
-		}
-		out := make([]infoPrayer, len(times))
-		for i, t := range times {
-			out[i] = infoPrayer{Name: prayerNames[i], Time: t.Format(layout)}
-		}
-		out[next].Next = true
-		out[next].Soon = times[next].Sub(now) <= prayerSoon
-		return out
+	today, sunrise, ok := p.prayers(y, m, d)
+	if !ok {
+		return nil
 	}
-	return nil
+	out := make([]infoPrayer, len(today))
+	started := -1
+	for i, t := range today {
+		out[i] = infoPrayer{Name: prayerNames[i], Time: t.Format(layout)}
+		if !t.After(now) {
+			started = i
+		} else if t.Sub(now) <= prayerSoon {
+			out[i].Soon = true
+		}
+	}
+	switch {
+	case started > 0:
+		out[started].Now = true
+	case started == 0:
+		out[0].Now = now.Before(sunrise)
+	default: // before Fajr it's still last night's Isha (or Maghrib, where Isha comes after midnight)
+		last := len(out) - 1
+		if before, _, ok := p.prayers(y, m, d-1); ok && before[last].After(now) {
+			last--
+		}
+		out[last].Now = true
+	}
+	return out
 }
 
-// prayers works out the five times on a date, to the minute.
-func (p prayerPlace) prayers(y int, m time.Month, d int) ([5]time.Time, bool) {
-	method, ok := prayerMethods[p.country]
-	if !ok {
+// prayers works out the five times on a date, and sunrise, to the minute.
+func (p prayerPlace) prayers(y int, m time.Month, d int) (out [5]time.Time, rise time.Time, ok bool) {
+	method, known := prayerMethods[p.country]
+	if !known {
 		method = muslimWorldLeague
 	}
 	midnight := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
@@ -236,7 +240,7 @@ func (p prayerPlace) prayers(y int, m time.Month, d int) ([5]time.Time, bool) {
 	const horizon = 0.833 // the sun's radius and the air's bending of its light
 	sunrise, sunset := at(horizon, 6, -1), at(horizon, 18, 1)
 	if math.IsNaN(sunrise) || math.IsNaN(sunset) {
-		return [5]time.Time{}, false
+		return out, rise, false
 	}
 	asr := 15.0
 	for range 3 {
@@ -269,11 +273,13 @@ func (p prayerPlace) prayers(y int, m time.Month, d int) ([5]time.Time, bool) {
 		isha = byNight(at(method.isha, 18, 1), sunset, method.isha, 1)
 	}
 
-	var out [5]time.Time
+	clock := func(h float64) time.Time {
+		h -= p.lon / 15
+		return midnight.Add(time.Duration(h * float64(time.Hour))).Round(time.Minute).In(p.loc)
+	}
 	shift := 0 // days, where the clock is far from the sun's time (Samoa, Kiribati)
 	for i, h := range [5]float64{fajr, noon(12), asr, maghrib, isha} {
-		h += -p.lon/15 + float64(method.adjust[i])/60
-		out[i] = midnight.Add(time.Duration(h * float64(time.Hour))).Round(time.Minute).In(p.loc)
+		out[i] = clock(h + float64(method.adjust[i])/60)
 	}
 	if got := out[1].YearDay(); got != midnight.YearDay() {
 		shift = 1
@@ -284,7 +290,7 @@ func (p prayerPlace) prayers(y int, m time.Month, d int) ([5]time.Time, bool) {
 	for i := range out {
 		out[i] = out[i].Add(time.Duration(shift) * 24 * time.Hour)
 	}
-	return out, true
+	return out, clock(sunrise).Add(time.Duration(shift) * 24 * time.Hour), true
 }
 
 // sunAt gives the sun's declination (degrees) and the equation of time (hours) on

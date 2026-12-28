@@ -29,6 +29,26 @@ Windows info box. v1.21.0 keeps going when the picture drive disappears, says wh
 and lets the Windows box be moved, resized and faded. v1.21.1 gave the bars in its PC line a border and a shadow, and v1.21.2 takes
 catalogue numbers, file names and markup off titles in all three apps. v1.22.0 adds GPU use to the PC line. v1.23.0 adds prayer times to the box on Mac and Windows, and v1.23.1 the city, country and flag they're for.
 
+## Twenty ideas (28 December 2026)
+
+Asked for to make the app "more fun and useful". **Prayer times are done** (v1.23.0). Suggested to go first: favourites, a limit on
+one subject per hour, the coffee timer and moods by time of day.
+
+**New ones:**
+
+- **Match the weather (M):** misty forests when it rains, snow and ice on a hot day.
+- **Theme days (S–M):** Space Monday, Ocean Tuesday, or topics you choose.
+- **Special occasions (M):** fitting pictures for Ramadan, Eid, national days, eclipses and full moons.
+- **Guess the place (M):** the title stays hidden until you click, and the app keeps score.
+- **On this day (S–M):** a NASA picture or artwork linked to today's date.
+- **More like this (M):** one click brings similar pictures for the next hour.
+- **Coffee timer (S):** keep the screen on for 30 minutes, 1 hour or 2 hours, while the cup slowly empties.
+- **Focus timer (S–M):** 25 minutes of work, then a new wallpaper as the signal for a break.
+
+**Already described below:** favourites, moods by time of day, your own photos, a screensaver, learning from skips, a limit on one
+subject, a picture per display, the next calendar event, choosing what the box shows, what's on now under 📻 and 📰, and keeping the
+box off the picture's subject.
+
 ## Second Windows critique (26 December 2026)
 
 Twenty points from the log of 2–26 December, the running app (57 MB of private memory), its code and the settings screens.
@@ -240,9 +260,9 @@ library update can't break them silently.
   subject. The app already analyses every picture, so a detail map is cheap.
 - **More cards (S–M each):** the next calendar event, sunrise and sunset, a heat.sala.company
   headline or a prediction-market figure.
-- **Prayer times — done in v1.23.0 (28 December 2026).** One row under the time and weather, the next prayer on a blurred blue highlight.
+- **Prayer times — done in v1.23.0 and v1.23.1 (28 December 2026).** One row under the time and weather, with the city, country and flag.
   Still open: a place other than the time zone's city (Jeddah gets Riyadh's times), a choice of method and Hanafi Asr, the Hijri
-  date, a countdown, and the Android widget.
+  date, a countdown, the Android widget, and seeing the row on the owner's own screens.
 - **sala.company shortcuts (S–M):** choose which sites get an emoji (📺 video, 📻 radio, 📰 news, 🔥 heat,
   🗺 maps…), and show what's on: the station playing on radio.sala.company under 📻, or the latest video
   under 📺.

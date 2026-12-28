@@ -108,8 +108,8 @@ type infoData struct {
 type infoPrayer struct {
 	Name string `json:"name"`
 	Time string `json:"time"`
-	Next bool   `json:"next,omitempty"` // the coming prayer, highlighted
-	Soon bool   `json:"soon,omitempty"` // and it's a few minutes away
+	Now  bool   `json:"now,omitempty"`  // it's this prayer's time, so it's highlighted
+	Soon bool   `json:"soon,omitempty"` // it starts in a few minutes
 }
 
 // infoPrayers works out the prayer line (prayer.go; not in the Android app).

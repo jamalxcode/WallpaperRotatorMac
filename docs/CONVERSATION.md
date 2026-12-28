@@ -1,13 +1,38 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. The newest comes first: [the GPU bar](#december-2026-the-gpu-bar),
+learned. The newest comes first: [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
 [the missing drive](#december-2026-the-missing-drive-and-a-box-you-can-move), then
 [your PC in the info box](#december-2026-your-pc-in-the-info-box),
 [the coffee cup](#december-2026-the-coffee-cup) and
 [the Android version](#december-2026-the-android-version) of 23 December 2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: prayer times
+
+28 December 2026, on Mac and Windows; released as v1.23.0, and the city, country and flag as v1.23.1.
+
+- **Asked:** "What can we do to make the wallpaper changer more fun and useful? Give me 20 suggestions", then "do 14 [prayer times],
+  add it to the info box, list out 10 format types first". The other 19 are in [the design ideas](DESIGN-IDEAS.md#twenty-ideas-28-december-2026).
+- **The look.** Ten layouts were written out as text. The owner chose one row of five, with "the current one" on a Gaussian blur and
+  shadows "so they can be seen". "Current" was first taken as the coming prayer, since the sample marked Asr before its time.
+- **"We are in Isha prayer time, why is it highlighting Fajr?"** The owner meant the prayer whose time it is. After v1.23.1 the highlight
+  moved to that one: Isha until Fajr, and none between sunrise and Dhuhr, when it's no prayer's time. Ask when a word like "current"
+  could be read two ways and the sample doesn't settle it.
+- **Worked out, not downloaded** (`prayer.go`). The sun's position gives the times, the time zone's city gives the place (tzdata's
+  `zone.tab`, built in), and its country gives the method.
+- **Checked against aladhan.com** for seven cities on dates in winter, summer and Ramadan: within a minute. The tests keep those
+  times, and also run every place in the list through the year.
+- **"How do you check location for the prayer times?"** From the time zone only. That led to "show the country / city in small
+  near the prayer time" and "add an emoji flag also near the country". A city named like its country (Kuwait, Singapore) is written once.
+- **Windows has no flag emoji** (it shows letters), so the flags are 246 small pictures from Noto Color Emoji, about 350 KB, in
+  `assets/flags`. The owner's rule applies: 🇵🇸 stands in for the Israeli flag, which isn't in the app's pictures.
+- **The box grows by 64 units** with the row on, and everything below moves down. On Windows the PC line is a window of its own, so
+  its place comes from `statsTop()`.
+- **An old picture nearly passed for the new one.** A download into a folder that already had files failed, and left the previous
+  Windows picture there. Use a new folder for each run.
+- **Not seen before the release:** the row in the running apps; only in test pictures from the Mac and from GitHub's Windows machine.
 
 ## December 2026: the GPU bar
 
@@ -76,23 +101,6 @@ titles in v1.21.2.
   behind; building from it would have undone three weeks of work.
 - **A window can't be found by an empty title.** PowerShell turns `$null` into "" for a Windows call, so the request to quit
   reached nobody. `[NullString]::Value` works.
-
-## December 2026: prayer times
-
-28 December 2026; released as v1.23.0. Asked for from a list of 20 ideas; ten layouts were mocked up as text first, and the owner chose one row of five, with "the current one"
-on a Gaussian blur and shadows so the text can be seen.
-
-- **Worked out, not downloaded** (`prayer.go`): the sun's position gives the times, the time zone's city gives the place
-  (tzdata's `zone.tab`, built in as `assets/zone.tab`), and its country gives the method.
-- **Checked against aladhan.com** for seven cities in winter, summer and Ramadan: within a minute. `prayer_test.go` keeps those times,
-  and also runs every place in the list through the year.
-- **"Current" means the coming prayer**, as in the chosen layout, where Asr was marked before its time. After Isha it's the next day's Fajr.
-- **The place in small letters** under the row (v1.23.1) was asked for after v1.23.0, along with how the location is found. Country names come
-  from tzdata's `iso3166.tab`; a city named like its country (Kuwait, Singapore) is written once.
-- **Windows has no flag emoji** (it shows letters), so the flags are small pictures from Noto Color Emoji, in `assets/flags`. The owner's
-  rule applies: 🇵🇸 stands in for the Israeli flag.
-- **The box grows by 64 units** when the row is on, and everything below moves down. On Windows the PC line is a window of its own, so its
-  place comes from `statsTop()`.
 
 ## December 2026: the coffee cup
 

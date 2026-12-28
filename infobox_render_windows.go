@@ -311,15 +311,15 @@ func (c *canvas) rule(y float64) {
 	c.fillRect(c.lines, ibPad, y, ibW-2*ibPad, 1, white(1, 0.55))
 }
 
-// prayers draws the day's prayers in one row. The next one sits on a blue highlight
-// whose edge is a Gaussian blur (its time turns amber in the last minutes); the others
+// prayers draws the day's prayers in one row. The one whose time it is sits on a blue
+// highlight whose edge is a Gaussian blur (the next one's time turns amber in its last minutes); the others
 // get a wide dark shadow, on top of the usual outline, so they read on any picture.
 func (c *canvas) prayers(list []infoPrayer, place, flag string) {
 	const y, gap = ibPrayerY + 13, 7.0
 	colW := (ibW - 2*ibPad) / float64(len(list))
 	for i, p := range list {
 		na, ta := st(18, wRegular, ibSecondary, 0.3), st(18, wSemibold, ibPrimary, 0.3)
-		if p.Next {
+		if p.Now {
 			na, ta = st(18, wSemibold, ibPrimary, 0.3), st(18, wBold, ibPrimary, 0.3)
 		}
 		if p.Soon {
@@ -328,7 +328,7 @@ func (c *canvas) prayers(list []infoPrayer, place, flag string) {
 		nameW := c.measure(p.Name, na)
 		w := nameW + gap + c.measure(p.Time, ta)
 		x := ibPad + colW*(float64(i)+0.5) - w/2
-		if p.Next {
+		if p.Now {
 			c.softSpot(x-7, y-1, w+14, 24, 7, 1.2, white(0, 0.6))
 			c.softSpot(x-7, y-1, w+14, 24, 5, 2, rgba(0.24, 0.45, 0.78, 1))
 		} else {

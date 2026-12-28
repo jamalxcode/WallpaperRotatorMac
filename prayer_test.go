@@ -30,7 +30,7 @@ func TestPrayerTimes(t *testing.T) {
 			continue
 		}
 		day, _ := time.Parse(time.DateOnly, c.day)
-		got, ok := p.prayers(day.Date())
+		got, _, ok := p.prayers(day.Date())
 		if !ok {
 			t.Errorf("%s %s: no times", c.zone, c.day)
 			continue
@@ -56,7 +56,7 @@ func TestPrayerOrder(t *testing.T) {
 			continue // newer than Go's time zones
 		}
 		for d := 1; d <= 365; d += 13 {
-			got, ok := p.prayers(2026, 1, d)
+			got, rise, ok := p.prayers(2026, 1, d)
 			if !ok {
 				if math.Abs(p.lat) < 64 {
 					t.Errorf("%s day %d: no times", f[2], d)
@@ -65,6 +65,9 @@ func TestPrayerOrder(t *testing.T) {
 			}
 			if got[1].YearDay() != d {
 				t.Errorf("%s day %d: Dhuhr on %v", f[2], d, got[1])
+			}
+			if !rise.After(got[0]) || !rise.Before(got[1]) {
+				t.Errorf("%s day %d: sunrise %v, prayers %v", f[2], d, rise, got)
 			}
 			for i := 1; i < 5; i++ {
 				if !got[i].After(got[i-1]) {
@@ -75,24 +78,35 @@ func TestPrayerOrder(t *testing.T) {
 	}
 }
 
+// TestPrayerLine: the highlight is on the prayer whose time it is, all day long.
 func TestPrayerLine(t *testing.T) {
-	p, _ := findZone("Asia/Kuwait")
-	at := func(clock string) (next string, l []infoPrayer) {
-		now, _ := time.ParseInLocation("2006-01-02 15:04", "2026-12-28 "+clock, p.loc)
-		l = p.line(now, "3:04")
+	for _, c := range []struct{ zone, now, current, soon string }{
+		{"Asia/Kuwait", "2026-12-28 00:10", "Isha", ""}, // last night's
+		{"Asia/Kuwait", "2026-12-28 05:05", "Isha", "Fajr"},
+		{"Asia/Kuwait", "2026-12-28 05:30", "Fajr", ""},
+		{"Asia/Kuwait", "2026-12-28 08:00", "", ""}, // Fajr ended at sunrise
+		{"Asia/Kuwait", "2026-12-28 11:40", "", "Dhuhr"},
+		{"Asia/Kuwait", "2026-12-28 13:59", "Dhuhr", ""},
+		{"Asia/Kuwait", "2026-12-28 14:45", "Asr", ""},
+		{"Asia/Kuwait", "2026-12-28 16:50", "Asr", "Maghrib"},
+		{"Asia/Kuwait", "2026-12-28 17:30", "Maghrib", ""},
+		{"Asia/Kuwait", "2026-12-28 23:41", "Isha", ""}, // as the owner saw it, on Fajr
+		{"Europe/Stockholm", "2026-06-21 00:02", "Isha", ""},
+	} {
+		p, _ := findZone(c.zone)
+		now, _ := time.ParseInLocation("2006-01-02 15:04", c.now, p.loc)
+		l := p.line(now, "15:04")
+		current, soon := "", ""
 		for _, x := range l {
-			if x.Next {
-				next += x.Name
-				if x.Soon {
-					next += " soon"
-				}
+			if x.Now {
+				current += x.Name
+			}
+			if x.Soon {
+				soon += x.Name
 			}
 		}
-		return next, l
-	}
-	for clock, want := range map[string]string{"00:10": "Fajr", "08:00": "Dhuhr", "13:59": "Asr", "14:30": "Asr soon", "14:45": "Maghrib", "23:00": "Fajr"} {
-		if got, l := at(clock); got != want || len(l) != 5 {
-			t.Errorf("%s: next is %q, want %q (%v)", clock, got, want, l)
+		if len(l) != 5 || current != c.current || soon != c.soon {
+			t.Errorf("%s %s: now %q, soon %q; want %q and %q (%v)", c.zone, c.now, current, soon, c.current, c.soon, l)
 		}
 	}
 	if _, ok := findZone("Etc/UTC"); ok {
