@@ -27,7 +27,7 @@ to v1.18.1 brought [the Android version](#android), and stronger word filters fo
 added the coffee cup for Keep Screen On, and v1.20.0 put the PC's processor, memory, battery and drives in the
 Windows info box. v1.21.0 keeps going when the picture drive disappears, says when changes fail, replaces empty titles,
 and lets the Windows box be moved, resized and faded. v1.21.1 gave the bars in its PC line a border and a shadow, and v1.21.2 takes
-catalogue numbers, file names and markup off titles in all three apps. v1.22.0 adds GPU use to the PC line.
+catalogue numbers, file names and markup off titles in all three apps. v1.22.0 adds GPU use to the PC line. v1.23.0 adds prayer times to the box on Mac and Windows.
 
 ## Second Windows critique (26 December 2026)
 
@@ -240,7 +240,7 @@ library update can't break them silently.
   subject. The app already analyses every picture, so a detail map is cheap.
 - **More cards (S–M each):** the next calendar event, sunrise and sunset, a heat.sala.company
   headline or a prediction-market figure.
-- **Prayer times — built on 28 December 2026.** One row under the time and weather, the next prayer on a blurred blue highlight.
+- **Prayer times — done in v1.23.0 (28 December 2026).** One row under the time and weather, the next prayer on a blurred blue highlight.
   Still open: a place other than the time zone's city (Jeddah gets Riyadh's times), a choice of method and Hanafi Asr, the Hijri
   date, a countdown, and the Android widget.
 - **sala.company shortcuts (S–M):** choose which sites get an emoji (📺 video, 📻 radio, 📰 news, 🔥 heat,

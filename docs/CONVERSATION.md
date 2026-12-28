@@ -79,7 +79,7 @@ titles in v1.21.2.
 
 ## December 2026: prayer times
 
-Asked for from a list of 20 ideas; ten layouts were mocked up as text first, and the owner chose one row of five, with "the current one"
+28 December 2026; released as v1.23.0. Asked for from a list of 20 ideas; ten layouts were mocked up as text first, and the owner chose one row of five, with "the current one"
 on a Gaussian blur and shadows so the text can be seen.
 
 - **Worked out, not downloaded** (`prayer.go`): the sun's position gives the times, the time zone's city gives the place
