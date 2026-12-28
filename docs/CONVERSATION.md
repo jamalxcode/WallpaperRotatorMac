@@ -87,7 +87,7 @@ on a Gaussian blur and shadows so the text can be seen.
 - **Checked against aladhan.com** for seven cities in winter, summer and Ramadan: within a minute. `prayer_test.go` keeps those times,
   and also runs every place in the list through the year.
 - **"Current" means the coming prayer**, as in the chosen layout, where Asr was marked before its time. After Isha it's the next day's Fajr.
-- **The place in small letters** under the row was asked for after v1.23.0, along with how the location is found. Country names come
+- **The place in small letters** under the row (v1.23.1) was asked for after v1.23.0, along with how the location is found. Country names come
   from tzdata's `iso3166.tab`; a city named like its country (Kuwait, Singapore) is written once.
 - **Windows has no flag emoji** (it shows letters), so the flags are small pictures from Noto Color Emoji, in `assets/flags`. The owner's
   rule applies: 🇵🇸 stands in for the Israeli flag.
