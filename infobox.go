@@ -89,18 +89,20 @@ type infoMarket struct {
 
 // infoData is what the window shows, sent to it as JSON.
 type infoData struct {
-	City    string       `json:"city"`
-	Temp    string       `json:"temp"`
-	Range   string       `json:"range"`
-	Icon    string       `json:"icon"` // SF Symbol name
-	Status  string       `json:"status"`
-	Picture string       `json:"picture"` // title of the wallpaper on the desktop now
-	Credit  string       `json:"credit"`
-	File    string       `json:"pictureFile,omitempty"` // the wallpaper's file, to judge how bright it is behind the picture line
-	Updated string       `json:"updated"`
-	Awake   bool         `json:"awake,omitempty"`   // Keep Screen On, shown by the coffee cup (Mac and Windows)
-	Prayers []infoPrayer `json:"prayers,omitempty"` // the prayer line; empty = not shown
-	Markets []infoMarket `json:"markets"`
+	City        string       `json:"city"`
+	Temp        string       `json:"temp"`
+	Range       string       `json:"range"`
+	Icon        string       `json:"icon"` // SF Symbol name
+	Status      string       `json:"status"`
+	Picture     string       `json:"picture"` // title of the wallpaper on the desktop now
+	Credit      string       `json:"credit"`
+	File        string       `json:"pictureFile,omitempty"` // the wallpaper's file, to judge how bright it is behind the picture line
+	Updated     string       `json:"updated"`
+	Awake       bool         `json:"awake,omitempty"`       // Keep Screen On, shown by the coffee cup (Mac and Windows)
+	Prayers     []infoPrayer `json:"prayers,omitempty"`     // the prayer line; empty = not shown
+	PrayerPlace string       `json:"prayerPlace,omitempty"` // the city and country they're for
+	PrayerFlag  string       `json:"prayerFlag,omitempty"`  // and its flag emoji
+	Markets     []infoMarket `json:"markets"`
 }
 
 type infoPrayer struct {
@@ -112,6 +114,9 @@ type infoPrayer struct {
 
 // infoPrayers works out the prayer line (prayer.go; not in the Android app).
 var infoPrayers func(now time.Time) []infoPrayer
+
+// infoPrayerPlace names the place they're for.
+var infoPrayerPlace func() (name, flag string)
 
 type infoBox struct {
 	mu      sync.Mutex
@@ -214,9 +219,12 @@ func (b *infoBox) pushLocked() {
 func (b *infoBox) fill(now time.Time) {
 	b.data.City = strings.ToUpper(localCity())
 	b.data.Status = usMarketStatus(now)
-	b.data.Prayers = nil
+	b.data.Prayers, b.data.PrayerPlace, b.data.PrayerFlag = nil, "", ""
 	if b.prayers && infoPrayers != nil {
 		b.data.Prayers = infoPrayers(now)
+		if len(b.data.Prayers) > 0 {
+			b.data.PrayerPlace, b.data.PrayerFlag = infoPrayerPlace()
+		}
 	}
 }
 

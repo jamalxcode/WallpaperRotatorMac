@@ -14,12 +14,17 @@ import (
 // computer's time zone, as for the weather, and the angles are the ones that
 // place's country uses. Asr is the standard one (shadow = height), not the Hanafi.
 
-func init() { infoPrayers = prayerLine }
+func init() { infoPrayers, infoPrayerPlace = prayerLine, prayerPlaceName }
 
 // zoneTab is tzdata's list of time zones with their country and coordinates (public domain).
 //
 //go:embed assets/zone.tab
 var zoneTab string
+
+// countryTab is tzdata's list of country codes and names (public domain).
+//
+//go:embed assets/iso3166.tab
+var countryTab string
 
 // prayerSoon: the next prayer turns amber this long before it.
 const prayerSoon = 15 * time.Minute
@@ -114,6 +119,39 @@ func findZone(tz string) (prayerPlace, bool) {
 		}
 	}
 	return prayerPlace{}, false
+}
+
+// prayerPlaceName says where the times are for: "Riyadh, Saudi Arabia", or just "Kuwait", and the country's flag.
+func prayerPlaceName() (name, flag string) {
+	p, ok := placeOfZone(localTZ())
+	if !ok {
+		return "", ""
+	}
+	return placeName(localCity(), p.country), flagEmoji(p.country)
+}
+
+// flagEmoji is a country's flag: its code in regional indicator letters. The owner's
+// rule: never the Israeli flag; the Palestinian one is shown instead.
+func flagEmoji(code string) string {
+	if code == "IL" {
+		code = "PS"
+	}
+	if len(code) != 2 {
+		return ""
+	}
+	return string([]rune{0x1F1E6 + rune(code[0]-'A'), 0x1F1E6 + rune(code[1]-'A')})
+}
+
+func placeName(city, code string) string {
+	if code == "IL" {
+		return city // the flag says the rest
+	}
+	for _, line := range strings.Split(countryTab, "\n") {
+		if c, name, ok := strings.Cut(strings.TrimSpace(line), "\t"); ok && c == code && !strings.EqualFold(name, city) {
+			return city + ", " + name
+		}
+	}
+	return city
 }
 
 // isoDegrees reads "+2920" or "-0740023": a sign, degrees (n digits), minutes and maybe seconds.

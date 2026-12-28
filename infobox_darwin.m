@@ -12,7 +12,7 @@ extern void goSettingsAction(int action, int index, int value);
 // Everything is drawn in this design size and scaled to the window.
 static const CGFloat kW = 740, kH = 636, kPad = 28;
 // The prayer line, under the time and weather; everything below it moves down by this much.
-static const CGFloat kPrayerY = 106, kPrayerH = 48;
+static const CGFloat kPrayerY = 106, kPrayerH = 64;
 // Market rows: how many, their spacing, and where the footer starts below them.
 static const NSUInteger kRows = 10;
 static const CGFloat kRowY = 256, kRowPitch = 27, kFootRule = kRowY + kRows * kRowPitch + 14;
@@ -263,7 +263,7 @@ static CGFloat boxHeight(NSDictionary *d) { return prayers(d) ? kH + kPrayerH : 
 // The day's prayers in one row. The next one sits on a blue highlight whose edge is a
 // Gaussian blur (its time turns amber in the last minutes); the others get a wide dark
 // shadow, on top of the usual outline, so they read on any picture.
-static void drawPrayers(NSArray *list) {
+static void drawPrayers(NSArray *list, NSString *place) {
 	NSShadow *shade = [NSShadow new];
 	shade.shadowColor = [NSColor colorWithWhite:0 alpha:1];
 	shade.shadowOffset = NSMakeSize(0, -2);
@@ -304,6 +304,9 @@ static void drawPrayers(NSArray *list) {
 		text(name, x, y, -1, na);
 		text(time, x + nameW + gap, y, -1, ta);
 	}
+	// where the times are for and its flag, small underneath
+	if (place.length > 2)
+		text([@"Prayer times · " stringByAppendingString:place], kW / 2, kPrayerY + 41, 0, attrs(font(12, NSFontWeightRegular), secondary(), 0.3));
 }
 
 static void rule(CGFloat y) {
@@ -554,7 +557,7 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	[NSGraphicsContext saveGraphicsState];
 	NSArray *today = prayers(d);
 	if (today) {
-		drawPrayers(today);
+		drawPrayers(today, [NSString stringWithFormat:@"%@  %@", str(d, @"prayerPlace"), str(d, @"prayerFlag")]);
 		down = kPrayerH;
 		NSAffineTransform *move = [NSAffineTransform transform];
 		[move translateXBy:0 yBy:down];

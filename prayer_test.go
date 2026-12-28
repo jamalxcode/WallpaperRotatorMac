@@ -114,3 +114,19 @@ func TestPrayerSwitch(t *testing.T) {
 		}
 	}
 }
+
+func TestPlaceName(t *testing.T) {
+	for _, c := range [][3]string{{"Kuwait", "KW", "Kuwait"}, {"Riyadh", "SA", "Riyadh, Saudi Arabia"}, {"Singapore", "SG", "Singapore"}, {"Atlantis", "??", "Atlantis"}} {
+		if got := placeName(c[0], c[1]); got != c[2] {
+			t.Errorf("%s %s: %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}
+
+func TestFlagEmoji(t *testing.T) {
+	for code, want := range map[string]string{"KW": "🇰🇼", "SA": "🇸🇦", "PS": "🇵🇸", "IL": "🇵🇸", "": ""} {
+		if got := flagEmoji(code); got != want {
+			t.Errorf("%s: %s, want %s", code, got, want)
+		}
+	}
+}

@@ -28,7 +28,7 @@ const (
 	ibScreenShare   = 0.44
 	ibPanelAlpha    = 0.22
 	ibPrayerY       = 106.0 // the prayer line, under the time and weather
-	ibPrayerH       = 48.0  // everything below it moves down by this much
+	ibPrayerH       = 64.0  // everything below it moves down by this much
 )
 
 // prayersShown: the box on screen has its prayer line, so it's taller.
@@ -210,7 +210,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	}
 	c.rule(106)
 	if down > 0 {
-		c.prayers(d.Prayers)
+		c.prayers(d.Prayers, d.PrayerPlace, d.PrayerFlag)
 		c.rule(106 + down)
 	}
 
@@ -314,7 +314,7 @@ func (c *canvas) rule(y float64) {
 // prayers draws the day's prayers in one row. The next one sits on a blue highlight
 // whose edge is a Gaussian blur (its time turns amber in the last minutes); the others
 // get a wide dark shadow, on top of the usual outline, so they read on any picture.
-func (c *canvas) prayers(list []infoPrayer) {
+func (c *canvas) prayers(list []infoPrayer, place, flag string) {
 	const y, gap = ibPrayerY + 13, 7.0
 	colW := (ibW - 2*ibPad) / float64(len(list))
 	for i, p := range list {
@@ -336,6 +336,20 @@ func (c *canvas) prayers(list []infoPrayer) {
 		}
 		c.text(p.Name, x, y, -1, na)
 		c.text(p.Time, x+nameW+gap, y, -1, ta)
+	}
+	if place != "" { // where the times are for, small underneath
+		const top, high, gap = ibPrayerY + 41, 13.0, 6.0
+		place = "Prayer times · " + place
+		style := st(12, wRegular, ibSecondary, 0.3)
+		pic, wide := flagPicture(flag), 0.0
+		if pic != nil {
+			wide = high * float64(pic.Bounds().Dx()) / float64(pic.Bounds().Dy())
+		}
+		x := (ibW - c.measure(place, style) - gap - wide) / 2
+		w := c.text(place, x, top, -1, style)
+		if pic != nil {
+			c.picture(pic, x+w+gap, top+1.5, wide, high)
+		}
 	}
 }
 
