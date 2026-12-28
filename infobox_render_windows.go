@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,7 +27,25 @@ const (
 	ibScaleRefW     = 828.0
 	ibScreenShare   = 0.44
 	ibPanelAlpha    = 0.22
+	ibPrayerY       = 106.0 // the prayer line, under the time and weather
+	ibPrayerH       = 48.0  // everything below it moves down by this much
 )
+
+// prayersShown: the box on screen has its prayer line, so it's taller.
+var prayersShown atomic.Bool
+
+// prayerRoom is the prayer line's height, 0 when it's off.
+func prayerRoom() float64 {
+	if prayersShown.Load() {
+		return ibPrayerH
+	}
+	return 0
+}
+
+func boxHeight() float64 { return ibH + prayerRoom() }
+
+// statsTop is where the PC line starts in the box.
+func statsTop() float64 { return ibStatsRule + prayerRoom() }
 
 type infoLink int
 
@@ -111,7 +130,11 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	// The drawing layers (~30 MB at high DPI) are used once a minute for a fraction
 	// of a second: let them go rather than hold them in between.
 	defer freeDrawingBuffersLocked()
-	W, H := int(math.Round(ibW*s)), int(math.Round(ibH*s))
+	down := 0.0 // how far everything below the prayer line moves
+	if len(d.Prayers) > 0 {
+		down = ibPrayerH
+	}
+	W, H := int(math.Round(ibW*s)), int(math.Round((ibH+down)*s))
 	c := newCanvas(W, H, s)
 	var links []linkRect
 	link := func(k infoLink, x, y, w, h float64) {
@@ -119,7 +142,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	}
 
 	// panel
-	c.fillRoundRect(c.base, 0, 0, ibW, ibH, 26, rgba(0.07, 0.075, 0.09, ibPanelAlpha))
+	c.fillRoundRect(c.base, 0, 0, ibW, ibH+down, 26, rgba(0.07, 0.075, 0.09, ibPanelAlpha))
 
 	// ---- local time, date and weather
 	timeW := c.text(now.Format(clockLayout()), ibPad-2, 18, -1, st(46, wSemibold, ibPrimary, 0.5))
@@ -186,6 +209,10 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 		link(m.k, cx-ew/2, top, ew, 52*fit)
 	}
 	c.rule(106)
+	if down > 0 {
+		c.prayers(d.Prayers)
+		c.rule(106 + down)
+	}
 
 	// ---- world clocks
 	clocks := []struct{ name, zone string }{
@@ -194,29 +221,29 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	colW := (ibW - 2*ibPad) / float64(len(clocks))
 	for i, k := range clocks {
 		cx := ibPad + colW*(float64(i)+0.5)
-		c.text(k.name, cx, 128, 0, st(16, wRegular, ibSecondary, 1))
-		c.text(timeIn(k.zone, now), cx, 152, 0, st(25, wSemibold, ibPrimary, 0.5))
+		c.text(k.name, cx, 128+down, 0, st(16, wRegular, ibSecondary, 1))
+		c.text(timeIn(k.zone, now), cx, 152+down, 0, st(25, wSemibold, ibPrimary, 0.5))
 	}
-	link(linkClock, ibPad, 126, ibW-2*ibPad, 58)
-	c.rule(205)
+	link(linkClock, ibPad, 126+down, ibW-2*ibPad, 58)
+	c.rule(205 + down)
 
 	// ---- this month and next
 	calW := 7 * 46.0
 	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 	monthGap := 14.0
 	monthW := (calW - monthGap) / 2
-	c.month(first, now.Day(), ibPad, monthW)
-	c.month(first.AddDate(0, 1, 0), 0, ibPad+monthW+monthGap, monthW)
+	c.month(first, now.Day(), ibPad, monthW, down)
+	c.month(first.AddDate(0, 1, 0), 0, ibPad+monthW+monthGap, monthW, down)
 
 	// ---- markets
 	mx, mr := ibPad+calW+36, ibW-ibPad
-	c.text("MARKETS", mx, 226, -1, st(17, wMedium, ibPrimary, 1))
-	c.text("DAY %", mr, 226, 1, st(17, wRegular, ibSecondary, 1))
+	c.text("MARKETS", mx, 226+down, -1, st(17, wMedium, ibPrimary, 1))
+	c.text("DAY %", mr, 226+down, 1, st(17, wRegular, ibSecondary, 1))
 	for i, m := range d.Markets {
 		if i >= ibRows {
 			break
 		}
-		y := ibRowY + ibRowPitch*float64(i)
+		y := ibRowY + down + ibRowPitch*float64(i)
 		shade := white(0, 0.32)
 		if i%2 == 1 {
 			shade = white(1, 0.07)
@@ -256,23 +283,24 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 		pctW := c.text(pct, mr, y, 1, st(17, wRegular, col, 0))
 		c.text(m.Price, mr-math.Max(112, pctW+16), y+1, 1, st(15, wRegular, ibSecondary, 0))
 	}
-	c.rule(ibStatsRule) // the PC line goes below it, in its own window
-	c.rule(ibFootRule)
+	c.rule(ibStatsRule + down) // the PC line goes below it, in its own window
+	foot := ibFootRule + down
+	c.rule(foot)
 
 	// ---- footer
-	c.text(d.Status, ibPad, ibFootRule+16, -1, st(16, wRegular, ibSecondary, 0))
+	c.text(d.Status, ibPad, foot+16, -1, st(16, wRegular, ibSecondary, 0))
 	heat := "Loading prices…"
 	if d.Updated != "" {
 		heat = "Prices " + d.Updated + " · heat.sala.company"
 	}
-	heatW := c.text(heat, mr, ibFootRule+16, 1, st(16, wRegular, ibSecondary, 0))
-	link(linkHeat, mr-heatW, ibFootRule+16, heatW, 22)
+	heatW := c.text(heat, mr, foot+16, 1, st(16, wRegular, ibSecondary, 0))
+	link(linkHeat, mr-heatW, foot+16, heatW, 22)
 
 	out := c.compose()
 
 	// ---- the picture on the desktop now, on a solid tab
 	if d.Picture != "" || d.Credit != "" {
-		c.pictureTab(out, d.Picture, d.Credit, brightness)
+		c.pictureTab(out, d.Picture, d.Credit, foot, brightness)
 	}
 	return out, links
 }
@@ -283,9 +311,53 @@ func (c *canvas) rule(y float64) {
 	c.fillRect(c.lines, ibPad, y, ibW-2*ibPad, 1, white(1, 0.55))
 }
 
+// prayers draws the day's prayers in one row. The next one sits on a blue highlight
+// whose edge is a Gaussian blur (its time turns amber in the last minutes); the others
+// get a wide dark shadow, on top of the usual outline, so they read on any picture.
+func (c *canvas) prayers(list []infoPrayer) {
+	const y, gap = ibPrayerY + 13, 7.0
+	colW := (ibW - 2*ibPad) / float64(len(list))
+	for i, p := range list {
+		na, ta := st(18, wRegular, ibSecondary, 0.3), st(18, wSemibold, ibPrimary, 0.3)
+		if p.Next {
+			na, ta = st(18, wSemibold, ibPrimary, 0.3), st(18, wBold, ibPrimary, 0.3)
+		}
+		if p.Soon {
+			ta.col = rgba(1, 0.80, 0.36, 1)
+		}
+		nameW := c.measure(p.Name, na)
+		w := nameW + gap + c.measure(p.Time, ta)
+		x := ibPad + colW*(float64(i)+0.5) - w/2
+		if p.Next {
+			c.softSpot(x-7, y-1, w+14, 24, 7, 1.2, white(0, 0.6))
+			c.softSpot(x-7, y-1, w+14, 24, 5, 2, rgba(0.24, 0.45, 0.78, 1))
+		} else {
+			c.softSpot(x-2, y+3, w+4, 18, 6, 1.2, white(0, 0.5))
+		}
+		c.text(p.Name, x, y, -1, na)
+		c.text(p.Time, x+nameW+gap, y, -1, ta)
+	}
+}
+
+// softSpot is a rounded patch with a Gaussian-blurred edge (sigma in design units);
+// dense above 1 keeps its middle solid.
+func (c *canvas) softSpot(x, y, w, h, sigma, dense float64, col color.RGBA) {
+	poly := c.roundRect(x, y, w, h, h/2)
+	area := polyBounds(poly).Inset(-int(math.Ceil(3 * sigma * c.s))).Intersect(c.base.Bounds())
+	shape := image.NewAlpha(area)
+	fillPolys(shape, [][]pt{poly}, image.Opaque)
+	m := blur(shape, sigma*c.s)
+	for i := range m {
+		m[i] = float32(math.Min(1, float64(m[i])*dense))
+	}
+	paintMaskAt(c.base, m, area.Dx(), area.Dy(), area.Min, col)
+	putFloats(m)
+}
+
 // month draws one month as a compact grid with today highlighted (today 0 = none).
-func (c *canvas) month(first time.Time, today int, x0, width float64) {
-	const top, headY, gridTop, headH, rowH = 226.0, 252.0, 248.0, 24.0, 31.5
+func (c *canvas) month(first time.Time, today int, x0, width, down float64) {
+	const headH, rowH = 24.0, 31.5
+	top, headY, gridTop := 226+down, 252+down, 248+down
 	cellW := width / 7
 	c.text(strings.ToUpper(first.Format("January 2006")), x0, top, -1, st(13, wMedium, ibPrimary, 0.8))
 
@@ -417,8 +489,8 @@ func (c *canvas) compose() *image.RGBA {
 // pictureTab draws the wallpaper's title and credit on a solid tab: white with
 // black letters over a bright part of the picture, black with white letters
 // over a dark one. The tab hugs its contents and is centred in the box.
-func (c *canvas) pictureTab(out *image.RGBA, picture, credit string, brightness func(x, y, w, h float64) float64) {
-	y, x := ibFootRule+48, ibPad
+func (c *canvas) pictureTab(out *image.RGBA, picture, credit string, foot float64, brightness func(x, y, w, h float64) float64) {
+	y, x := foot+48, ibPad
 	lum := -1.0
 	if brightness != nil {
 		lum = brightness(ibPad-10, y-5, ibW-2*ibPad+20, 34)

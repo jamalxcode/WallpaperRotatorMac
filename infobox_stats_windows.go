@@ -295,10 +295,10 @@ func statsLinks(d pcStats) []linkRect {
 		memory = 2
 	}
 	x1, w1 := statColumn(memory, n)
-	links := []linkRect{{kind: linkTasks, x: x - 8, y: ibStatsRule + 8, w: x1 + w1 - x + 16, h: ibStatsH - 14}}
+	links := []linkRect{{kind: linkTasks, x: x - 8, y: statsTop() + 8, w: x1 + w1 - x + 16, h: ibStatsH - 14}}
 	add := func(i int, k infoLink, target string) {
 		x, w := statColumn(i, n)
-		links = append(links, linkRect{kind: k, x: x - 8, y: ibStatsRule + 8, w: w + 16, h: ibStatsH - 14, url: target})
+		links = append(links, linkRect{kind: k, x: x - 8, y: statsTop() + 8, w: w + 16, h: ibStatsH - 14, url: target})
 	}
 	if d.hasBattery {
 		add(memory+1, linkBattery, "")
@@ -369,7 +369,7 @@ func (b *infoBoxWindow) showStats(img *image.RGBA, s float64) {
 		log.Print("info box: PC line shown")
 	}
 	w, h := int32(img.Bounds().Dx()), int32(img.Bounds().Dy())
-	x, y := b.rect.Left, b.rect.Top+int32(math.Round(ibStatsRule*s))
+	x, y := b.rect.Left, b.rect.Top+int32(math.Round(statsTop()*s))
 	at := RECT{x, y, x + w, y + h}
 	if v, _, _ := pIsWindowVisible.Call(uintptr(b.statsHwnd)); v == 0 || windowRect(b.statsHwnd) != at {
 		b.raiseStats(at)
@@ -389,7 +389,7 @@ func (b *infoBoxWindow) followStats(oldScale float64) {
 			showWindow(b.statsHwnd, SW_HIDE) // drawn again at the new size in a moment
 		} else {
 			r := windowRect(b.statsHwnd)
-			x, y := b.rect.Left, b.rect.Top+int32(math.Round(ibStatsRule*b.scale))
+			x, y := b.rect.Left, b.rect.Top+int32(math.Round(statsTop()*b.scale))
 			b.raiseStats(RECT{x, y, x + r.W(), y + r.H()})
 		}
 	}

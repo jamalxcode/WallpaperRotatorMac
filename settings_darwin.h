@@ -20,6 +20,7 @@ enum {
 	WCActionPresence = 14,   // index = show in menu bar, value = show in Dock
 	WCActionRemoveDeviantKeys = 15,
 	WCActionInfoBox = 16,    // value = show the desktop info box
+	WCActionPrayers = 18,    // value = show prayer times in the info box
 	WCActionToggleAwake = 17, // the info box's coffee cup: Keep Screen On
 };
 
@@ -34,6 +35,8 @@ void wcSetRecent(const char *anchor, const char *paths, const char *titles);
 void wcSetPresence(int menuBar, int dock);
 // Desktop info box: shown when on, with data as JSON (see infoData in infobox.go).
 void wcSetInfoBox(int on, const char *data);
+// Whether the prayer times are on, for the General tab.
+void wcSetPrayers(int on);
 void wcWatchLaunch(void);
 // Modal alert with up to three buttons (pass NULL for unused ones); returns 1..3.
 // Must not be called on the main thread.

@@ -20,6 +20,8 @@ func TestRenderInfoBox(t *testing.T) {
 		d.Markets = append(d.Markets, infoMarket{Sym: s.Sym, Price: "1,234.56", Chg: float64(i%3) - 1.2, OK: i != 4,
 			Spark: []float64{1, 3, 2, 5, 4, 6, 5, 7}, Yield: s.Rate != "", Chart: chartURL(s.Sym)})
 	}
+	d.Prayers = []infoPrayer{{Name: "Fajr", Time: "5:15"}, {Name: "Dhuhr", Time: "11:46"}, {Name: "Asr", Time: "2:41", Next: true},
+		{Name: "Maghrib", Time: "4:57"}, {Name: "Isha", Time: "6:20"}}
 	img, links := renderInfoBox(d, 1.25, time.Date(2026, 12, 2, 9, 41, 0, 0, time.Local), func(x, y, w, h float64) float64 { return 0.2 })
 	if img.Bounds().Dx() != 925 || len(links) < 5 {
 		t.Fatalf("size %v, %d links", img.Bounds(), len(links))
@@ -46,6 +48,37 @@ func savePNG(img *image.RGBA, p string) {
 	f, _ := os.Create(p)
 	defer f.Close()
 	_ = png.Encode(f, bg)
+}
+
+// TestPrayerLineDrawn: the box grows by the prayer line, the next prayer is on blue,
+// and the click areas below move down with what they're over.
+func TestPrayerLineDrawn(t *testing.T) {
+	d := infoData{City: "KUWAIT", Updated: "08:50"}
+	now := time.Date(2026, 12, 2, 13, 41, 0, 0, time.Local)
+	before, linksBefore := renderInfoBox(d, 1, now, nil)
+	d.Prayers = []infoPrayer{{Name: "Fajr", Time: "5:15"}, {Name: "Dhuhr", Time: "11:46"}, {Name: "Asr", Time: "2:41", Next: true},
+		{Name: "Maghrib", Time: "4:57"}, {Name: "Isha", Time: "6:20"}}
+	img, links := renderInfoBox(d, 1, now, nil)
+	if got := img.Bounds().Dy() - before.Bounds().Dy(); got != ibPrayerH {
+		t.Errorf("the box grew by %d", got)
+	}
+	last := len(links) - 1
+	if len(links) != len(linksBefore) || links[last].y != linksBefore[last].y+ibPrayerH || links[0] != linksBefore[0] {
+		t.Errorf("click areas %v, before %v", links, linksBefore)
+	}
+	blue := func(col int) (sum int) { // in the column of one prayer
+		w := 136 // of 5
+		for y := int(ibPrayerY) + 4; y < int(ibPrayerY+ibPrayerH)-4; y++ {
+			for x := int(ibPad) + col*w; x < int(ibPad)+(col+1)*w; x++ {
+				p := img.RGBAAt(x, y)
+				sum += int(p.B) - int(p.R)
+			}
+		}
+		return sum
+	}
+	if blue(2) < blue(1)+50000 || blue(2) < blue(3)+50000 {
+		t.Errorf("the next prayer isn't on blue: %d %d %d", blue(1), blue(2), blue(3))
+	}
 }
 
 // TestCoffeeCup: the cup sits between the time and 📺, in colour with an amber

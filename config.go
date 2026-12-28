@@ -71,6 +71,8 @@ type Config struct {
 	HideDockIcon    bool `json:"hide_dock_icon,omitempty"`
 	// InfoBox shows the clock, weather and markets panel in the middle of the desktop.
 	InfoBox bool `json:"info_box,omitempty"`
+	// HidePrayers leaves the prayer times out of the info box.
+	HidePrayers bool `json:"hide_prayer_times,omitempty"`
 	// ImageFolder, if set, holds the pictures instead of the app's own folder:
 	// downloads in <folder>/images and saved favourites in <folder>/Saved.
 	ImageFolder string `json:"image_folder,omitempty"`

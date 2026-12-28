@@ -238,8 +238,11 @@ library update can't break them silently.
   position (centre or a corner), size and opacity.
 - **Smart placement (M):** put the box over the calmest part of each picture, so it never covers the
   subject. The app already analyses every picture, so a detail map is cheap.
-- **More cards (S–M each):** the next calendar event, prayer times, sunrise and sunset, a heat.sala.company
+- **More cards (S–M each):** the next calendar event, sunrise and sunset, a heat.sala.company
   headline or a prediction-market figure.
+- **Prayer times — built on 28 December 2026.** One row under the time and weather, the next prayer on a blurred blue highlight.
+  Still open: a place other than the time zone's city (Jeddah gets Riyadh's times), a choice of method and Hanafi Asr, the Hijri
+  date, a countdown, and the Android widget.
 - **sala.company shortcuts (S–M):** choose which sites get an emoji (📺 video, 📻 radio, 📰 news, 🔥 heat,
   🗺 maps…), and show what's on: the station playing on radio.sala.company under 📻, or the latest video
   under 📺.

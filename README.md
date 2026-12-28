@@ -194,6 +194,12 @@ General) for a panel in the middle of the main display, over every wallpaper:
   [Open-Meteo](https://open-meteo.com)), refreshed every 30 minutes. The clocks and date follow your
   region settings: 12- or 24-hour time (System Settings → General → Date & Time), the order of day,
   month and year, and °C or °F (General → Language & Region);
+- the day's prayer times in one row (Fajr, Dhuhr, Asr, Maghrib, Isha). The next one is on a softly blurred blue highlight, and
+  its time turns amber in the last 15 minutes; after Isha the row shows the next day's. They're worked out on your computer, so they
+  need no internet, for the city shown in the box (your time zone's city, so elsewhere in a large country they can be many minutes
+  off) and with that country's usual angles: Kuwait, Umm al-Qura, Egypt, Karachi, Turkey, ISNA and others, or the Muslim World League's.
+  Asr is the standard time, not the later Hanafi one, and mosques may differ by a minute or two. Turn them off with **Prayer times** in
+  Settings → General;
 - New York, London, Singapore and Tokyo times;
 - this month and next side by side on a dotted grid, with today highlighted;
 - the day's moves for BTC, XAUT, SPY, QQQ, DIA, XSD, AIQ and WTI crude oil from

@@ -70,8 +70,8 @@ func infoBoxLookChanged(c Config) {
 func placeBox(f RECT, k float64, l infoLook) (RECT, float64) {
 	fw, fh := float64(f.W()), float64(f.H())
 	s := math.Min(1, fw/k*ibScreenShare/ibScaleRefW) * k * l.size
-	s = math.Min(s, math.Min(fw/ibW, fh/ibH))
-	w, h := int32(math.Round(ibW*s)), int32(math.Round(ibH*s))
+	s = math.Min(s, math.Min(fw/ibW, fh/boxHeight()))
+	w, h := int32(math.Round(ibW*s)), int32(math.Round(boxHeight()*s))
 	x := f.Left + (f.W()-w)/2 + int32(math.Round(l.x*fw))
 	x = max(min(x, f.Right-w), f.Left)
 	y := f.Top + (f.H()-h)/2 + int32(math.Round(l.y*fh))
@@ -198,7 +198,7 @@ func (m *moveFrame) apply(l infoLook) {
 		pSetWindowPos.Call(uintptr(b.hwnd), 0, uintptr(r.Left), uintptr(r.Top), 0, 0, flags)
 	}
 	if b.statsHwnd != 0 {
-		pSetWindowPos.Call(uintptr(b.statsHwnd), 0, uintptr(r.Left), uintptr(r.Top+int32(math.Round(ibStatsRule*s))), 0, 0, flags)
+		pSetWindowPos.Call(uintptr(b.statsHwnd), 0, uintptr(r.Left), uintptr(r.Top+int32(math.Round(statsTop()*s))), 0, 0, flags)
 	}
 }
 

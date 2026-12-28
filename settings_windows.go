@@ -78,6 +78,7 @@ const (
 	idInfoMove
 	idInfoReset
 	idInfoDrives
+	idPrayers
 	idHotkeys
 	idDesc
 	idInfoOpacityLabel
@@ -127,6 +128,7 @@ type settingsState struct {
 	weights                   []int
 	paused, keepRunning       bool
 	keepAwake, infoBox        bool
+	prayers                   bool // prayer times in the info box
 	login                     LoginStatus
 	note                      string
 	daID, daStatus            string
@@ -331,6 +333,7 @@ func (sw *settingsWindow) build() {
 	sw.button(paneGeneral, idInfoMove, "Move or Resize…", L, 226, 130, 30)
 	sw.button(paneGeneral, idInfoReset, "Reset", L+136, 226, 76, 30)
 	sw.button(paneGeneral, idInfoDrives, "Drives…", L+218, 226, 90, 30)
+	sw.checkbox(paneGeneral, idPrayers, "Prayer times", L+320, 230, inner-320, 22)
 	sw.label(paneGeneral, idInfoOpacityLabel, "Opacity", L, 266, 70, 22)
 	op := sw.add(paneGeneral, "msctls_trackbar32", "", TBS_AUTOTICKS|WS_TABSTOP, 0, idInfoOpacity, L+70, 262, 250, 30)
 	sendMessage(op.hwnd, TBM_SETRANGE, 1, uintptr(opacitySteps<<16))
@@ -584,6 +587,7 @@ func (sw *settingsWindow) apply() {
 	sw.check(idKeepRunning, checked(s.keepRunning))
 	sw.check(idKeepAwake, checked(s.keepAwake))
 	sw.check(idInfoBox, checked(s.infoBox))
+	sw.check(idPrayers, checked(s.prayers))
 	switch s.login {
 	case LoginOn:
 		sw.check(idLogin, BST_CHECKED)
@@ -614,7 +618,7 @@ func (sw *settingsWindow) apply() {
 	sw.enable(idFolderDefault, s.customFolder)
 	setSlider(sw.byID[idInfoOpacity].hwnd, opacityStep(s.infoOpacity))
 	sw.set(idInfoOpacityHint, fmt.Sprintf("%.0f%%", s.infoOpacity*100))
-	for _, id := range []int{idInfoMove, idInfoReset, idInfoDrives, idInfoOpacity} {
+	for _, id := range []int{idInfoMove, idInfoReset, idInfoDrives, idPrayers, idInfoOpacity} {
 		sw.enable(id, s.infoBox)
 	}
 	// Screen readers name the picture tiles by their title (owner-drawn, so the
@@ -1167,6 +1171,9 @@ func (sw *settingsWindow) command(id int, code uint32, h windows.HWND) {
 	case idInfoBox:
 		on := sw.isChecked(idInfoBox)
 		act(func(a *App) { a.SetInfoBox(on) })
+	case idPrayers:
+		on := sw.isChecked(idPrayers)
+		act(func(a *App) { a.SetPrayers(on) })
 	case idInfoMove:
 		startMovingInfoBox()
 	case idInfoReset:

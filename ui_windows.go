@@ -266,6 +266,14 @@ func settingsSetState(intervalIndex int, weights []int, paused bool, login Login
 	})
 }
 
+// settingsSetPrayers ticks the General tab's prayer times box.
+func settingsSetPrayers(on bool) {
+	uiDo(func() {
+		settingsWin.state.prayers = on
+		settingsWin.apply()
+	})
+}
+
 func settingsSetDeviantArt(id string, hasSecret, skipAI bool, status string) {
 	uiDo(func() {
 		s := &settingsWin.state

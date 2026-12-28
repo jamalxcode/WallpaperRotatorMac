@@ -129,8 +129,10 @@ func (a *App) onReady() {
 	a.mu.Unlock()
 	settingsSetPresence(menuBar, dock)
 	a.mu.Lock()
-	infoOn := a.cfg.InfoBox
+	infoOn, prayers := a.cfg.InfoBox, !a.cfg.HidePrayers
 	a.mu.Unlock()
+	theInfoBox.setPrayers(prayers)
+	settingsSetPrayers(prayers)
 	theInfoBox.set(infoOn)
 	a.syncUI()
 	a.refreshStatus(false)

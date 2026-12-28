@@ -666,6 +666,13 @@ func (a *App) SetInfoBox(on bool) {
 	theInfoBox.set(on)
 }
 
+// SetPrayers shows or hides the prayer times in the info box.
+func (a *App) SetPrayers(on bool) {
+	a.update(func(c *Config) { c.HidePrayers = !on })
+	theInfoBox.setPrayers(on)
+	settingsSetPrayers(on)
+}
+
 func (a *App) SetSkipAI(skip bool) {
 	a.update(func(c *Config) { c.DeviantArtAllowAI = !skip })
 	a.fetcher.Reset("DeviantArt")

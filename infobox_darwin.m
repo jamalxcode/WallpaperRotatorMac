@@ -11,6 +11,8 @@ extern void goSettingsAction(int action, int index, int value);
 
 // Everything is drawn in this design size and scaled to the window.
 static const CGFloat kW = 740, kH = 636, kPad = 28;
+// The prayer line, under the time and weather; everything below it moves down by this much.
+static const CGFloat kPrayerY = 106, kPrayerH = 48;
 // Market rows: how many, their spacing, and where the footer starts below them.
 static const NSUInteger kRows = 10;
 static const CGFloat kRowY = 256, kRowPitch = 27, kFootRule = kRowY + kRows * kRowPitch + 14;
@@ -250,6 +252,60 @@ static NSString *str(NSDictionary *d, NSString *k) {
 	return [v isKindOfClass:NSString.class] ? v : @"";
 }
 
+static NSArray *prayers(NSDictionary *d) {
+	NSArray *p = d[@"prayers"];
+	return [p isKindOfClass:NSArray.class] && p.count ? p : nil;
+}
+
+// The box's height: taller with the prayer line.
+static CGFloat boxHeight(NSDictionary *d) { return prayers(d) ? kH + kPrayerH : kH; }
+
+// The day's prayers in one row. The next one sits on a blue highlight whose edge is a
+// Gaussian blur (its time turns amber in the last minutes); the others get a wide dark
+// shadow, on top of the usual outline, so they read on any picture.
+static void drawPrayers(NSArray *list) {
+	NSShadow *shade = [NSShadow new];
+	shade.shadowColor = [NSColor colorWithWhite:0 alpha:1];
+	shade.shadowOffset = NSMakeSize(0, -2);
+	shade.shadowBlurRadius = 14;
+	CGFloat colW = (kW - 2 * kPad) / list.count, y = kPrayerY + 13;
+	for (NSUInteger i = 0; i < list.count; i++) {
+		NSDictionary *p = list[i];
+		if (![p isKindOfClass:NSDictionary.class]) continue;
+		BOOL next = [p[@"next"] boolValue], soon = [p[@"soon"] boolValue];
+		NSString *name = str(p, @"name"), *time = str(p, @"time");
+		NSDictionary *na = attrs(font(18, next ? NSFontWeightSemibold : NSFontWeightRegular), next ? primary() : secondary(), 0.3);
+		NSDictionary *ta = attrs(font(18, next ? NSFontWeightBold : NSFontWeightSemibold),
+		                         soon ? [NSColor colorWithSRGBRed:1 green:0.80 blue:0.36 alpha:1] : primary(), 0.3);
+		CGFloat nameW = [name sizeWithAttributes:na].width, timeW = [time sizeWithAttributes:ta].width, gap = 7;
+		CGFloat w = nameW + gap + timeW, x = kPad + colW * (i + 0.5) - w / 2;
+		if (next) {
+			NSColor *blue = [NSColor colorWithSRGBRed:0.24 green:0.45 blue:0.78 alpha:1];
+			NSBezierPath *spot = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(x - 7, y - 1, w + 14, 24) xRadius:12 yRadius:12];
+			[NSGraphicsContext saveGraphicsState];
+			[shade set]; // lifts it off the picture
+			[blue setFill];
+			[spot fill];
+			NSShadow *blur = [NSShadow new];
+			blur.shadowColor = blue;
+			blur.shadowOffset = NSZeroSize;
+			blur.shadowBlurRadius = 16;
+			[blur set];
+			for (int n = 0; n < 3; n++) [spot fill]; // stacked, so the blur is dense at the edge before it fades
+			[NSGraphicsContext restoreGraphicsState];
+		} else {
+			NSMutableDictionary *ns = [filled(na) mutableCopy], *ts = [filled(ta) mutableCopy];
+			ns[NSShadowAttributeName] = ts[NSShadowAttributeName] = shade;
+			for (int n = 0; n < 2; n++) {
+				[name drawAtPoint:NSMakePoint(x, y) withAttributes:ns];
+				[time drawAtPoint:NSMakePoint(x + nameW + gap, y) withAttributes:ts];
+			}
+		}
+		text(name, x, y, -1, na);
+		text(time, x + nameW + gap, y, -1, ta);
+	}
+}
+
 static void rule(CGFloat y) {
 	[NSGraphicsContext saveGraphicsState];
 	[textShadow() set];
@@ -408,14 +464,15 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	NSDate *now = [NSDate date];
 	NSDictionary *d = self.data ?: @{};
 
-	NSBezierPath *panel = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(0, 0, kW, kH) xRadius:26 yRadius:26];
+	NSBezierPath *panel = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(0, 0, kW, boxHeight(d)) xRadius:26 yRadius:26];
 	[[NSColor colorWithSRGBRed:0.07 green:0.075 blue:0.09 alpha:kPanelAlpha] setFill];
 	[panel fill];
 
 	// ---- Local time, date and weather
 	NSMutableArray *links = [NSMutableArray array];
+	__block CGFloat down = 0; // how far the rest has moved down, for the prayer line
 	void (^link)(WCLink, NSRect) = ^(WCLink kind, NSRect r) {
-		[links addObject:@[ @(kind), [NSValue valueWithRect:NSInsetRect(r, -8, -4)] ]];
+		[links addObject:@[ @(kind), [NSValue valueWithRect:NSOffsetRect(NSInsetRect(r, -8, -4), 0, down)] ]];
 	};
 	CGFloat timeW =
 	    text(timeIn(NSTimeZone.localTimeZone, now), kPad - 2, 18, -1, attrs(font(46, NSFontWeightSemibold), primary(), 0.5));
@@ -493,6 +550,18 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	}
 	rule(106);
 
+	// ---- Prayer times, when they're on: the rest of the box is drawn below them
+	[NSGraphicsContext saveGraphicsState];
+	NSArray *today = prayers(d);
+	if (today) {
+		drawPrayers(today);
+		down = kPrayerH;
+		NSAffineTransform *move = [NSAffineTransform transform];
+		[move translateXBy:0 yBy:down];
+		[move concat];
+		rule(106);
+	}
+
 	// ---- World clocks
 	NSArray *clocks = @[
 		@[ @"NEW YORK", @"America/New_York" ], @[ @"LONDON", @"Europe/London" ], @[ @"SINGAPORE", @"Asia/Singapore" ],
@@ -549,7 +618,7 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 		// clicking the mini chart opens the asset's chart on TradingView
 		NSString *chart = str(m, @"chart");
 		if (chart.length && [m[@"spark"] isKindOfClass:NSArray.class] && [m[@"spark"] count] >= 2)
-			[links addObject:@[ @(WCLinkChart), [NSValue valueWithRect:NSInsetRect(sparkBox, -4, -3)], chart ]];
+			[links addObject:@[ @(WCLinkChart), [NSValue valueWithRect:NSOffsetRect(NSInsetRect(sparkBox, -4, -3), 0, down)], chart ]];
 		// A yield's move is shown in basis points (0.01 of a percentage point), as bond desks quote it.
 		NSString *pct = flat ? @"0 bp"
 		                : [m[@"yield"] boolValue]
@@ -575,7 +644,7 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	if (picture.length || credit.length) {
 		CGFloat y = kFootRule + 48, x = kPad;
 		NSRect band = NSMakeRect(kPad - 10, y - 5, kW - 2 * kPad + 20, 34);
-		NSRect bandOnScreen = self.window ? [self.window convertRectToScreen:[self convertRect:band toView:nil]] : NSZeroRect;
+		NSRect bandOnScreen = self.window ? [self.window convertRectToScreen:[self convertRect:NSOffsetRect(band, 0, down) toView:nil]] : NSZeroRect;
 		CGFloat lum = wallpaperBrightness(str(d, @"pictureFile"), self.window.screen, bandOnScreen);
 		BOOL light = lum > 0.55;
 		NSColor *ink = light ? [NSColor colorWithWhite:0.05 alpha:1] : [NSColor colorWithWhite:1 alpha:1];
@@ -642,6 +711,8 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 		if (picture.length) [picture drawWithRect:NSMakeRect(textX, y + 2, titleW, 24) options:o attributes:ta];
 		if (tail.length) [tail drawWithRect:NSMakeRect(textX + titleW, y + 3, tailW, 24) options:o attributes:ca];
 	}
+
+	[NSGraphicsContext restoreGraphicsState];
 
 	if (![links isEqualToArray:self.links ?: @[]]) {
 		self.links = links;
@@ -788,11 +859,11 @@ static void placeInfoWindow(void) {
 	NSScreen *screen = NSScreen.screens.firstObject; // the display with the menu bar
 	if (!screen || !gInfoWindow) return;
 	NSRect f = screen.frame;
-	CGFloat scale = MIN(1, f.size.width * kScreenShare / kScaleRefW);
-	CGFloat w = round(kW * scale), h = round(kH * scale);
+	CGFloat scale = MIN(1, f.size.width * kScreenShare / kScaleRefW), tall = boxHeight(gInfoView.data);
+	CGFloat w = round(kW * scale), h = round(tall * scale);
 	NSRect r = NSMakeRect(round(NSMidX(f) - w / 2), round(NSMidY(f) - h / 2), w, h);
 	[gInfoWindow setFrame:r display:YES];
-	[gInfoView setBoundsSize:NSMakeSize(kW, kH)];
+	[gInfoView setBoundsSize:NSMakeSize(kW, tall)];
 	gInfoView.needsDisplay = YES;
 	updateLinkWindows(); // the box moved or changed size
 }
@@ -869,7 +940,9 @@ void wcSetInfoBox(int on, const char *data) {
 		}
 		if (!gInfoWindow) makeInfoWindow();
 		NSDictionary *d = [NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
+		CGFloat before = boxHeight(gInfoView.data);
 		if ([d isKindOfClass:NSDictionary.class]) gInfoView.data = d;
+		if (gInfoWindow.visible && boxHeight(gInfoView.data) != before) placeInfoWindow(); // the prayer line came or went
 		if (!gInfoWindow.visible) {
 			placeInfoWindow();
 			[gInfoWindow orderFront:nil];

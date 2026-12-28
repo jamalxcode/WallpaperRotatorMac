@@ -55,6 +55,7 @@ func infoBoxSet(on bool, data string) {
 	b.mu.Lock()
 	wasOn := b.on
 	b.on, b.data = on, d
+	prayersShown.Store(len(d.Prayers) > 0)
 	if on && b.statsStop == nil {
 		b.statsStop = make(chan struct{})
 		go b.statsLoop(b.statsStop)

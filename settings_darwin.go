@@ -99,6 +99,8 @@ func goSettingsAction(action, index, value C.int) {
 			a.SetPresence(i != 0, on)
 		case C.WCActionInfoBox:
 			a.SetInfoBox(on)
+		case C.WCActionPrayers:
+			a.SetPrayers(on)
 		case C.WCActionToggleAwake:
 			a.ToggleKeepAwake()
 		}
@@ -177,6 +179,9 @@ func settingsSetDeviantArt(id string, hasSecret, skipAI bool, status string) {
 func settingsSetDeviantStatus(status string) {
 	withCString(status, func(st *C.char) { C.wcSetDeviantStatus(st) })
 }
+
+// settingsSetPrayers ticks the General tab's prayer times box.
+func settingsSetPrayers(on bool) { C.wcSetPrayers(cbool(on)) }
 
 func askRunningInstanceToShowSettings() { C.wcPostShowToRunningInstance() }
 

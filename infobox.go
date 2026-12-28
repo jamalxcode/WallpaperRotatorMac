@@ -98,9 +98,20 @@ type infoData struct {
 	Credit  string       `json:"credit"`
 	File    string       `json:"pictureFile,omitempty"` // the wallpaper's file, to judge how bright it is behind the picture line
 	Updated string       `json:"updated"`
-	Awake   bool         `json:"awake,omitempty"` // Keep Screen On, shown by the coffee cup (Mac and Windows)
+	Awake   bool         `json:"awake,omitempty"`   // Keep Screen On, shown by the coffee cup (Mac and Windows)
+	Prayers []infoPrayer `json:"prayers,omitempty"` // the prayer line; empty = not shown
 	Markets []infoMarket `json:"markets"`
 }
+
+type infoPrayer struct {
+	Name string `json:"name"`
+	Time string `json:"time"`
+	Next bool   `json:"next,omitempty"` // the coming prayer, highlighted
+	Soon bool   `json:"soon,omitempty"` // and it's a few minutes away
+}
+
+// infoPrayers works out the prayer line (prayer.go; not in the Android app).
+var infoPrayers func(now time.Time) []infoPrayer
 
 type infoBox struct {
 	mu      sync.Mutex
@@ -110,6 +121,7 @@ type infoBox struct {
 	lat     float64
 	lon     float64
 	located string // the city lat/lon were found for
+	prayers bool   // show the prayer line
 	sent    string // last data sent to the window (unchanged data isn't resent)
 	// rates.json is large (~220 KB) and changes once a day, so it's kept and re-read hourly.
 	rates   *heatFile
@@ -169,6 +181,16 @@ func (b *infoBox) setAwake(on bool) {
 	}
 }
 
+// setPrayers shows or hides the prayer line.
+func (b *infoBox) setPrayers(on bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.prayers = on
+	if b.on {
+		b.pushLocked()
+	}
+}
+
 // oneLine collapses line breaks and runs of spaces (some titles span lines).
 // HTML codes like "&amp;" in titles saved by older versions are decoded too.
 func oneLine(s string) string { return strings.Join(strings.Fields(html.UnescapeString(s)), " ") }
@@ -176,8 +198,7 @@ func oneLine(s string) string { return strings.Join(strings.Fields(html.Unescape
 // pushLocked sends the data to the window, but only when it changed (or the
 // box was just turned on): each send redraws the box.
 func (b *infoBox) pushLocked() {
-	b.data.City = strings.ToUpper(localCity())
-	b.data.Status = usMarketStatus(time.Now())
+	b.fill(time.Now())
 	j, _ := json.Marshal(b.data)
 	if b.on && string(j) == b.sent {
 		return
@@ -187,6 +208,16 @@ func (b *infoBox) pushLocked() {
 		b.sent = ""
 	}
 	infoBoxSet(b.on, string(j))
+}
+
+// fill works out what depends on the time and place.
+func (b *infoBox) fill(now time.Time) {
+	b.data.City = strings.ToUpper(localCity())
+	b.data.Status = usMarketStatus(now)
+	b.data.Prayers = nil
+	if b.prayers && infoPrayers != nil {
+		b.data.Prayers = infoPrayers(now)
+	}
 }
 
 func (b *infoBox) loop(stop chan struct{}) {
@@ -212,7 +243,7 @@ func (b *infoBox) loop(stop chan struct{}) {
 		}
 		b.mu.Lock()
 		if b.on {
-			b.pushLocked() // the US market line changes on the minute
+			b.pushLocked() // the US market and prayer lines change on the minute
 		}
 		b.mu.Unlock()
 		// Wake just after the next whole minute, when the window redraws its

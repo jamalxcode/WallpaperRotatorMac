@@ -77,6 +77,19 @@ titles in v1.21.2.
 - **A window can't be found by an empty title.** PowerShell turns `$null` into "" for a Windows call, so the request to quit
   reached nobody. `[NullString]::Value` works.
 
+## December 2026: prayer times
+
+Asked for from a list of 20 ideas; ten layouts were mocked up as text first, and the owner chose one row of five, with "the current one"
+on a Gaussian blur and shadows so the text can be seen.
+
+- **Worked out, not downloaded** (`prayer.go`): the sun's position gives the times, the time zone's city gives the place
+  (tzdata's `zone.tab`, built in as `assets/zone.tab`), and its country gives the method.
+- **Checked against aladhan.com** for seven cities in winter, summer and Ramadan: within a minute. `prayer_test.go` keeps those times,
+  and also runs every place in the list through the year.
+- **"Current" means the coming prayer**, as in the chosen layout, where Asr was marked before its time. After Isha it's the next day's Fajr.
+- **The box grows by 48 units** when the row is on, and everything below moves down. On Windows the PC line is a window of its own, so its
+  place comes from `statsTop()`.
+
 ## December 2026: the coffee cup
 
 25 December 2026, on Mac and Windows; released as v1.19.0; the empty and steaming cups and the stronger
