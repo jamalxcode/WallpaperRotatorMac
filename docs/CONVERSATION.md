@@ -11,13 +11,14 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 
 ## December 2026: prayer times
 
-28 December 2026, on Mac and Windows; released as v1.23.0, and the city, country and flag as v1.23.1.
+28 December 2026, on Mac and Windows; released as v1.23.0, the city, country and flag as v1.23.1, and
+the highlight on the current prayer as v1.23.2.
 
 - **Asked:** "What can we do to make the wallpaper changer more fun and useful? Give me 20 suggestions", then "do 14 [prayer times],
   add it to the info box, list out 10 format types first". The other 19 are in [the design ideas](DESIGN-IDEAS.md#twenty-ideas-28-december-2026).
 - **The look.** Ten layouts were written out as text. The owner chose one row of five, with "the current one" on a Gaussian blur and
   shadows "so they can be seen". "Current" was first taken as the coming prayer, since the sample marked Asr before its time.
-- **"We are in Isha prayer time, why is it highlighting Fajr?"** The owner meant the prayer whose time it is. After v1.23.1 the highlight
+- **"We are in Isha prayer time, why is it highlighting Fajr?"** The owner meant the prayer whose time it is. In v1.23.2 the highlight
   moved to that one: Isha until Fajr, and none between sunrise and Dhuhr, when it's no prayer's time. Ask when a word like "current"
   could be read two ways and the sample doesn't settle it.
 - **Worked out, not downloaded** (`prayer.go`). The sun's position gives the times, the time zone's city gives the place (tzdata's
