@@ -31,6 +31,8 @@ the highlight on the current prayer as v1.23.2.
   `assets/flags`. The owner's rule applies: 🇵🇸 stands in for the Israeli flag, which isn't in the app's pictures.
 - **The box grows by 64 units** with the row on, and everything below moves down. On Windows the PC line is a window of its own, so
   its place comes from `statsTop()`.
+- **"Make the world clock slimmer vertically, reduce it by 30%"** (29 December, after v1.23.2). Its strip went from 99 units to 69 by
+  taking out empty space; the text kept its size, and the box is that much shorter.
 - **An old picture nearly passed for the new one.** A download into a folder that already had files failed, and left the previous
   Windows picture there. Use a new folder for each run.
 - **Not seen before the release:** the row in the running apps; only in test pictures from the Mac and from GitHub's Windows machine.

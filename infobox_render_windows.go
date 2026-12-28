@@ -12,14 +12,14 @@ import (
 )
 
 // renderInfoBox draws the info box like the macOS one (infobox_darwin.m). The
-// layout is in the same design units (740 × 694: the Mac's 636 plus the PC line) and scaled by s to pixels.
+// layout is in the same design units (740 × 664: the Mac's 606 plus the PC line) and scaled by s to pixels.
 // brightness(x, y, w, h) gives how bright the wallpaper is behind a part of the
 // box (design units), 0..1, or -1 if unknown.
 
 const (
-	ibW, ibH, ibPad = 740.0, 636.0 + ibStatsH, 28.0
+	ibW, ibH, ibPad = 740.0, 606.0 + ibStatsH, 28.0
 	ibRows          = 10
-	ibRowY          = 256.0
+	ibRowY          = 226.0
 	ibRowPitch      = 27.0
 	ibStatsRule     = ibRowY + ibRows*ibRowPitch + 14
 	ibStatsH        = 58.0 // the PC line (infobox_stats_windows.go)
@@ -221,11 +221,11 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	colW := (ibW - 2*ibPad) / float64(len(clocks))
 	for i, k := range clocks {
 		cx := ibPad + colW*(float64(i)+0.5)
-		c.text(k.name, cx, 128+down, 0, st(16, wRegular, ibSecondary, 1))
-		c.text(timeIn(k.zone, now), cx, 152+down, 0, st(25, wSemibold, ibPrimary, 0.5))
+		c.text(k.name, cx, 114+down, 0, st(16, wRegular, ibSecondary, 1))
+		c.text(timeIn(k.zone, now), cx, 134+down, 0, st(25, wSemibold, ibPrimary, 0.5))
 	}
-	link(linkClock, ibPad, 126+down, ibW-2*ibPad, 58)
-	c.rule(205 + down)
+	link(linkClock, ibPad, 113+down, ibW-2*ibPad, 53)
+	c.rule(175 + down)
 
 	// ---- this month and next
 	calW := 7 * 46.0
@@ -237,8 +237,8 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 
 	// ---- markets
 	mx, mr := ibPad+calW+36, ibW-ibPad
-	c.text("MARKETS", mx, 226+down, -1, st(17, wMedium, ibPrimary, 1))
-	c.text("DAY %", mr, 226+down, 1, st(17, wRegular, ibSecondary, 1))
+	c.text("MARKETS", mx, 196+down, -1, st(17, wMedium, ibPrimary, 1))
+	c.text("DAY %", mr, 196+down, 1, st(17, wRegular, ibSecondary, 1))
 	for i, m := range d.Markets {
 		if i >= ibRows {
 			break
@@ -371,7 +371,7 @@ func (c *canvas) softSpot(x, y, w, h, sigma, dense float64, col color.RGBA) {
 // month draws one month as a compact grid with today highlighted (today 0 = none).
 func (c *canvas) month(first time.Time, today int, x0, width, down float64) {
 	const headH, rowH = 24.0, 31.5
-	top, headY, gridTop := 226+down, 252+down, 248+down
+	top, headY, gridTop := 196+down, 222+down, 218+down
 	cellW := width / 7
 	c.text(strings.ToUpper(first.Format("January 2006")), x0, top, -1, st(13, wMedium, ibPrimary, 0.8))
 

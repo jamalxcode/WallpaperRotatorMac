@@ -10,12 +10,12 @@ void wcInfoBoxChecked(int on); // settings_darwin.m
 extern void goSettingsAction(int action, int index, int value);
 
 // Everything is drawn in this design size and scaled to the window.
-static const CGFloat kW = 740, kH = 636, kPad = 28;
+static const CGFloat kW = 740, kH = 606, kPad = 28;
 // The prayer line, under the time and weather; everything below it moves down by this much.
 static const CGFloat kPrayerY = 106, kPrayerH = 64;
 // Market rows: how many, their spacing, and where the footer starts below them.
 static const NSUInteger kRows = 10;
-static const CGFloat kRowY = 256, kRowPitch = 27, kFootRule = kRowY + kRows * kRowPitch + 14;
+static const CGFloat kRowY = 226, kRowPitch = 27, kFootRule = kRowY + kRows * kRowPitch + 14;
 // Width the scale is worked out from (the box's first, wider design), so the narrower box is also smaller on screen.
 static const CGFloat kScaleRefW = 828;
 // Share of the display's width the box takes, and the panel's opacity.
@@ -346,7 +346,7 @@ static NSString *timeIn(NSTimeZone *tz, NSDate *now) {
 // One month as a compact grid: name, weekday letters, then six rows of days,
 // separated by faint dotted lines. today = day to highlight (0 = none).
 static void drawMonth(NSCalendar *cal, NSDate *first, NSInteger today, CGFloat x0, CGFloat width, NSDateFormatter *df) {
-	const CGFloat top = 226, headY = 252, gridTop = 248, headH = 24, rowH = 31.5;
+	const CGFloat top = 196, headY = 222, gridTop = 218, headH = 24, rowH = 31.5;
 	CGFloat cellW = width / 7;
 	df.dateFormat = @"MMMM yyyy";
 	text([df stringFromDate:first].uppercaseString, x0, top, -1, attrs(font(13, NSFontWeightMedium), primary(), 0.8));
@@ -573,12 +573,12 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	CGFloat colW = (kW - 2 * kPad) / clocks.count;
 	for (NSUInteger i = 0; i < clocks.count; i++) {
 		CGFloat cx = kPad + colW * (i + 0.5);
-		text(clocks[i][0], cx, 128, 0, attrs(font(16, NSFontWeightRegular), secondary(), 1));
-		text(timeIn([NSTimeZone timeZoneWithName:clocks[i][1]], now), cx, 152, 0,
+		text(clocks[i][0], cx, 114, 0, attrs(font(16, NSFontWeightRegular), secondary(), 1));
+		text(timeIn([NSTimeZone timeZoneWithName:clocks[i][1]], now), cx, 134, 0,
 		     attrs(font(25, NSFontWeightSemibold), primary(), 0.5));
 	}
-	link(WCLinkClock, NSMakeRect(kPad, 126, kW - 2 * kPad, 58));
-	rule(205);
+	link(WCLinkClock, NSMakeRect(kPad, 113, kW - 2 * kPad, 53));
+	rule(175);
 
 	// ---- Month
 	NSCalendar *cal = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
@@ -597,8 +597,8 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 
 	// ---- Markets (from heat.sala.company)
 	CGFloat mx = kPad + calW + 36, mr = kW - kPad;
-	text(@"MARKETS", mx, 226, -1, attrs(font(17, NSFontWeightMedium), primary(), 1));
-	text(@"DAY %", mr, 226, 1, attrs(font(17, NSFontWeightRegular), secondary(), 1));
+	text(@"MARKETS", mx, 196, -1, attrs(font(17, NSFontWeightMedium), primary(), 1));
+	text(@"DAY %", mr, 196, 1, attrs(font(17, NSFontWeightRegular), secondary(), 1));
 	NSArray *markets = [d[@"markets"] isKindOfClass:NSArray.class] ? d[@"markets"] : @[];
 	for (NSUInteger i = 0; i < markets.count && i < kRows; i++) {
 		NSDictionary *m = markets[i];
