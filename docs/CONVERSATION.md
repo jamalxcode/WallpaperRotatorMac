@@ -44,7 +44,7 @@ the highlight on the current prayer as v1.23.2, and slimmer world clocks as v1.2
 - **"We are in Isha prayer time, why is it highlighting Fajr?"** The owner meant the prayer whose time it is. In v1.23.2 the highlight
   moved to that one: Isha until Fajr, and none between sunrise and Dhuhr, when it's no prayer's time. Ask when a word like "current"
   could be read two ways and the sample doesn't settle it.
-- **"Be sure current prayer time is highlighted"** (29 December, after v1.24.0, with a picture from 07:23). Nothing was lit between
+- **"Be sure current prayer time is highlighted"** (29 December, with a picture from 07:23; v1.24.1). Nothing was lit between
   sunrise and Dhuhr, which looked like a fault. Now one always is: Fajr stays lit until Dhuhr.
 - **Worked out, not downloaded** (`prayer.go`). The sun's position gives the times, the time zone's city gives the place (tzdata's
   `zone.tab`, built in), and its country gives the method.
