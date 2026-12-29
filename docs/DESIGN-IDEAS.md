@@ -27,7 +27,7 @@ to v1.18.1 brought [the Android version](#android), and stronger word filters fo
 added the coffee cup for Keep Screen On, and v1.20.0 put the PC's processor, memory, battery and drives in the
 Windows info box. v1.21.0 keeps going when the picture drive disappears, says when changes fail, replaces empty titles,
 and lets the Windows box be moved, resized and faded. v1.21.1 gave the bars in its PC line a border and a shadow, and v1.21.2 takes
-catalogue numbers, file names and markup off titles in all three apps. v1.22.0 adds GPU use to the PC line. v1.23.0 adds prayer times to the box on Mac and Windows, v1.23.1 the city, country and flag they're for, v1.23.2 highlights the current prayer instead of the next, v1.23.3 makes the world clocks 30% slimmer, and v1.24.0 searches wider, repeats better, keeps a day of history and lets the Mac's box be moved. v1.24.1 always highlights a prayer, Fajr until Dhuhr.
+catalogue numbers, file names and markup off titles in all three apps. v1.22.0 adds GPU use to the PC line. v1.23.0 adds prayer times to the box on Mac and Windows, v1.23.1 the city, country and flag they're for, v1.23.2 highlights the current prayer instead of the next, v1.23.3 makes the world clocks 30% slimmer, and v1.24.0 searches wider, repeats better, keeps a day of history and lets the Mac's box be moved. v1.24.1 always highlights a prayer, Fajr until Dhuhr, and v1.24.2 puts the prayer row on a green band that opens rahmahinstitute.com.
 
 ## Twenty ideas (28 December 2026)
 
@@ -275,7 +275,7 @@ library update can't break them silently.
 - **More cards (S–M each):** the next calendar event, sunrise and sunset, a heat.sala.company
   headline or a prediction-market figure.
 - **Prayer times — done in v1.23.0 to v1.24.1 (28 and 29 December 2026).** One row under the time and weather, one prayer always highlighted, with
-  the city, country and flag. After that came a green band behind the row, which opens rahmahinstitute.com when clicked.
+  the city, country and flag. v1.24.2 added a green band behind the row, which opens rahmahinstitute.com when clicked.
   Still open: a place other than the time zone's city (Jeddah gets Riyadh's times), a choice of method and Hanafi Asr, the Hijri
   date, a countdown, the Android widget, and seeing the row on a real Windows PC.
 - **sala.company shortcuts (S–M):** choose which sites get an emoji (📺 video, 📻 radio, 📰 news, 🔥 heat,
