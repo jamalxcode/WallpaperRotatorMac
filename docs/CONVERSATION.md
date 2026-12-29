@@ -11,7 +11,7 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 
 ## December 2026: running out of pictures
 
-29 December 2026, on Mac, Windows and Android; after v1.23.3.
+29 December 2026, on Mac, Windows and Android; released as v1.24.0.
 
 - **Asked:** "Review wallpaper changer and critique it, how can it be made better", then "do 1 2 3 4 5 8 11, also erase any
   history older than 24 hours, I don't need that".
