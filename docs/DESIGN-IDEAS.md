@@ -260,9 +260,10 @@ library update can't break them silently.
   subject. The app already analyses every picture, so a detail map is cheap.
 - **More cards (S–M each):** the next calendar event, sunrise and sunset, a heat.sala.company
   headline or a prediction-market figure.
-- **Prayer times — done in v1.23.0 and v1.23.1 (28 December 2026).** One row under the time and weather, with the city, country and flag.
+- **Prayer times — done in v1.23.0 to v1.23.2 (28 December 2026).** One row under the time and weather, the current prayer highlighted, with the
+  city, country and flag.
   Still open: a place other than the time zone's city (Jeddah gets Riyadh's times), a choice of method and Hanafi Asr, the Hijri
-  date, a countdown, the Android widget, and seeing the row on the owner's own screens.
+  date, a countdown, the Android widget, and seeing the row on a real Windows PC.
 - **sala.company shortcuts (S–M):** choose which sites get an emoji (📺 video, 📻 radio, 📰 news, 🔥 heat,
   🗺 maps…), and show what's on: the station playing on radio.sala.company under 📻, or the latest video
   under 📺.

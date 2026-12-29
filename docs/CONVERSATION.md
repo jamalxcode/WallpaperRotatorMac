@@ -11,8 +11,8 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 
 ## December 2026: prayer times
 
-28 December 2026, on Mac and Windows; released as v1.23.0, the city, country and flag as v1.23.1, and
-the highlight on the current prayer as v1.23.2.
+28 and 29 December 2026, on Mac and Windows; released as v1.23.0, the city, country and flag as v1.23.1,
+the highlight on the current prayer as v1.23.2, and slimmer world clocks as v1.23.3.
 
 - **Asked:** "What can we do to make the wallpaper changer more fun and useful? Give me 20 suggestions", then "do 14 [prayer times],
   add it to the info box, list out 10 format types first". The other 19 are in [the design ideas](DESIGN-IDEAS.md#twenty-ideas-28-december-2026).
@@ -35,7 +35,8 @@ the highlight on the current prayer as v1.23.2.
   taking out empty space; the text kept its size, and the box is that much shorter.
 - **An old picture nearly passed for the new one.** A download into a folder that already had files failed, and left the previous
   Windows picture there. Use a new folder for each run.
-- **Not seen before the release:** the row in the running apps; only in test pictures from the Mac and from GitHub's Windows machine.
+- **Seen since:** the row and its corrected highlight on the owner's Mac, in screenshots of v1.23.1 and v1.23.2. **Not seen yet:** either on a
+  real Windows PC, and v1.23.3 outside test pictures from the Mac and GitHub's Windows machine.
 
 ## December 2026: the GPU bar
 

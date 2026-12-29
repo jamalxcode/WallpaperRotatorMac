@@ -26,7 +26,7 @@ The app isn't notarized by Apple (that needs a paid developer account), so the f
 it macOS blocks it. Go to **System Settings → Privacy & Security**, scroll down, and click
 **Open Anyway**.
 
-**Or build it yourself:** you need [Go](https://go.dev/dl/) 1.22+ and the Xcode Command Line Tools
+**Or build it yourself:** you need [Go](https://go.dev/dl/) 1.23+ and the Xcode Command Line Tools
 (`xcode-select --install`).
 ```bash
 git clone https://github.com/jamalxcode/WallpaperRotatorMac.git
@@ -43,7 +43,7 @@ The program isn't code-signed, so SmartScreen may say "Windows protected your PC
 Run anyway**. With **Smart App Control** turned on, Windows blocks unsigned programs completely; there is
 no way around that short of a paid code-signing certificate.
 
-**Or build it yourself:** you need [Go](https://go.dev/dl/) 1.22+ (no C compiler):
+**Or build it yourself:** you need [Go](https://go.dev/dl/) 1.23+ (no C compiler):
 ```powershell
 git clone https://github.com/jamalxcode/WallpaperRotatorMac.git
 cd WallpaperRotatorMac
@@ -196,7 +196,7 @@ General) for a panel in the middle of the main display, over every wallpaper:
   month and year, and °C or °F (General → Language & Region);
 - the day's [prayer times](#prayer-times) in one row, the current one on a softly blurred blue highlight, with the city, country
   and flag they're for in small letters underneath;
-- New York, London, Singapore and Tokyo times;
+- New York, London, Singapore and Tokyo times, in a slim strip;
 - this month and next side by side on a dotted grid, with today highlighted;
 - the day's moves for BTC, XAUT, SPY, QQQ, DIA, XSD, AIQ and WTI crude oil from
   [heat.sala.company](https://heat.sala.company), refreshed every 10 minutes, plus the US and euro area
