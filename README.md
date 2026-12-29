@@ -232,7 +232,7 @@ unless you've turned that pause off.
 
 ### Prayer times
 Fajr, Dhuhr, Asr, Maghrib and Isha are in the info box on Mac and Windows. The highlight is on the prayer whose
-time it is now: Isha stays on until Fajr, and nothing is highlighted from sunrise, when Fajr ends, to Dhuhr. The next prayer's
+time it is now: each one stays on until the next begins, so Fajr lasts until Dhuhr and Isha until Fajr. The next prayer's
 time turns amber 15 minutes before it. To hide the row, untick the prayer times box in **Settings → General**.
 
 - **Where:** the app doesn't track your location. It uses the main city of your computer's time zone, the one named at the top of the

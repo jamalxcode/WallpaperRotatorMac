@@ -173,7 +173,7 @@ func isoDegrees(s string, n int) float64 {
 var prayerNames = [5]string{"Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"}
 
 // prayerLine is today's prayers for the info box, the one whose time it is now marked:
-// Isha until Fajr, and none from sunrise (when Fajr ends) to Dhuhr. Nil where there's
+// Isha until Fajr, and Fajr until Dhuhr, so one always is. Nil where there's
 // no place, or no sunset (polar summer).
 func prayerLine(now time.Time) []infoPrayer {
 	p, ok := placeOfZone(localTZ())
@@ -185,7 +185,7 @@ func prayerLine(now time.Time) []infoPrayer {
 
 func (p prayerPlace) line(now time.Time, layout string) []infoPrayer {
 	y, m, d := now.In(p.loc).Date()
-	today, sunrise, ok := p.prayers(y, m, d)
+	today, _, ok := p.prayers(y, m, d)
 	if !ok {
 		return nil
 	}
@@ -200,10 +200,8 @@ func (p prayerPlace) line(now time.Time, layout string) []infoPrayer {
 		}
 	}
 	switch {
-	case started > 0:
+	case started >= 0:
 		out[started].Now = true
-	case started == 0:
-		out[0].Now = now.Before(sunrise)
 	default: // before Fajr it's still last night's Isha (or Maghrib, where Isha comes after midnight)
 		last := len(out) - 1
 		if before, _, ok := p.prayers(y, m, d-1); ok && before[last].After(now) {

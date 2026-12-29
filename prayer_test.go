@@ -84,8 +84,8 @@ func TestPrayerLine(t *testing.T) {
 		{"Asia/Kuwait", "2026-12-28 00:10", "Isha", ""}, // last night's
 		{"Asia/Kuwait", "2026-12-28 05:05", "Isha", "Fajr"},
 		{"Asia/Kuwait", "2026-12-28 05:30", "Fajr", ""},
-		{"Asia/Kuwait", "2026-12-28 08:00", "", ""}, // Fajr ended at sunrise
-		{"Asia/Kuwait", "2026-12-28 11:40", "", "Dhuhr"},
+		{"Asia/Kuwait", "2026-12-28 08:00", "Fajr", ""}, // after sunrise too: one is always highlighted
+		{"Asia/Kuwait", "2026-12-28 11:40", "Fajr", "Dhuhr"},
 		{"Asia/Kuwait", "2026-12-28 13:59", "Dhuhr", ""},
 		{"Asia/Kuwait", "2026-12-28 14:45", "Asr", ""},
 		{"Asia/Kuwait", "2026-12-28 16:50", "Asr", "Maghrib"},
