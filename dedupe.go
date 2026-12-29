@@ -6,7 +6,9 @@ import (
 	"image"
 	"math/bits"
 	"os"
+	"slices"
 	"sync"
+	"time"
 )
 
 // The same picture is often published more than once (NASA re-posts Hubble
@@ -82,39 +84,55 @@ func fileHash(path string) (uint64, error) {
 // sameImageDistance: fingerprints this close (out of 64 bits) are the same picture.
 const sameImageDistance = 6
 
-// HashSet remembers fingerprints of recently shown pictures.
+// HashSet remembers fingerprints of shown pictures: the newest limit of them,
+// each for keep (0 = for good).
 type HashSet struct {
 	mu     sync.Mutex
 	path   string
 	limit  int
-	hashes []uint64
+	keep   time.Duration
+	hashes []look // oldest first
 	saver  saveLater
 }
 
-func loadHashSet(path string, limit int) *HashSet {
-	s := &HashSet{path: path, limit: limit}
+type look struct {
+	Hash uint64 `json:"h"`
+	At   int64  `json:"at"`
+}
+
+func loadHashSet(path string, limit int, keep time.Duration) *HashSet {
+	s := &HashSet{path: path, limit: limit, keep: keep}
 	readJSONFile(path, &s.hashes)
 	return s
 }
 
-// Near reports whether a fingerprint within sameImageDistance was seen.
+func (s *HashSet) expired(x look) bool {
+	return s.keep > 0 && time.Since(time.Unix(x.At, 0)) >= s.keep
+}
+
+// Near reports whether a fingerprint within sameImageDistance is remembered.
 func (s *HashSet) Near(h uint64) bool {
+	if s == nil {
+		return false
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, x := range s.hashes {
-		if bits.OnesCount64(x^h) <= sameImageDistance {
+		if bits.OnesCount64(x.Hash^h) <= sameImageDistance && !s.expired(x) {
 			return true
 		}
 	}
 	return false
 }
 
-func (s *HashSet) Add(h uint64) {
+func (s *HashSet) Add(h uint64) { s.addAt(h, time.Now()) }
+
+func (s *HashSet) addAt(h uint64, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.hashes = append(s.hashes, h)
+	s.hashes = append(slices.DeleteFunc(s.hashes, s.expired), look{h, at.Unix()})
 	if len(s.hashes) > s.limit {
-		s.hashes = append([]uint64(nil), s.hashes[len(s.hashes)-s.limit:]...)
+		s.hashes = append([]look(nil), s.hashes[len(s.hashes)-s.limit:]...)
 	}
 	if s.path != "" {
 		s.saver.soon(func() {
@@ -126,14 +144,17 @@ func (s *HashSet) Add(h uint64) {
 	}
 }
 
-// duplicateCheck returns errUnsuitable if the file looks like a recently shown picture.
-func duplicateCheck(seen *HashSet, path string) (uint64, error) {
+// duplicateCheck fingerprints the file, and returns errUnsuitable if it looks like
+// a picture in one of the sets: shown lately, or banned.
+func duplicateCheck(path string, sets ...*HashSet) (uint64, error) {
 	h, err := fileHash(path)
 	if err != nil {
 		return 0, nil // can't fingerprint it: don't block on that
 	}
-	if seen.Near(h) {
-		return h, fmt.Errorf("%w: same picture as one shown recently", errUnsuitable)
+	for _, s := range sets {
+		if s.Near(h) {
+			return h, fmt.Errorf("%w: same picture as one shown recently", errUnsuitable)
+		}
 	}
 	return h, nil
 }

@@ -188,7 +188,9 @@ cup in the info box is the same switch.
 
 ### The info box
 Turn on **Show Info Box** in the menu-bar menu (or **Show the info box on the desktop** in Settings →
-General) for a panel in the middle of the main display, over every wallpaper:
+General) for a panel in the middle of the main display, over every wallpaper. **Settings → General → Move or Resize…**
+puts a frame over it: drag it to move, drag its corner or scroll to resize, then **Done**. The Opacity slider makes it
+fainter, and on the Mac **Reset** puts it back as it was. It shows:
 
 - the time, date and weather where you are (the city comes from your Mac's time zone; weather from
   [Open-Meteo](https://open-meteo.com)), refreshed every 30 minutes. The clocks and date follow your
@@ -267,7 +269,7 @@ the download link above.
 - **Checks before downloading.** NASA's search results usually give each picture's size, so wrong
   shapes are dropped without another request; when they don't, it reads the first few KB of the file
   first. Other sources give sizes in their search results.
-- **Judges a small preview first.** It remembers the last 20,000 pictures it showed or skipped. For
+- **Judges a small preview first.** For
   NASA, DeviantArt, Commons and the Smithsonian it fetches a 500 px preview (about 50 KB) and checks its
   shape, whether it repeats a recent picture (even re-uploaded under another name), and whether people
   fill the frame, all before downloading the full file.
@@ -278,10 +280,15 @@ the download link above.
   most on Macs with less memory or a smaller screen. Saved pictures are kept at that size too. The info box redraws only when something changes (on Windows its PC line is drawn separately, every two seconds),
   and not at all while the screen is asleep or locked.
 - **Works offline.** With no internet it rotates through recent pictures and your saved favourites.
+- **Keeps a day of history.** The pictures it showed or turned down, their fingerprints, **Previous** and the recent pictures
+  are forgotten, and their files deleted, after 24 hours (at the next new picture). So a picture won't return within a day unless the
+  sources have nothing new; then the one unseen for longest comes back, and Settings says so. **Never Show This Again** and
+  pictures you saved are kept for good. The log, which names the pictures, is limited by size instead.
 - Each source's search results are cached and used up one at a time, so every API is queried rarely.
-  Only pictures you haven't seen are kept from each search. A source that fails is paused for 15
+  Searches go through all of a source's results, not just the first pages. Only pictures you haven't seen are kept from each search. A source that fails is paused for 15
   minutes, or for 2 hours if it reports a rate limit; one whose searches turn up only pictures you've
   already seen is paused for 15 minutes too, and both show on the Sources tab ("out of new pictures").
+  A picture whose server is only busy stays available for later.
 - **Sliders mean what they say.** Each source's share follows its slider and how many of the last 20
   pictures it supplied. Before v1.15.0 a source that ran out of new pictures stepped aside silently, and
   NASA (which always has some) filled 57% of the pictures at "Rarely".
@@ -354,7 +361,7 @@ No filter is perfect. You can also turn every source down except NASA and Wildli
 | What | Where |
 |---|---|
 | Settings | `~/Library/Application Support/WallpaperRotator/config.json` (readable only by you) |
-| Recent pictures (last 35) and history | `~/Library/Application Support/WallpaperRotator/` |
+| Recent pictures (up to 35, from the last 24 hours) and history | `~/Library/Application Support/WallpaperRotator/` |
 | Log (capped at 2 MB), including why the app quit | `~/Library/Logs/WallpaperRotator.log` |
 | DeviantArt secret | `~/Library/Application Support/WallpaperRotator/deviantart-secret` (readable only by you) |
 
@@ -420,7 +427,7 @@ Releases are signed with a key kept in the repository's secrets (`ANDROID_KEYSTO
 | `win32_windows.go` | Win32 and COM bindings (no cgo) |
 | `platform_windows.go` | Wallpaper per monitor, lock/display/energy-saver/metered-network monitor, Run-key start at sign-in |
 | `ui_windows.go` / `settings_windows.go` / `theme_windows.go` | UI thread and alerts / the window / light, dark and high-contrast theming |
-| `infobox_move_windows.go` | The info box's place, size and opacity, and the frame for moving it |
+| `infobox_look.go`, `infobox_move_windows.go` | The info box's place, size and opacity / the frame for moving it on Windows (the Mac's is in `infobox_darwin.m`) |
 | `infobox_stats_windows.go` | The info box's PC line: processor, memory, battery and drives |
 | `infobox_windows.go`, `infobox_render_windows.go`, `draw_windows.go` | Info box window and click areas / its layout / pure-Go drawing (outlines, blur, colour emoji) |
 | `flags_windows.go`, `assets/flags/` | Country flags as small pictures, since Windows' emoji font has none |

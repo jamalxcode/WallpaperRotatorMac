@@ -146,22 +146,28 @@ func TestOfflinePick(t *testing.T) {
 	hist := []Shown{{ID: "1", Path: a}, {ID: "2", Path: b}, {ID: "3", Path: filepath.Join(dir, "gone.jpg")}}
 
 	r := rand.New(rand.NewPCG(3, 4))
-	seen := map[string]bool{}
-	for i := 0; i < 200; i++ {
-		s, ok := offlinePick(hist, saved, a, r)
+	hist[0].At, hist[1].At, hist[2].At = 100, 200, 50
+	cur := hist[0]
+	var got []string
+	for range 6 {
+		s, ok := offlinePick(hist, saved, cur, r)
 		if !ok {
 			t.Fatal("expected a pick")
 		}
-		seen[filepath.Base(s.Path)] = true
+		got = append(got, filepath.Base(s.Path))
+		cur = s
 	}
-	if seen["a.jpg"] || seen["gone.jpg"] || seen["notes.txt"] {
-		t.Errorf("picked the current, a missing, or a non-image file: %v", seen)
+	// The favourite was never up, then the oldest: each comes round before any repeats.
+	if want := "Fav.png a.jpg b.jpg Fav.png a.jpg b.jpg"; strings.Join(got, " ") != want {
+		t.Errorf("order %v, want %s", got, want)
 	}
-	if !seen["b.jpg"] || !seen["Fav.png"] {
-		t.Errorf("should pick from history and saved pictures, got %v", seen)
-	}
-	if _, ok := offlinePick(nil, filepath.Join(dir, "none"), "", r); ok {
+	if _, ok := offlinePick(nil, filepath.Join(dir, "none"), Shown{}, r); ok {
 		t.Error("nothing on disk should give no pick")
+	}
+	// Two views of the live Earth are one choice, and none while a third is up.
+	live := []Shown{{ID: "goes:1", Path: a, PageURL: "https://noaa"}, {ID: "goes:2", Path: b, PageURL: "https://noaa"}}
+	if s, ok := offlinePick(live, "", Shown{Path: "c.jpg", PageURL: "https://noaa"}, r); ok {
+		t.Errorf("picked %s, another view of the current picture", s.ID)
 	}
 }
 
@@ -287,17 +293,97 @@ func TestRestUntilIsQuiet(t *testing.T) {
 	}
 }
 
-func TestIDSetRemoveIf(t *testing.T) {
-	s := loadIDSet("", 0)
-	for _, id := range []string{"apod:1", "nasa:2", "met:3", "aic:4", "apod:5"} {
-		s.Add(id)
+func pictureServer(t *testing.T, code *int) *httptest.Server {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if *code != 200 {
+			w.WriteHeader(*code)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write(jpegBytes(t, 1920, 1080))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestBusyServerKeepsPicture(t *testing.T) {
+	useTestFolders(t)
+	_ = os.MkdirAll(imagesDir(), 0o755)
+	code := 504
+	srv := pictureServer(t, &code)
+	src := &batchSource{name: "X", batch: []Image{{ID: "x:1", urls: func(context.Context) ([]string, error) { return []string{srv.URL}, nil }}}}
+	f := NewFetcher(loadSeenSet("", 100, forgetAfter), loadIDSet("", 10), nil)
+	if _, _, err := f.Fetch(context.Background(), []Source{src}, map[string]int{"X": 1}); !isPassing(err) {
+		t.Fatalf("got %v, want the server's error", err)
 	}
-	n := s.RemoveIf(func(id string) bool { return strings.HasPrefix(id, "apod:") || strings.HasPrefix(id, "met:") })
-	if n != 3 || s.Has("apod:1") || s.Has("met:3") || !s.Has("nasa:2") || !s.Has("aic:4") {
-		t.Fatalf("removed %d; left %v", n, s.ids)
+	if f.seen.Has("x:1") {
+		t.Error("a 504 shouldn't use the picture up")
 	}
-	s.Add("apod:1") // can be added again
-	if !s.Has("apod:1") || len(s.ids) != 3 {
-		t.Fatalf("after re-adding: %v", s.ids)
+	code = 404
+	_, _, _ = f.Fetch(context.Background(), []Source{src}, map[string]int{"X": 1})
+	if !f.seen.Has("x:1") {
+		t.Error("a missing picture should be turned down")
+	}
+	if _, shown := f.seen.ShownAt("x:1"); shown {
+		t.Error("turned down isn't shown: it mustn't come round again")
+	}
+}
+
+func TestShowsTheLongestUnseenAgain(t *testing.T) {
+	useTestFolders(t)
+	_ = os.MkdirAll(imagesDir(), 0o755)
+	code := 200
+	srv := pictureServer(t, &code)
+	src := &batchSource{name: "X"}
+	looks := loadHashSet("", 10, forgetAfter)
+	f := NewFetcher(loadSeenSet("", 100, forgetAfter), loadIDSet("", 10), looks)
+	for id, ago := range map[string]time.Duration{"x:recent": 20 * time.Minute, "x:old": 9 * time.Hour, "x:older": 20 * time.Hour, "x:banned": 22 * time.Hour} {
+		src.batch = append(src.batch, Image{ID: id, urls: func(context.Context) ([]string, error) { return []string{srv.URL}, nil }})
+		f.seen.add(id, seenNote{at: time.Now().Add(-ago).Unix()})
+	}
+	f.banned.Add("x:banned")
+	// The pictures all look the same: being like itself is no reason to refuse one.
+	img, path, err := f.Fetch(context.Background(), []Source{src}, map[string]int{"X": 1})
+	if err != nil || img.ID != "x:older" {
+		t.Fatalf("first %q (%v), want x:older", img.ID, err)
+	}
+	h, _ := fileHash(path)
+	if img, _, err = f.Fetch(context.Background(), []Source{src}, map[string]int{"X": 1}); err != nil || img.ID != "x:old" {
+		t.Fatalf("then %q (%v), want x:old", img.ID, err)
+	}
+	if img, _, err = f.Fetch(context.Background(), []Source{src}, map[string]int{"X": 1}); err == nil {
+		t.Fatalf("then %q; the rest were shown within the hour, or banned", img.ID)
+	}
+	// A banned look stays away even when repeating.
+	f.seen.add("x:old", seenNote{at: time.Now().Add(-5 * time.Hour).Unix()})
+	f.bannedLooks = loadHashSet("", 10, 0)
+	f.bannedLooks.Add(h)
+	if img, _, err = f.Fetch(context.Background(), []Source{src}, map[string]int{"X": 1}); err == nil {
+		t.Fatalf("showed %q, which looks like a banned picture", img.ID)
+	}
+}
+
+func TestPageMemory(t *testing.T) {
+	var m pageMemory
+	m.note("a", 250, 100, 30)
+	m.note("b", 90000, 100, 30)
+	m.note("none", 0, 100, 30)
+	top := map[string]int{}
+	for range 500 {
+		for _, k := range []string{"a", "b", "none", "new"} {
+			top[k] = max(top[k], m.pick(k, 4))
+		}
+	}
+	if top["a"] != 3 || top["b"] != 30 || top["none"] != 1 || top["new"] != 4 {
+		t.Errorf("deepest pages %v", top)
+	}
+}
+
+func TestAgencyNames(t *testing.T) {
+	ag := agencies[0]
+	for text, want := range map[string]bool{"Red foxes at play": true, "Refuge office": false, "The Wolf": true, "A box of tools": false} {
+		if ag.names(text) != want {
+			t.Errorf("%q: %v", text, !want)
+		}
 	}
 }

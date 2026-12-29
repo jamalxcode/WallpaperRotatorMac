@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -191,5 +192,77 @@ func TestConfigSurvivesBadFile(t *testing.T) {
 	}
 	if _, err := os.Stat(path + ".tmp"); !os.IsNotExist(err) {
 		t.Error("temporary file left behind")
+	}
+}
+
+func TestForgetsAfterADay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "seen.json")
+	s := loadSeenSet(path, 100, forgetAfter)
+	ago := func(d time.Duration) int64 { return time.Now().Add(-d).Unix() }
+	s.add("old", seenNote{at: ago(25 * time.Hour)})
+	s.add("bad", seenNote{at: ago(time.Hour), down: true})
+	s.add("today", seenNote{at: ago(23 * time.Hour)})
+	if s.Has("old") || !s.Has("today") || !s.Has("bad") || len(s.ids) != 2 {
+		t.Errorf("remembers %v, want bad and today", s.ids)
+	}
+	flushSaves()
+	r := loadSeenSet(path, 100, forgetAfter)
+	if _, shown := r.ShownAt("today"); !shown || !r.Has("bad") {
+		t.Errorf("reloaded %v", r.set)
+	}
+	if _, shown := r.ShownAt("bad"); shown {
+		t.Error("the turned-down mark should be saved")
+	}
+	r.Add("today")
+	if at, _ := r.ShownAt("today"); time.Since(at) > time.Minute || len(r.ids) != 2 {
+		t.Errorf("shown again: %v, %v", at, r.ids)
+	}
+
+	l := loadHashSet("", 10, forgetAfter)
+	l.addAt(0, time.Now().Add(-25*time.Hour))
+	l.addAt(^uint64(0), time.Now().Add(-time.Hour))
+	if l.Near(0) || !l.Near(^uint64(0)) {
+		t.Error("fingerprints should last a day")
+	}
+}
+
+func TestHistoryLastsADay(t *testing.T) {
+	useTestFolders(t)
+	dir := imagesDir()
+	_ = os.MkdirAll(dir, 0o755)
+	file := func(ago time.Duration) string {
+		p := filepath.Join(dir, fmt.Sprintf("%d-x.jpg", time.Now().Add(-ago).UnixNano()))
+		_ = os.WriteFile(p, []byte("x"), 0o644)
+		return p
+	}
+	mine := filepath.Join(dir, "my own photo.jpg")
+	_ = os.WriteFile(mine, []byte("x"), 0o644)
+	h := loadHistory("")
+	old, today := file(30*time.Hour), file(2*time.Hour)
+	h.items = []Shown{{ID: "old", Path: old}, {ID: "today", Path: today}} // no dates: from before v1.24.0
+	h.Push(Shown{ID: "new", Path: file(0)})
+	if all := h.All(); len(all) != 2 || all[0].ID != "today" || all[1].At == 0 {
+		t.Errorf("history %+v", all)
+	}
+	pruneCache(historyLen, h.All())
+	if _, err := os.Stat(old); err == nil {
+		t.Error("yesterday's picture is still on disk")
+	}
+	for _, p := range []string{today, mine} {
+		if _, err := os.Stat(p); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestForgetOldLists(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"seen.json", "seen.json.bak", "fingerprints-v2.json", "banned.json", "config.json"} {
+		_ = os.WriteFile(filepath.Join(dir, n), []byte("[]"), 0o644)
+	}
+	forgetOldLists(dir)
+	left, _ := filepath.Glob(filepath.Join(dir, "*"))
+	if len(left) != 2 {
+		t.Errorf("left %v, want the banned list and the settings", left)
 	}
 }

@@ -31,6 +31,9 @@ var deviantTags = []string{
 	"pixelart", "digitalpainting", "cityscape", "mattepainting", "environment",
 	"underwater", "sunset", "mountains", "nightsky", "cyberpunk", "steampunk",
 	"isometric", "lowpoly", "scenery", "naturephotography", "landscapephotography",
+	"seascape", "waterfall", "forest", "autumn", "winter", "aurora", "nebula", "planet", "galaxy", "clouds", "castle",
+	"ruins", "fantasycity", "futuristic", "spaceship", "solarpunk", "backgroundart", "digitallandscape",
+	"landscapepainting", "macrophotography", "wildlifephotography", "astrophotography", "longexposure", "fractal",
 }
 
 var aiWords = regexp.MustCompile(`(?i)\b(ai|ai[- ]?art|ai[- ]?generated|stable ?diffusion|midjourney|dall-?e|novelai|sdxl)\b`)
@@ -92,9 +95,9 @@ func (d DeviantArt) Candidates(ctx context.Context) ([]Image, error) {
 	}
 	tag := deviantTags[rand.IntN(len(deviantTags))]
 	var out []Image
-	// A random page among a tag's first 800 popular results: the first 200 wore
-	// out within weeks, leaving every batch already shown.
-	for _, offset := range []int{rand.IntN(16) * 50, rand.IntN(4) * 50} {
+	// A random page among a tag's first 2,500 popular results: the first 200 wore
+	// out within weeks and the first 800 in a month, leaving every batch already shown.
+	for _, offset := range []int{rand.IntN(50) * 50, rand.IntN(16) * 50} {
 		q := url.Values{
 			"tag":            {tag},
 			"limit":          {"50"},

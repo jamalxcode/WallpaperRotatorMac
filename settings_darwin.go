@@ -101,10 +101,23 @@ func goSettingsAction(action, index, value C.int) {
 			a.SetInfoBox(on)
 		case C.WCActionPrayers:
 			a.SetPrayers(on)
+		case C.WCActionInfoOpacity:
+			a.SetInfoBoxOpacity(float64(value) / 100)
+		case C.WCActionInfoReset:
+			a.ResetInfoBoxLook()
 		case C.WCActionToggleAwake:
 			a.ToggleKeepAwake()
 		}
 	}()
+}
+
+// goInfoBoxMoved gets the box's new place and size when Move or Resize… is done.
+//
+//export goInfoBoxMoved
+func goInfoBoxMoved(x, y, size C.double) {
+	if a := theApp; a != nil {
+		go a.SetInfoBoxLook(float64(x), float64(y), float64(size))
+	}
 }
 
 //export goSettingsDeviantKeys
@@ -130,6 +143,12 @@ func settingsInit(sourceLabels, intervalLabels []string) {
 		})
 	})
 	C.wcInstallReopenHandlers()
+	if a := theApp; a != nil {
+		a.mu.Lock()
+		c := a.cfg
+		a.mu.Unlock()
+		infoBoxLookChanged(c)
+	}
 }
 
 // showSettings opens the window on the settings tab used last; showMain on the current picture.
@@ -178,6 +197,12 @@ func settingsSetDeviantArt(id string, hasSecret, skipAI bool, status string) {
 
 func settingsSetDeviantStatus(status string) {
 	withCString(status, func(st *C.char) { C.wcSetDeviantStatus(st) })
+}
+
+// infoBoxLookChanged takes the box's place, size and opacity from the settings.
+func infoBoxLookChanged(c Config) {
+	l := lookFrom(c)
+	C.wcSetInfoLook(C.double(l.x), C.double(l.y), C.double(l.size), C.double(l.opacity))
 }
 
 // settingsSetPrayers ticks the General tab's prayer times box.

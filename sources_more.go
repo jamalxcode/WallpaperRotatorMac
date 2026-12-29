@@ -114,9 +114,12 @@ func (ArtInstitute) Candidates(ctx context.Context) ([]Image, error) {
 		"query[bool][must][1][term][artwork_type_id]":  {"1"}, // paintings
 		"fields": {"id,title,image_id,artist_title,thumbnail,is_public_domain"},
 		"limit":  {"100"},
-		"page":   {fmt.Sprint(1 + rand.IntN(3))},
+		"page":   {fmt.Sprint(aicPages.pick(subject, 2))},
 	}
 	var r struct {
+		Pagination struct {
+			Total int `json:"total"`
+		} `json:"pagination"`
 		Data []struct {
 			ID           int    `json:"id"`
 			Title        string `json:"title"`
@@ -133,6 +136,7 @@ func (ArtInstitute) Candidates(ctx context.Context) ([]Image, error) {
 	if err := aicJSON(ctx, "https://api.artic.edu/api/v1/artworks/search?"+q.Encode(), &r); err != nil {
 		return nil, err
 	}
+	aicPages.note(subject, r.Pagination.Total, 100, 10) // the API goes no further than 1,000 results
 	var out []Image
 	for _, a := range r.Data {
 		if !a.PublicDomain || a.ImageID == "" || a.Thumbnail == nil ||
@@ -404,6 +408,10 @@ var funTopics = []string{
 	"sea turtle", "jellyfish", "coral reef", "dolphins", "elephant", "giraffe", "tiger", "snow leopard",
 	"waterfall", "tropical beach", "lavender field", "cherry blossom", "autumn forest", "ice cave",
 	"volcano", "canyon", "rainbow", "milky way", "fireworks", "lantern festival", "lighthouse", "castle",
+	"mountain lake", "snowy mountains", "desert dunes", "rainforest", "sunflower field", "tulips", "poppy field",
+	"starry sky", "sunrise sea", "tropical island", "fjord", "glacier", "iceberg", "geyser", "bamboo forest",
+	"japanese garden", "city skyline night", "old town", "sailing ship", "steam train", "flamingo", "peacock",
+	"kingfisher", "parrot", "toucan", "zebra", "lion", "cheetah", "polar bear", "whale", "koala", "butterfly",
 }
 
 func (Openverse) Candidates(ctx context.Context) ([]Image, error) {
@@ -411,13 +419,14 @@ func (Openverse) Candidates(ctx context.Context) ([]Image, error) {
 	q := url.Values{
 		"q": {topic}, "license": {"cc0,pdm"}, "mature": {"false"},
 		"size": {"large"}, "aspect_ratio": {openverseAspect}, "page_size": {"20"},
-		"page": {fmt.Sprint(1 + rand.IntN(3))},
+		"page": {fmt.Sprint(openversePages.pick(topic, 3))},
 		// rawpixel's files are 1024 px WebP behind .jpg names: whole pages of them
 		// used to end in "image/webp pictures aren't supported".
 		"excluded_source": {"rawpixel"},
 	}
 	var r struct {
-		Results []struct {
+		ResultCount int `json:"result_count"`
+		Results     []struct {
 			ID                string `json:"id"`
 			Title             string `json:"title"`
 			URL               string `json:"url"`
@@ -435,6 +444,7 @@ func (Openverse) Candidates(ctx context.Context) ([]Image, error) {
 	if err := getJSON(ctx, "https://api.openverse.org/v1/images/?"+q.Encode(), &r); err != nil {
 		return nil, err
 	}
+	openversePages.note(topic, r.ResultCount, 20, 12) // without a key it gives at most 240 results
 	var out []Image
 	for _, it := range r.Results {
 		lic := strings.ToLower(it.License)

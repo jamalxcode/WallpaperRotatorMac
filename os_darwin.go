@@ -127,9 +127,6 @@ func trayIcon() []byte { return menuIcon() }
 // savedDirLabel is where Save to Pictures copies to, with ~ for the home folder.
 func savedDirLabel() string { return strings.Replace(savedPicturesDir(), home, "~", 1) }
 
-// infoBoxLookChanged: the Mac's info box stays centred at its own size (the settings are Windows-only).
-func infoBoxLookChanged(Config) {}
-
 // notify: the window's note says the same; the Mac app shows no notifications.
 func notify(title, text string) { log.Printf("%s: %s", title, text) }
 

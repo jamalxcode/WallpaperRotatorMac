@@ -1,13 +1,36 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. The newest comes first: [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
+learned. The newest comes first: [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
 [the missing drive](#december-2026-the-missing-drive-and-a-box-you-can-move), then
 [your PC in the info box](#december-2026-your-pc-in-the-info-box),
 [the coffee cup](#december-2026-the-coffee-cup) and
 [the Android version](#december-2026-the-android-version) of 23 December 2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: running out of pictures
+
+29 December 2026, on Mac, Windows and Android; after v1.23.3.
+
+- **Asked:** "Review wallpaper changer and critique it, how can it be made better", then "do 1 2 3 4 5 8 11, also erase any
+  history older than 24 hours, I don't need that".
+- **What the log showed.** At one change a minute, the owner's Mac had nearly used the sources up: 1,283 of 1,291 pictures
+  were new on 8 December, 28 of 421 on the 28th. The app then said "No internet", which was wrong.
+- **Wider searches (1).** NASA has 87 topics instead of 34 and up to 30 pages of each instead of 4; DeviantArt more tags and
+  2,500 results instead of 800; Commons also its "Quality images"; the museums and Openverse more subjects. In a trial, over half of
+  NASA's results and nine in ten of DeviantArt's were pictures the owner had never been shown.
+- **Better repeats (2).** With nothing new, the picture unseen for longest comes back, never one from the last hour. If that
+  fails too, the ones on disk take turns.
+- **An honest message (3), and no needless failures (4).** Settings now tells "no internet" from "no new pictures". Any
+  failure except a full or missing disk falls back to pictures on disk; the Met's empty answers alone had stopped 293 changes.
+- **Busy servers (5).** A 5xx or 429 no longer marks a picture as seen.
+- **A day of history.** The lists of pictures shown had no dates, so the new version deletes them and starts from the dated
+  recent pictures. Bans are kept, now with their fingerprints, which used to share the list that is forgotten.
+- **Moving the box on the Mac (8)** works as on Windows: a frame to drag, a corner or scrolling to resize, an Opacity slider, and Reset.
+- **Wildlife (11).** Commons turned away 38 of 53 trial searches as "too busy". Reading the agencies' categories still works
+  then, so that's the second way in. Searches come back in random order, and pause for 3 minutes when Commons is busy.
+- **Not tried yet:** moving the box by hand in the running app (tests drove the real window code), and a day's mix of pictures.
 
 ## December 2026: prayer times
 

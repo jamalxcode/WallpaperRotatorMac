@@ -1,4 +1,4 @@
-// Desktop info box: a borderless window in the middle of the main display,
+// Desktop info box: a borderless window on the main display (in the middle, unless moved),
 // just above the wallpaper (below desktop icons and every app window). It
 // draws the clocks and the month itself and gets weather and prices as JSON
 // from Go (infobox.go).
@@ -7,6 +7,9 @@
 #include "settings_darwin.h"
 
 void wcInfoBoxChecked(int on); // settings_darwin.m
+void wcInfoMoveDone(void);
+void wcInfoOpacity(double opacity);
+extern void goInfoBoxMoved(double x, double y, double size);
 extern void goSettingsAction(int action, int index, int value);
 
 // Everything is drawn in this design size and scaled to the window.
@@ -819,6 +822,12 @@ static id gScreenObserver, gWakeObserver;
 static BOOL gScreenOff;
 static NSMutableArray<NSPanel *> *gLinkWindows;
 
+// How the box is shown: see wcSetInfoLook.
+typedef struct { double x, y, size, opacity; } WCLook;
+static WCLook gLook = {0, 0, 1, 1};
+static const double kMinSize = 0.6, kMaxSize = 1.6; // as in infobox_look.go
+static NSPanel *gMoveWindow; // the frame for moving the box; nil = not moving
+
 static NSPanel *makeLinkWindow(void) {
 	NSPanel *p = [[NSPanel alloc] initWithContentRect:NSZeroRect
 	                                        styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
@@ -841,7 +850,7 @@ static NSPanel *makeLinkWindow(void) {
 // Puts one click window over each link drawn in the box (hides them with the box).
 static void updateLinkWindows(void) {
 	if (!gLinkWindows) gLinkWindows = [NSMutableArray array];
-	NSArray *links = gInfoWindow.visible ? gInfoView.links : @[];
+	NSArray *links = gInfoWindow.visible && !gMoveWindow ? gInfoView.links : @[];
 	for (NSUInteger i = 0; i < links.count; i++) {
 		if (i == gLinkWindows.count) [gLinkWindows addObject:makeLinkWindow()];
 		NSPanel *p = gLinkWindows[i];
@@ -858,17 +867,229 @@ static void updateLinkWindows(void) {
 	for (NSUInteger i = links.count; i < gLinkWindows.count; i++) [gLinkWindows[i] orderOut:nil];
 }
 
+// boxRect works out the box's rectangle on a display f, for a box `tall` design
+// units high. It always stays whole on the display.
+static NSRect boxRect(NSRect f, CGFloat tall, WCLook l) {
+	CGFloat scale = MIN(1, f.size.width * kScreenShare / kScaleRefW) * l.size;
+	scale = MIN(scale, MIN(f.size.width / kW, f.size.height / tall));
+	CGFloat w = round(kW * scale), h = round(tall * scale);
+	CGFloat x = round(NSMidX(f) - w / 2 + l.x * f.size.width), y = round(NSMidY(f) - h / 2 - l.y * f.size.height);
+	x = MAX(MIN(x, NSMaxX(f) - w), NSMinX(f));
+	y = MAX(MIN(y, NSMaxY(f) - h), NSMinY(f));
+	return NSMakeRect(x, y, w, h);
+}
+
+// lookAt is l with the box's middle where r's is.
+static WCLook lookAt(WCLook l, NSRect f, NSRect r) {
+	l.x = (NSMidX(r) - NSMidX(f)) / f.size.width;
+	l.y = (NSMidY(f) - NSMidY(r)) / f.size.height;
+	return l;
+}
+
+// resizedTo is the look when the frame's bottom right corner is dragged by
+// (dx, dy) from the rectangle `from`, its top left corner staying where it is.
+static WCLook resizedTo(NSRect f, CGFloat tall, WCLook l, NSRect from, double fromSize, CGFloat dx, CGFloat dy) {
+	double grow = MAX((from.size.width + dx) / from.size.width, (from.size.height - dy) / from.size.height);
+	l.size = MIN(MAX(fromSize * grow, kMinSize), kMaxSize);
+	NSRect r = boxRect(f, tall, l);
+	r.origin = NSMakePoint(NSMinX(from), NSMaxY(from) - r.size.height);
+	return lookAt(l, f, r);
+}
+
 static void placeInfoWindow(void) {
 	NSScreen *screen = NSScreen.screens.firstObject; // the display with the menu bar
 	if (!screen || !gInfoWindow) return;
-	NSRect f = screen.frame;
-	CGFloat scale = MIN(1, f.size.width * kScreenShare / kScaleRefW), tall = boxHeight(gInfoView.data);
-	CGFloat w = round(kW * scale), h = round(tall * scale);
-	NSRect r = NSMakeRect(round(NSMidX(f) - w / 2), round(NSMidY(f) - h / 2), w, h);
-	[gInfoWindow setFrame:r display:YES];
+	CGFloat tall = boxHeight(gInfoView.data);
+	gInfoWindow.alphaValue = gLook.opacity;
+	[gInfoWindow setFrame:boxRect(screen.frame, tall, gLook) display:YES];
 	[gInfoView setBoundsSize:NSMakeSize(kW, tall)];
 	gInfoView.needsDisplay = YES;
+	[gMoveWindow setFrame:gInfoWindow.frame display:YES];
 	updateLinkWindows(); // the box moved or changed size
+}
+
+// ---- Moving and resizing
+// Clicks pass through the box, so General → Move or Resize… puts a see-through
+// frame over it that can be dragged; the box follows.
+
+static void stopMoving(BOOL keep);
+
+@interface WCMovePanel : NSPanel
+@end
+@implementation WCMovePanel
+- (BOOL)canBecomeKeyWindow { return YES; }
+// Another window was clicked: keep what was done.
+- (void)resignKeyWindow {
+	[super resignKeyWindow];
+	dispatch_async(dispatch_get_main_queue(), ^{ if (gMoveWindow == self) stopMoving(YES); });
+}
+@end
+
+@interface WCMoveView : NSView
+@property NSPoint from; // the pointer when the drag began
+@property NSRect fromRect;
+@property double fromSize;
+@property BOOL sizing;
+@end
+
+@implementation WCMoveView
+static const CGFloat kGrip = 30;
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+- (NSRect)grip { return NSMakeRect(NSMaxX(self.bounds) - kGrip, 0, kGrip, kGrip); }
+- (void)drawRect:(NSRect)r {
+	NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 1.5, 1.5) xRadius:20 yRadius:20];
+	[[NSColor colorWithWhite:0 alpha:0.45] setFill];
+	[p fill];
+	[[NSColor colorWithWhite:1 alpha:0.9] setStroke];
+	p.lineWidth = 2;
+	[p stroke];
+	NSRect g = NSInsetRect(self.grip, 8, 8); // two strokes in the corner
+	NSBezierPath *l = [NSBezierPath bezierPath];
+	for (int i = 0; i < 2; i++) {
+		[l moveToPoint:NSMakePoint(NSMinX(g) + i * 7, NSMinY(g))];
+		[l lineToPoint:NSMakePoint(NSMaxX(g), NSMaxY(g) - i * 7)];
+	}
+	l.lineWidth = 2.5;
+	l.lineCapStyle = NSLineCapStyleRound;
+	[l stroke];
+}
+- (void)resetCursorRects {
+	[self addCursorRect:self.bounds cursor:NSCursor.openHandCursor];
+	[self addCursorRect:self.grip cursor:NSCursor.crosshairCursor];
+}
+- (NSRect)mainDisplay { return NSScreen.screens.firstObject.frame; }
+- (void)show:(WCLook)l {
+	l.size = MIN(MAX(l.size, kMinSize), kMaxSize);
+	gLook = lookAt(l, self.mainDisplay, boxRect(self.mainDisplay, boxHeight(gInfoView.data), l)); // where it ended up, kept on the display
+	placeInfoWindow();
+	[self.window invalidateCursorRectsForView:self];
+}
+- (void)pressedAt:(NSPoint)screen {
+	self.from = screen;
+	self.fromRect = self.window.frame;
+	self.fromSize = gLook.size;
+	NSRect grip = NSOffsetRect(self.grip, NSMinX(self.fromRect), NSMinY(self.fromRect));
+	self.sizing = NSPointInRect(screen, grip);
+}
+- (void)draggedTo:(NSPoint)p {
+	CGFloat dx = p.x - self.from.x, dy = p.y - self.from.y;
+	if (self.sizing) [self show:resizedTo(self.mainDisplay, boxHeight(gInfoView.data), gLook, self.fromRect, self.fromSize, dx, dy)];
+	else [self show:lookAt(gLook, self.mainDisplay, NSOffsetRect(self.fromRect, dx, dy))];
+}
+- (void)mouseDown:(NSEvent *)e { [self pressedAt:NSEvent.mouseLocation]; }
+- (void)mouseDragged:(NSEvent *)e { [self draggedTo:NSEvent.mouseLocation]; }
+- (void)grow:(double)by {
+	WCLook l = gLook;
+	l.size += by;
+	[self show:l];
+}
+- (void)scrollWheel:(NSEvent *)e {
+	if (e.momentumPhase != NSEventPhaseNone) return; // it would keep growing after the fingers lift
+	[self grow:e.scrollingDeltaY * (e.hasPreciseScrollingDeltas ? 0.002 : 0.03)];
+}
+- (void)magnifyWithEvent:(NSEvent *)e { [self grow:e.magnification * gLook.size]; }
+- (void)keyDown:(NSEvent *)e {
+	WCLook l = gLook;
+	unichar k = e.charactersIgnoringModifiers.length ? [e.charactersIgnoringModifiers characterAtIndex:0] : 0;
+	switch (k) {
+	case '\r': case NSEnterCharacter: stopMoving(YES); return;
+	case 0x1B: stopMoving(NO); return;
+	case NSHomeFunctionKey: l.x = l.y = 0; break;
+	case NSLeftArrowFunctionKey: l.x -= 0.01; break;
+	case NSRightArrowFunctionKey: l.x += 0.01; break;
+	case NSUpArrowFunctionKey: l.y -= 0.01; break;
+	case NSDownArrowFunctionKey: l.y += 0.01; break;
+	case '+': case '=': l.size += 0.05; break;
+	case '-': l.size -= 0.05; break;
+	default: [super keyDown:e]; return;
+	}
+	[self show:l];
+}
+- (void)done:(id)s { stopMoving(YES); }
+@end
+
+static WCLook gLookBefore; // to go back to with Esc
+
+static NSTextField *moveLabel(NSString *s, CGFloat size, NSFontWeight w) {
+	NSTextField *t = [NSTextField labelWithString:s];
+	t.font = [NSFont systemFontOfSize:size weight:w];
+	t.textColor = NSColor.whiteColor;
+	return t;
+}
+
+// wcStartMovingInfoBox shows the frame over the box; NO if the box is off.
+int wcStartMovingInfoBox(void) {
+	if (gMoveWindow || !gInfoWindow.visible) return NO;
+	gLookBefore = gLook;
+	WCMovePanel *p = [[WCMovePanel alloc] initWithContentRect:gInfoWindow.frame
+	                                                styleMask:NSWindowStyleMaskBorderless
+	                                                  backing:NSBackingStoreBuffered
+	                                                    defer:NO];
+	p.releasedWhenClosed = NO;
+	p.opaque = NO;
+	p.backgroundColor = NSColor.clearColor;
+	p.hasShadow = NO;
+	p.hidesOnDeactivate = NO;
+	p.level = NSFloatingWindowLevel;
+	p.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace;
+	p.title = @"Move the info box";
+	p.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]; // for the button on the dark hint
+	WCMoveView *v = [[WCMoveView alloc] initWithFrame:NSZeroRect];
+	p.contentView = v;
+	NSButton *done = [NSButton buttonWithTitle:@"Done" target:v action:@selector(done:)];
+	done.keyEquivalent = @"\r";
+	done.bezelColor = NSColor.controlAccentColor;
+	NSStackView *hint = [NSStackView stackViewWithViews:@[
+		moveLabel(@"Drag to move", 18, NSFontWeightSemibold),
+		moveLabel(@"Drag the corner or scroll to resize", 13, NSFontWeightRegular),
+		moveLabel(@"Return keeps it, Esc puts it back, Home centres it", 13, NSFontWeightRegular),
+		done,
+	]];
+	hint.orientation = NSUserInterfaceLayoutOrientationVertical;
+	hint.spacing = 6;
+	[hint setCustomSpacing:14 afterView:hint.arrangedSubviews[2]];
+	hint.edgeInsets = NSEdgeInsetsMake(16, 22, 16, 22);
+	hint.wantsLayer = YES;
+	hint.layer.backgroundColor = [NSColor colorWithWhite:0 alpha:0.8].CGColor; // readable over the box
+	hint.layer.cornerRadius = 12;
+	hint.translatesAutoresizingMaskIntoConstraints = NO;
+	[v addSubview:hint];
+	[NSLayoutConstraint activateConstraints:@[
+		[hint.centerXAnchor constraintEqualToAnchor:v.centerXAnchor],
+		[hint.centerYAnchor constraintEqualToAnchor:v.centerYAnchor],
+		[hint.widthAnchor constraintEqualToAnchor:hint.arrangedSubviews[2].widthAnchor constant:44],
+	]];
+	gMoveWindow = p;
+	updateLinkWindows(); // away while moving
+	[NSApp activateIgnoringOtherApps:YES];
+	[p makeKeyAndOrderFront:nil];
+	[p makeFirstResponder:v];
+	return YES;
+}
+
+// stopMoving takes the frame away, keeping the new place or going back.
+static void stopMoving(BOOL keep) {
+	NSPanel *p = gMoveWindow;
+	if (!p) return;
+	gMoveWindow = nil; // first: closing it makes it resign as the key window
+	[p orderOut:nil];
+	if (keep) goInfoBoxMoved(gLook.x, gLook.y, gLook.size);
+	else gLook = gLookBefore;
+	placeInfoWindow(); // also brings the click areas back
+	wcInfoMoveDone();
+}
+
+void wcSetInfoLook(double x, double y, double size, double opacity) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		wcInfoOpacity(opacity);
+		if (gMoveWindow) {
+			gLook.opacity = gInfoWindow.alphaValue = opacity;
+			return;
+		}
+		gLook = (WCLook){x, y, size, opacity};
+		placeInfoWindow();
+	});
 }
 
 // Redraws on each new minute so the clocks stay right.
@@ -937,6 +1158,7 @@ void wcSetInfoBox(int on, const char *data) {
 		if (!on) {
 			[gInfoTimer invalidate];
 			gInfoTimer = nil;
+			stopMoving(YES);
 			[gInfoWindow orderOut:nil];
 			updateLinkWindows();
 			return;

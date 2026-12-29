@@ -49,6 +49,20 @@ one subject per hour, the coffee timer and moods by time of day.
 subject, a picture per display, the next calendar event, choosing what the box shows, what's on now under 📻 and 📰, and keeping the
 box off the picture's subject.
 
+## Third critique (29 December 2026)
+
+From three weeks of the Mac's log, its settings and the code. **Done:** wider searches, better repeats, an honest message when
+there's nothing new, fewer failed changes, second chances after a busy server, moving the box on the Mac, a second way
+into Commons for Wildlife, and history kept for a day only.
+
+Still open:
+
+- **A slower default (S)** and **favourites (S–M):** see below.
+- **Choose what's in the box (M):** only the prayer times can be turned off.
+- **Prayer settings (M):** city, method, Hanafi Asr, and whether the row starts on for new users.
+- **More tests (M):** a third of the code runs in them on the Mac; clicks in the box aren't covered.
+- **Measure again (S):** how many pictures a day are new, after a week on the new version.
+
 ## Second Windows critique (26 December 2026)
 
 Twenty points from the log of 2–26 December, the running app (57 MB of private memory), its code and the settings screens.
@@ -112,10 +126,9 @@ Still open from it:
 ## Windows features the Mac doesn't have yet
 
 Compared on 2 December 2026 by looking for the Mac's empty stand-ins (`os_darwin.go`) where Windows
-does something. Four were brought over in v1.14.0 and the global shortcuts after it; these are left:
+does something. Four were brought over in v1.14.0 and the global shortcuts after it, and moving, resizing and fading the
+info box on 29 December; these are left:
 
-- **Moving, resizing and fading the info box (M):** the settings (`info_box_shift`, `info_box_shift_y`, `info_box_size`,
-  `info_box_opacity`) are already shared; the Mac needs the window code (`infoBoxLookChanged`) and a way to drag it.
 - **A notification when changes keep failing (S):** the Mac says so only in the window and the log (`notify`).
 - **The computer's own figures in the info box (M):** v1.20.0's line with processor, memory, battery and drives.
   Left out on purpose: the owner asked for it on Windows only.

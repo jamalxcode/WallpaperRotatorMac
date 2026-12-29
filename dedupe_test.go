@@ -65,7 +65,7 @@ func TestDHashSameAndDifferent(t *testing.T) {
 
 func TestHashSet(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fp.json")
-	s := loadHashSet(path, 2)
+	s := loadHashSet(path, 2, 0)
 	s.Add(0b1111)
 	if !s.Near(0b1110) {
 		t.Error("1-bit difference should count as the same picture")
@@ -79,7 +79,7 @@ func TestHashSet(t *testing.T) {
 		t.Error("limit should drop the oldest fingerprint")
 	}
 	flushSaves()
-	if !loadHashSet(path, 2).Near(0x00FF_00FF_00FF_00FF) {
+	if !loadHashSet(path, 2, 0).Near(0x00FF_00FF_00FF_00FF) {
 		t.Error("fingerprints should persist")
 	}
 }
@@ -108,7 +108,7 @@ func TestPreviewCheck(t *testing.T) {
 	cacheDir = t.TempDir()
 	defer func() { cacheDir = old }()
 
-	looks := loadHashSet("", 10)
+	looks := loadHashSet("", 10, 0)
 	f := &Fetcher{looks: looks}
 	c := Image{Preview: srv.URL}
 	if err := f.previewCheck(context.Background(), c); err != nil {

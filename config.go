@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,13 +28,14 @@ var (
 	supportDir = appSupportDir() // per OS: paths_darwin.go, paths_windows.go
 	cacheDir   = filepath.Join(supportDir, "images")
 	configPath = filepath.Join(supportDir, "config.json")
-	seenPath   = filepath.Join(supportDir, "seen.json")
+	seenPath   = filepath.Join(supportDir, "seen-v2.json") // v2: with times (forgetAfter)
 	bannedPath = filepath.Join(supportDir, "banned.json")
 	historyPth = filepath.Join(supportDir, "history.json")
-	looksPath  = filepath.Join(supportDir, "fingerprints-v2.json") // v2: area-averaged (v1.7.0)
-	oldLooks   = filepath.Join(supportDir, "fingerprints.json")
-	logPath    = appLogPath()
-	savedDir   = filepath.Join(picturesDir(), "Wallpapers")
+	looksPath  = filepath.Join(supportDir, "fingerprints-v3.json") // v3: with times (forgetAfter)
+	// Fingerprints of banned pictures, kept for good.
+	bannedLooksPath = filepath.Join(supportDir, "banned-looks.json")
+	logPath         = appLogPath()
+	savedDir        = filepath.Join(picturesDir(), "Wallpapers")
 )
 
 func must[T any](v T, err error) T {
@@ -81,7 +84,7 @@ type Config struct {
 	InfoBoxShift float64 `json:"info_box_shift,omitempty"`
 	// InfoBoxShiftY moves it up (<0) or down (>0), as a share of the display's height.
 	InfoBoxShiftY float64 `json:"info_box_shift_y,omitempty"`
-	// InfoBoxSize and InfoBoxOpacity: 1 (or 0, not set) = as designed (Windows).
+	// InfoBoxSize and InfoBoxOpacity: 1 (or 0, not set) = as designed.
 	InfoBoxSize    float64 `json:"info_box_size,omitempty"`
 	InfoBoxOpacity float64 `json:"info_box_opacity,omitempty"`
 	// InfoBoxDrives are the letters of the drives in the box's PC line ("CE"),
@@ -91,8 +94,6 @@ type Config struct {
 	TrayIconShown bool `json:"tray_icon_shown,omitempty"`
 	// When updates were last looked for automatically (about once a week).
 	LastUpdateCheck time.Time `json:"last_update_check,omitempty"`
-	// MatteUnblocked: square art turned away before v1.15.0 was let back in once.
-	MatteUnblocked bool `json:"matte_unblocked,omitempty"`
 	// Where the window was last (Windows), so it opens there again.
 	WindowX      int32 `json:"window_x,omitempty"`
 	WindowY      int32 `json:"window_y,omitempty"`
@@ -288,62 +289,120 @@ func (c Config) saveTo(path string) {
 	}
 }
 
-// IDSet is a persisted set of image IDs; limit > 0 keeps only the newest.
+// forgetAfter is how long the app remembers which pictures it showed or turned
+// down, and keeps them in Previous and the recent pictures. "Never show this
+// again" isn't history: that's kept for good.
+const forgetAfter = 24 * time.Hour
+
+// IDSet is a persisted set of image IDs; limit > 0 keeps only the newest, and
+// keep > 0 forgets each one that long after it was added.
 type IDSet struct {
 	mu    sync.Mutex
 	path  string
 	limit int
-	ids   []string
-	set   map[string]bool
+	keep  time.Duration
+	ids   []string // oldest first
+	set   map[string]seenNote
 	saver saveLater
 }
 
+// seenNote is when an ID was added, and whether the picture was turned down
+// (unsuitable) rather than shown.
+type seenNote struct {
+	at   int64 // Unix time
+	down bool
+}
+
+// savedID is how a set that forgets is saved; one that doesn't is a plain list of IDs.
+type savedID struct {
+	ID   string `json:"id"`
+	At   int64  `json:"at"`
+	Down bool   `json:"down,omitempty"`
+}
+
 func loadIDSet(path string, limit int) *IDSet {
-	s := &IDSet{path: path, limit: limit, set: map[string]bool{}}
-	if limit > 1000 {
-		// A long list (the seen list is ~1.6 MB) is saved every few minutes, not
-		// at each change; losing a few minutes of it in a crash is harmless.
-		s.saver.delay = 5 * time.Minute
-	}
+	s := &IDSet{path: path, limit: limit, set: map[string]seenNote{}}
 	readJSONFile(path, &s.ids)
 	for _, id := range s.ids {
-		s.set[id] = true
+		s.set[id] = seenNote{}
 	}
 	return s
 }
 
-func (s *IDSet) Has(id string) bool { s.mu.Lock(); defer s.mu.Unlock(); return s.set[id] }
+// loadSeenSet reads the pictures shown or turned down in the last keep.
+func loadSeenSet(path string, limit int, keep time.Duration) *IDSet {
+	// Saved every few minutes, not at each change; losing a few minutes of it in
+	// a crash is harmless.
+	s := &IDSet{path: path, limit: limit, keep: keep, set: map[string]seenNote{}, saver: saveLater{delay: 5 * time.Minute}}
+	var saved []savedID
+	readJSONFile(path, &saved)
+	for _, v := range saved {
+		if _, twice := s.set[v.ID]; !twice {
+			s.ids = append(s.ids, v.ID)
+			s.set[v.ID] = seenNote{v.At, v.Down}
+		}
+	}
+	s.forgetLocked()
+	return s
+}
 
-// RemoveIf drops the IDs drop matches and says how many went.
-func (s *IDSet) RemoveIf(drop func(id string) bool) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *IDSet) expired(n seenNote) bool {
+	return s.keep > 0 && time.Since(time.Unix(n.at, 0)) >= s.keep
+}
+
+// forgetLocked drops what is too old to remember.
+func (s *IDSet) forgetLocked() {
+	if s.keep == 0 {
+		return
+	}
 	kept := s.ids[:0]
 	for _, id := range s.ids {
-		if drop(id) {
+		if s.expired(s.set[id]) {
 			delete(s.set, id)
 		} else {
 			kept = append(kept, id)
 		}
 	}
-	n := len(s.ids) - len(kept)
 	clear(s.ids[len(kept):])
 	s.ids = kept
-	if n > 0 && s.path != "" {
-		b, _ := json.Marshal(s.ids)
-		writeFileSafely(s.path, b)
-	}
-	return n
 }
 
-func (s *IDSet) Add(id string) {
+func (s *IDSet) Has(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.set[id] {
-		return
+	n, ok := s.set[id]
+	return ok && !s.expired(n)
+}
+
+// ShownAt is when a picture still remembered was shown; false if it wasn't, or
+// was turned down.
+func (s *IDSet) ShownAt(id string) (time.Time, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, ok := s.set[id]
+	return time.Unix(n.at, 0), ok && !n.down && !s.expired(n)
+}
+
+// Add remembers a picture as shown (or banned).
+func (s *IDSet) Add(id string) { s.add(id, seenNote{at: time.Now().Unix()}) }
+
+// TurnDown remembers a picture as unsuitable.
+func (s *IDSet) TurnDown(id string) { s.add(id, seenNote{at: time.Now().Unix(), down: true}) }
+
+func (s *IDSet) add(id string, n seenNote) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.set[id]; ok {
+		if s.keep == 0 {
+			return
+		}
+		if i := slices.Index(s.ids, id); i >= 0 { // shown again: it's the newest now
+			s.ids = slices.Delete(s.ids, i, i+1)
+		}
 	}
 	s.ids = append(s.ids, id)
-	s.set[id] = true
+	s.set[id] = n
+	s.forgetLocked()
 	if s.limit > 0 && len(s.ids) > s.limit {
 		for _, old := range s.ids[:len(s.ids)-s.limit] {
 			delete(s.set, old)
@@ -353,7 +412,16 @@ func (s *IDSet) Add(id string) {
 	if s.path != "" {
 		s.saver.soon(func() {
 			s.mu.Lock()
-			b, _ := json.Marshal(s.ids)
+			var b []byte
+			if s.keep > 0 {
+				list := make([]savedID, len(s.ids))
+				for i, id := range s.ids {
+					list[i] = savedID{id, s.set[id].at, s.set[id].down}
+				}
+				b, _ = json.Marshal(list)
+			} else {
+				b, _ = json.Marshal(s.ids)
+			}
 			s.mu.Unlock()
 			writeFileSafely(s.path, b)
 		})
@@ -474,14 +542,45 @@ type Shown struct {
 	Path    string `json:"path"`
 	// Description is a few sentences about the picture, when the source has them.
 	Description string `json:"description,omitempty"`
+	// At is when it was shown (Unix time); 0 before v1.24.0.
+	At int64 `json:"at,omitempty"`
+}
+
+// shownAt is when the picture was put up. Before v1.24.0 only the file's name
+// said (it starts with the download's time).
+func (s Shown) shownAt() time.Time {
+	if s.At > 0 {
+		return time.Unix(s.At, 0)
+	}
+	return downloadedAt(filepath.Base(s.Path))
+}
+
+// downloadedAt reads the time a download's name starts with; now if there's none.
+func downloadedAt(name string) time.Time {
+	digits, _, _ := strings.Cut(name, "-")
+	if ns, err := strconv.ParseInt(digits, 10, 64); err == nil && len(digits) >= 15 {
+		return time.Unix(0, ns)
+	}
+	return time.Now()
 }
 
 const historyLen = 30 // also how many images stay in the cache
 
-// seenLimit is how many recently shown or skipped IDs are remembered. At one
-// change a minute that is weeks of pictures; 2,000 lasted about five days, after
-// which sources offered the same pictures again (caught only after downloading).
-const seenLimit = 20000
+// seenLimit and looksLimit cap what is remembered within forgetAfter; a day at
+// one change a minute is 1,440 pictures, and some that are turned down.
+const seenLimit, looksLimit = 20000, 5000
+
+// forgetOldLists deletes the lists of pictures shown that earlier versions kept
+// in dir: up to 20,000 of them, with no dates, so none can be told to be recent.
+func forgetOldLists(dir string) {
+	for _, name := range []string{"seen.json", "fingerprints.json", "fingerprints-v2.json"} {
+		for _, p := range []string{name, name + ".bak"} {
+			if err := os.Remove(filepath.Join(dir, p)); err == nil {
+				log.Printf("deleted the old list of pictures shown (%s)", p)
+			}
+		}
+	}
+}
 
 type History struct {
 	mu    sync.Mutex
@@ -506,6 +605,12 @@ func loadHistory(path string) *History {
 func (h *History) Push(s Shown) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if s.At == 0 {
+		s.At = time.Now().Unix()
+	}
+	// Forgotten only when there's a new picture, so a computer that was off for
+	// days without internet still has some to show.
+	h.items = slices.DeleteFunc(h.items, func(o Shown) bool { return time.Since(o.shownAt()) >= forgetAfter })
 	h.items = append(h.items, s)
 	if len(h.items) > historyLen {
 		h.items = append([]Shown(nil), h.items[len(h.items)-historyLen:]...)
@@ -555,6 +660,7 @@ func (h *History) MoveToEnd(id string) {
 	defer h.mu.Unlock()
 	for i, s := range h.items {
 		if s.ID == id {
+			s.At = time.Now().Unix()
 			h.items = append(append(h.items[:i:i], h.items[i+1:]...), s)
 			h.saveLocked()
 			return
@@ -578,7 +684,7 @@ func (h *History) saveLocked() {
 	writeFileSafely(h.path, b)
 }
 
-// pruneCache keeps the newest `keep` images (names start with a timestamp).
+// pruneCache keeps the newest `keep` images of the last day (names start with a timestamp).
 func pruneCache(keep int, history []Shown) {
 	inHistory := map[string]bool{}
 	for _, s := range history {
@@ -600,7 +706,7 @@ func pruneCache(keep int, history []Shown) {
 	sort.Slice(ours, func(i, j int) bool { return ours[i].Name() > ours[j].Name() })
 	for i, e := range ours {
 		p := filepath.Join(dir, e.Name())
-		if i >= keep && !inHistory[p] { // pictures Previous can still go back to stay
+		if (i >= keep || time.Since(downloadedAt(e.Name())) >= forgetAfter) && !inHistory[p] { // pictures Previous can still go back to stay
 			_ = os.Remove(p)
 		}
 	}

@@ -21,6 +21,8 @@ enum {
 	WCActionRemoveDeviantKeys = 15,
 	WCActionInfoBox = 16,    // value = show the desktop info box
 	WCActionPrayers = 18,    // value = show prayer times in the info box
+	WCActionInfoOpacity = 19, // value = the info box's opacity, in percent
+	WCActionInfoReset = 20,   // the info box back in the middle, at its usual size and opacity
 	WCActionToggleAwake = 17, // the info box's coffee cup: Keep Screen On
 };
 
@@ -35,6 +37,11 @@ void wcSetRecent(const char *anchor, const char *paths, const char *titles);
 void wcSetPresence(int menuBar, int dock);
 // Desktop info box: shown when on, with data as JSON (see infoData in infobox.go).
 void wcSetInfoBox(int on, const char *data);
+// Where the info box is (its middle's distance from the display's, as shares of
+// the display; y grows downwards), its size and opacity (1 = as designed).
+void wcSetInfoLook(double x, double y, double size, double opacity);
+// Shows the frame for moving and resizing the box; 0 if the box is off. Main thread.
+int wcStartMovingInfoBox(void);
 // Whether the prayer times are on, for the General tab.
 void wcSetPrayers(int on);
 void wcWatchLaunch(void);

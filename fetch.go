@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"net"
@@ -18,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -68,12 +70,17 @@ type Fetcher struct {
 	seen   *IDSet   // recently shown, don't repeat
 	banned *IDSet   // "Never show this again", forever
 	looks  *HashSet // fingerprints of recently shown pictures (same image, different ID)
+	// bannedLooks are the fingerprints of banned pictures; nil = none.
+	bannedLooks *HashSet
+	// again holds pictures the sources offered that were already shown, for when
+	// they have nothing new.
+	again map[string][]Image
 	// check runs on the downloaded file (on-device image check); nil = skip.
 	check func(path string, img Image) error
 }
 
 func NewFetcher(seen, banned *IDSet, looks *HashSet) *Fetcher {
-	f := &Fetcher{pool: map[string][]Image{}, backoff: map[string]time.Time{}, seen: seen, banned: banned, looks: looks}
+	f := &Fetcher{pool: map[string][]Image{}, again: map[string][]Image{}, backoff: map[string]time.Time{}, seen: seen, banned: banned, looks: looks}
 	shownBefore = func(id string) bool { return !f.usable(id) }
 	return f
 }
@@ -88,6 +95,7 @@ func (f *Fetcher) Reset(name string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.pool, name)
+	delete(f.again, name)
 	delete(f.backoff, name)
 }
 
@@ -150,6 +158,8 @@ func (f *Fetcher) next(ctx context.Context, src Source) (Image, bool, error) {
 		for _, c := range cands {
 			if f.usable(c.ID) {
 				fresh = append(fresh, c)
+			} else if _, shown := f.seen.ShownAt(c.ID); shown {
+				f.keepForAgain(name, c)
 			}
 		}
 		rand.Shuffle(len(fresh), func(i, j int) { fresh[i], fresh[j] = fresh[j], fresh[i] })
@@ -160,6 +170,45 @@ func (f *Fetcher) next(ctx context.Context, src Source) (Image, bool, error) {
 		}
 		f.pool[name] = fresh
 	}
+}
+
+// againMax is how many shown pictures are kept per source, to show again.
+const againMax = 100
+
+// keepForAgain notes a picture that was already shown. Called with f.mu held.
+func (f *Fetcher) keepForAgain(name string, c Image) {
+	list := slices.DeleteFunc(f.again[name], func(o Image) bool { return o.ID == c.ID })
+	if len(list) >= againMax {
+		list = list[1:]
+	}
+	f.again[name] = append(list, c)
+}
+
+// repeatAfter is the soonest a picture may come round again.
+const repeatAfter = time.Hour
+
+// repeats lists the pictures that can be shown again, the longest unseen first.
+func (f *Fetcher) repeats(from []Source) []Image {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	type old struct {
+		c  Image
+		at time.Time
+	}
+	var list []old
+	for _, s := range from {
+		for _, c := range f.again[s.Name()] {
+			if at, ok := f.seen.ShownAt(c.ID); ok && time.Since(at) >= repeatAfter && !f.banned.Has(c.ID) {
+				list = append(list, old{c, at})
+			}
+		}
+	}
+	sort.SliceStable(list, func(i, j int) bool { return list[i].at.Before(list[j].at) })
+	out := make([]Image, len(list))
+	for i, o := range list {
+		out[i] = o.c
+	}
+	return out
 }
 
 // rest pauses a source until wait has passed, remembering why for the window.
@@ -219,13 +268,15 @@ func weightedOrder(sources []Source, weights map[string]int, r *rand.Rand) []Sou
 	return out
 }
 
-// Fetch finds and downloads one new wallpaper.
+// Fetch finds and downloads one new wallpaper. When the sources have none, it
+// fetches the one shown longest ago instead.
 func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[string]int) (Image, string, error) {
 	order := weightedOrder(sources, f.balanced(weights), rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 	if len(order) == 0 {
 		return Image{}, "", errNoSources
 	}
 	downloads := 0
+	tried := map[string]bool{} // a source may offer the same picture again after a busy server
 	var lastErr error
 	for round := 0; round < 2*len(order); round++ {
 		src := order[round%len(order)]
@@ -241,70 +292,37 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 			if downloads >= maxDownloads {
 				return Image{}, "", fmt.Errorf("no suitable image after %d downloads (last: %v)", downloads, lastErr)
 			}
-			if err := f.previewCheck(ctx, c); err != nil {
-				lastErr = err
-				log.Printf("skip %s: %v (preview)", c.ID, err)
-				f.seen.Add(c.ID)
-				continue
+			if tried[c.ID] {
+				break
 			}
-			urls, err := c.urls(ctx)
-			if err != nil {
-				lastErr = err
-				continue
-			}
-			for _, u := range urls {
-				if c.Probe && !c.Letterbox {
-					if err := probe(ctx, u, c.Headers, c.Matte); errors.Is(err, errUnsuitable) {
-						lastErr = err
-						log.Printf("skip %s: %v (probed)", c.ID, err)
-						break
-					}
-				}
-				downloads++
-				path, err := download(ctx, u, c)
-				if err == nil && c.Letterbox {
-					path, err = letterbox(path)
-				}
-				var look uint64
-				// Letterboxed Earth views are mostly black border, so frames from
-				// different times look alike to the fingerprint; their IDs keep them apart.
-				if err == nil && f.looks != nil && !c.Letterbox {
-					look, err = duplicateCheck(f.looks, path)
-				}
-				if err == nil && f.check != nil {
-					err = f.check(path, c)
-				}
-				// The matte goes on last, so the repeat and people checks saw the picture itself.
-				if err == nil && c.Matte {
-					path, err = matteIfNeeded(path)
-				}
-				if err != nil && path != "" {
-					os.Remove(path)
-				}
-				if err != nil {
-					lastErr = err
-					if isDiskError(err) {
-						// Nothing wrong with the picture: it stays available for later,
-						// and trying more of them would only fail the same way.
-						return Image{}, "", fmt.Errorf("couldn't save a picture: %w", err)
-					}
-					log.Printf("skip %s: %v", c.ID, err)
-					if errors.Is(err, errUnsuitable) {
-						break // other sizes of the same image won't help
-					}
-					continue
-				}
-				f.seen.Add(c.ID)
-				if f.looks != nil && look != 0 {
-					f.looks.Add(look)
-				}
+			tried[c.ID] = true
+			path, err := f.get(ctx, &c, false, &downloads)
+			if err == nil {
 				f.noteShown(src.Name())
-				c.Title = betterTitle(c.Title, c.Credit, c.Desc)
 				return c, path, nil
 			}
-			if !isNetworkError(lastErr) {
-				f.seen.Add(c.ID) // don't retry broken/unsuitable ones (but do after a network hiccup)
+			lastErr = err
+			if isDiskError(err) {
+				// Nothing wrong with the picture: it stays available for later,
+				// and trying more of them would only fail the same way.
+				return Image{}, "", fmt.Errorf("couldn't save a picture: %w", err)
 			}
+			if !isPassing(err) {
+				f.seen.TurnDown(c.ID) // don't retry broken or unsuitable ones
+			}
+		}
+	}
+	for i, c := range f.repeats(order) {
+		if i == 3 || ctx.Err() != nil {
+			break
+		}
+		path, err := f.get(ctx, &c, true, &downloads)
+		if err == nil {
+			log.Printf("nothing new right now: showing %s again", c.ID)
+			return c, path, nil
+		}
+		if isDiskError(err) {
+			return Image{}, "", fmt.Errorf("couldn't save a picture: %w", err)
 		}
 	}
 	if lastErr == nil {
@@ -312,6 +330,82 @@ func (f *Fetcher) Fetch(ctx context.Context, sources []Source, weights map[strin
 		lastErr = errSourcesResting
 	}
 	return Image{}, "", lastErr
+}
+
+// get checks and downloads one picture, and remembers it as shown. again: it was
+// shown before, so looking like itself is no reason to turn it down.
+func (f *Fetcher) get(ctx context.Context, c *Image, again bool, downloads *int) (string, error) {
+	if !again {
+		if err := f.previewCheck(ctx, *c); err != nil {
+			log.Printf("skip %s: %v (preview)", c.ID, err)
+			return "", err
+		}
+	}
+	looks := []*HashSet{f.bannedLooks}
+	if !again {
+		looks = append(looks, f.looks)
+	}
+	urls, err := c.urls(ctx)
+	if err != nil {
+		return "", err
+	}
+	lastErr := fmt.Errorf("%w: no file to download", errUnsuitable)
+	for _, u := range urls {
+		if c.Probe && !c.Letterbox {
+			if err := probe(ctx, u, c.Headers, c.Matte); errors.Is(err, errUnsuitable) {
+				log.Printf("skip %s: %v (probed)", c.ID, err)
+				return "", err
+			}
+		}
+		*downloads++
+		path, err := download(ctx, u, *c)
+		if err == nil && c.Letterbox {
+			path, err = letterbox(path)
+		}
+		var look uint64
+		// Letterboxed Earth views are mostly black border, so frames from
+		// different times look alike to the fingerprint; their IDs keep them apart.
+		if err == nil && f.looks != nil && !c.Letterbox {
+			look, err = duplicateCheck(path, looks...)
+		}
+		if err == nil && f.check != nil {
+			err = f.check(path, *c)
+		}
+		// The matte goes on last, so the repeat and people checks saw the picture itself.
+		if err == nil && c.Matte {
+			path, err = matteIfNeeded(path)
+		}
+		if err == nil {
+			f.seen.Add(c.ID)
+			if f.looks != nil && look != 0 {
+				f.looks.Add(look)
+			}
+			c.Title = betterTitle(c.Title, c.Credit, c.Desc)
+			return path, nil
+		}
+		if path != "" {
+			os.Remove(path)
+		}
+		if isDiskError(err) {
+			return "", err
+		}
+		log.Printf("skip %s: %v", c.ID, err)
+		lastErr = err
+		if errors.Is(err, errUnsuitable) {
+			break // other sizes of the same image won't help
+		}
+	}
+	return "", lastErr
+}
+
+// isPassing reports whether err may be gone in a while, so the picture deserves
+// another chance: no internet, or a server that is busy or broken just now.
+func isPassing(err error) bool {
+	var se *httpStatusError
+	if errors.As(err, &se) {
+		return se.Code >= 500 || se.Code == http.StatusTooManyRequests || se.Code == http.StatusRequestTimeout
+	}
+	return isNetworkError(err) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // isDiskError reports whether err came from reading or writing a file here (a
@@ -382,7 +476,7 @@ func (f *Fetcher) judgePreview(path string, c Image) error {
 		}
 	}
 	if f.looks != nil {
-		if h, err := fileHash(path); err == nil && f.looks.Near(h) {
+		if h, err := fileHash(path); err == nil && (f.looks.Near(h) || f.bannedLooks.Near(h)) {
 			return fmt.Errorf("%w: same picture as one shown recently", errUnsuitable)
 		}
 	}
@@ -420,7 +514,7 @@ func probe(ctx context.Context, u string, headers map[string]string, matte bool)
 	}
 	defer resp.Body.Close() // also stops servers that ignore Range
 	if resp.StatusCode != 200 && resp.StatusCode != 206 {
-		return fmt.Errorf("%s: %s", u, resp.Status)
+		return &httpStatusError{URL: u, Code: resp.StatusCode, Status: resp.Status}
 	}
 	if err := pictureType(resp.Header.Get("Content-Type")); err != nil {
 		return err // a WebP behind a ".jpg" link: no need to read any of it
@@ -477,7 +571,7 @@ func download(ctx context.Context, u string, c Image) (string, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("%s: %s", u, resp.Status)
+		return "", &httpStatusError{URL: u, Code: resp.StatusCode, Status: resp.Status}
 	}
 	if resp.ContentLength > maxDownload {
 		return "", fmt.Errorf("too large (%d bytes)", resp.ContentLength)
@@ -570,17 +664,39 @@ func visionVerdict(kind string, r VisionResult) error {
 	return nil
 }
 
+// lastUp is when each picture on disk was last put back up by offlinePick.
+var lastUp struct {
+	sync.Mutex
+	at map[string]time.Time
+}
+
 // offlinePick chooses a picture already on disk (history and saved favourites),
-// avoiding the current one. Used when there's no internet.
-func offlinePick(history []Shown, savedDir, current string, r *rand.Rand) (Shown, bool) {
-	var opts []Shown
-	seen := map[string]bool{current: true}
-	for _, h := range history {
-		if !seen[h.Path] {
-			if _, err := os.Stat(h.Path); err == nil {
-				opts = append(opts, h)
-				seen[h.Path] = true
-			}
+// other than the current one: the one not seen for longest. Views of the same
+// thing (the live Earth pictures share a page) count as one.
+func offlinePick(history []Shown, savedDir string, current Shown, r *rand.Rand) (Shown, bool) {
+	lastUp.Lock()
+	defer lastUp.Unlock()
+	type option struct {
+		s  Shown
+		at time.Time
+	}
+	var opts []option
+	seen := map[string]bool{current.Path: true, current.PageURL: true}
+	add := func(s Shown, at time.Time) {
+		if up := lastUp.at[s.Path]; up.After(at) {
+			at = up
+		}
+		opts = append(opts, option{s, at})
+		seen[s.Path] = true
+	}
+	for i := len(history) - 1; i >= 0; i-- { // newest first
+		h := history[i]
+		if seen[h.Path] || (h.PageURL != "" && seen[h.PageURL]) {
+			continue
+		}
+		if _, err := os.Stat(h.Path); err == nil {
+			add(h, h.shownAt())
+			seen[h.PageURL] = true
 		}
 	}
 	if entries, err := os.ReadDir(savedDir); err == nil {
@@ -590,14 +706,20 @@ func offlinePick(history []Shown, savedDir, current string, r *rand.Rand) (Shown
 			if e.IsDir() || seen[p] || (ext != ".jpg" && ext != ".jpeg" && ext != ".png" && ext != ".heic") {
 				continue
 			}
-			opts = append(opts, Shown{ID: "saved:" + e.Name(), Title: strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())), Source: "Saved pictures", Path: p})
-			seen[p] = true
+			add(Shown{ID: "saved:" + e.Name(), Title: strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())), Source: "Saved pictures", Path: p}, time.Time{})
 		}
 	}
 	if len(opts) == 0 {
 		return Shown{}, false
 	}
-	return opts[r.IntN(len(opts))], true
+	r.Shuffle(len(opts), func(i, j int) { opts[i], opts[j] = opts[j], opts[i] })
+	pick := slices.MinFunc(opts, func(a, b option) int { return a.at.Compare(b.at) }).s
+	if lastUp.at == nil {
+		lastUp.at = map[string]time.Time{}
+	}
+	maps.DeleteFunc(lastUp.at, func(p string, _ time.Time) bool { return !seen[p] }) // files since deleted
+	lastUp.at[pick.Path] = time.Now()
+	return pick, true
 }
 
 // Health describes the sources that are resting after an error, for the window,

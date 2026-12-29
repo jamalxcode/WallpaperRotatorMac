@@ -69,6 +69,8 @@ static NSArray<NSString *> *weightNames(void) {
 @property(strong) NSTextField *titleLabel, *creditLabel, *noteLabel, *descLabel, *healthLabel, *hotkeyLabel;
 @property(strong) NSButton *prevButton, *nextButton, *banButton, *openButton, *saveButton;
 @property(strong) NSButton *pauseBox, *keepRunningBox, *loginBox, *infoBoxBox, *prayersBox;
+@property(strong) NSButton *moveBoxButton, *resetBoxButton;
+@property(strong) NSSlider *opacitySlider;
 @property(strong) NSPopUpButton *intervalPopup;
 @property(strong) NSMutableArray<NSSlider *> *weightSliders;
 @property(strong) NSMutableArray<NSTextField *> *weightLabels;
@@ -79,7 +81,8 @@ static NSArray<NSString *> *weightNames(void) {
 @property(strong) NSSegmentedControl *paneControl;
 @property(strong) NSArray<NSStackView *> *panes;
 @property NSInteger lastSettingsPane;
-@property int showMenuBar, showDock, prayers;
+@property int showMenuBar, showDock, prayers, infoOn;
+@property double infoOpacity;
 // last known state, applied whenever the window is (re)built or updated
 @property(copy) NSString *statusTitle, *statusCredit, *imagePath, *shownImagePath, *note, *pictureDescription, *health;
 @property(copy) NSArray<NSNumber *> *weights;
@@ -265,9 +268,16 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 	presenceHelp.preferredMaxLayoutWidth = inner;
 	self.infoBoxBox = [self checkbox:@"Show the info box on the desktop" action:@selector(infoBox:)];
 	self.prayersBox = [self checkbox:@"Prayer times in the info box" action:@selector(prayers:)];
+	self.moveBoxButton = [self button:@"Move or Resize…" action:@selector(moveBox:)];
+	self.resetBoxButton = [self button:@"Reset" action:@selector(resetBox:)];
+	self.resetBoxButton.toolTip = @"Back to the middle, at its usual size and opacity";
+	self.opacitySlider = [NSSlider sliderWithValue:100 minValue:40 maxValue:100 target:self action:@selector(opacity:)];
+	self.opacitySlider.continuous = NO;
+	self.opacitySlider.accessibilityLabel = @"Info box opacity";
+	fixedWidth(self.opacitySlider, 110);
 	NSTextField *infoHelp =
 	    label(@"A clock, weather, world times, the month and market moves from heat.sala.company, "
-	          @"in the middle of the main display over every wallpaper. Windows and desktop icons stay on top.",
+	          @"on the main display over every wallpaper. Windows and desktop icons stay on top.",
 	          11, NO, NSColor.secondaryLabelColor);
 	infoHelp.preferredMaxLayoutWidth = inner;
 	self.hotkeyLabel = label(gHotkeyText, 11, NO, NSColor.secondaryLabelColor);
@@ -283,6 +293,7 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 		separator(),
 		self.infoBoxBox,
 		infoHelp,
+		row(@[ self.moveBoxButton, self.resetBoxButton, label(@"Opacity", 12, NO, NSColor.labelColor), self.opacitySlider ]),
 		self.prayersBox,
 		separator(),
 		self.hotkeyLabel,
@@ -395,6 +406,9 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 	}
 	self.pauseBox.state = self.paused ? NSControlStateValueOn : NSControlStateValueOff;
 	self.keepRunningBox.state = self.keepRunning ? NSControlStateValueOn : NSControlStateValueOff;
+	self.infoBoxBox.state = self.infoOn ? NSControlStateValueOn : NSControlStateValueOff;
+	self.moveBoxButton.enabled = self.resetBoxButton.enabled = self.opacitySlider.enabled = self.infoOn != 0;
+	self.opacitySlider.doubleValue = self.infoOpacity * 100;
 	self.prayersBox.state = self.prayers ? NSControlStateValueOn : NSControlStateValueOff;
 	self.loginBox.state = self.login == 1   ? NSControlStateValueOn
 	                      : self.login == 2 ? NSControlStateValueMixed
@@ -472,6 +486,13 @@ static NSStackView *pane(NSArray<NSView *> *views) {
 - (void)keepRunning:(NSButton *)b { goSettingsAction(WCActionKeepRunning, 0, [self on:b]); }
 - (void)infoBox:(NSButton *)b { goSettingsAction(WCActionInfoBox, 0, [self on:b]); }
 - (void)prayers:(NSButton *)b { goSettingsAction(WCActionPrayers, 0, [self on:b]); }
+- (void)moveBox:(id)s {
+	if (wcStartMovingInfoBox()) [self.window orderOut:nil]; // back when it's done
+}
+- (void)resetBox:(id)s {
+	goSettingsAction(WCActionInfoReset, 0, 0);
+}
+- (void)opacity:(NSSlider *)s { goSettingsAction(WCActionInfoOpacity, 0, (int)s.integerValue); }
 - (void)login:(NSButton *)b {
 	// Decided from the real state, not the box's own cycling: on → off; off or
 	// "needs approval" → on (which opens Login Items for approval).
@@ -1074,5 +1095,15 @@ void wcSetPrayers(int on) {
 
 // Keeps the General tab's info box checkbox in step (called by infobox_darwin.m on the main thread).
 void wcInfoBoxChecked(int on) {
-	gController.infoBoxBox.state = on ? NSControlStateValueOn : NSControlStateValueOff;
+	if (gController.infoOn == on) return;
+	gController.infoOn = on; // kept, as the window may not be built yet
+	[gController apply];
+}
+
+// The box was moved: show the General tab again (called on the main thread).
+void wcInfoMoveDone(void) { [gController showPane:(NSInteger)gController.panes.count - 1]; }
+
+void wcInfoOpacity(double opacity) {
+	gController.infoOpacity = opacity;
+	[gController apply];
 }

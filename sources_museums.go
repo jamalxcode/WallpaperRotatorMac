@@ -15,6 +15,8 @@ var artSubjects = []string{
 	"landscape", "seascape", "mountains", "waterfall", "river", "sunset", "harbor",
 	"lake", "forest", "canyon", "coast", "moonlight", "storm", "snow", "ships",
 	"valley", "garden", "city view", "volcano", "desert", "clouds", "autumn",
+	"boats", "bridge", "winter", "spring", "meadow", "trees", "island", "cliffs", "sea", "beach", "farm", "hills",
+	"road", "village", "windmill", "castle", "ruins", "flowers", "still life", "birds", "horses", "cattle", "night",
 }
 
 // artOK applies both blocklists to everything we know about an artwork.

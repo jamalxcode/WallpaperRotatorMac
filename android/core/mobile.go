@@ -76,10 +76,11 @@ func Start(dir, tempDir string, h Host) error {
 	supportDir = dir
 	cacheDir = filepath.Join(dir, "images")
 	configPath = filepath.Join(dir, "config.json")
-	seenPath = filepath.Join(dir, "seen.json")
+	seenPath = filepath.Join(dir, "seen-v2.json")
 	bannedPath = filepath.Join(dir, "banned.json")
 	historyPth = filepath.Join(dir, "history.json")
-	looksPath = filepath.Join(dir, "fingerprints-v2.json")
+	looksPath = filepath.Join(dir, "fingerprints-v3.json")
+	bannedLooksPath = filepath.Join(dir, "banned-looks.json")
 	savedDir = filepath.Join(dir, "saved")
 	daSecretPath = filepath.Join(dir, "deviantart-secret")
 	daIDPath = filepath.Join(dir, "deviantart-client-id")
@@ -99,7 +100,9 @@ func Start(dir, tempDir string, h Host) error {
 			_ = os.Remove(p)
 		}
 	}
-	e.fetcher = NewFetcher(loadIDSet(seenPath, seenLimit), loadIDSet(bannedPath, 0), loadHashSet(looksPath, 2000))
+	forgetOldLists(dir)
+	e.fetcher = NewFetcher(loadSeenSet(seenPath, seenLimit, forgetAfter), loadIDSet(bannedPath, 0), loadHashSet(looksPath, looksLimit, forgetAfter))
+	e.fetcher.bannedLooks = loadHashSet(bannedLooksPath, looksLimit, 0)
 	e.fetcher.check = func(path string, img Image) error {
 		if err := artShape(path, img.ID); err != nil {
 			return err
@@ -236,10 +239,10 @@ func Next() (fresh bool, err error) {
 	img, path, err := e.fetcher.Fetch(ctx, e.sources, weights)
 	if err != nil {
 		log.Print("change: ", err)
-		if !isNetworkError(err) && !errors.Is(err, errSourcesResting) && !errors.Is(err, errNothingNew) {
+		if isDiskError(err) || errors.Is(err, errNoSources) {
 			return false, err
 		}
-		s, ok := offlinePick(e.history.All(), savedDir, cur.Path, rand.New(rand.NewPCG(rand.Uint64(), 1)))
+		s, ok := offlinePick(e.history.All(), savedDir, cur, rand.New(rand.NewPCG(rand.Uint64(), 1)))
 		if !ok {
 			return false, err
 		}
@@ -293,7 +296,7 @@ func Ban() {
 	}
 	e.fetcher.banned.Add(cur.ID)
 	if h, err := fileHash(cur.Path); err == nil {
-		e.fetcher.looks.Add(h)
+		e.fetcher.bannedLooks.Add(h)
 	}
 	e.history.Remove(cur.ID)
 	// The file stays until keepLast: the wallpaper may still be drawing it.

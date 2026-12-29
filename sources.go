@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -100,26 +102,66 @@ type NASA struct{}
 func (NASA) Name() string { return "NASA" }
 
 var nasaTopics = []string{
-	"nebula", "galaxy", "aurora", "hubble nebula", "webb telescope image", "chandra",
-	"earth from space", "earth as art", "landsat", "astronaut photograph earth",
-	"saturn rings", "jupiter juno", "cassini", "mars surface", "moon surface", "earthrise",
-	"rocket launch", "falcon heavy launch", "artemis launch", "spacewalk",
-	"supernova", "star cluster", "hurricane from space", "city lights at night",
-	"volcano from space", "sunrise space station", "solar flare", "solar eclipse", "comet",
-	"blue marble", "milky way", "lightning from space", "glacier from space", "sahara from space",
+	"nebula", "galaxy", "spiral galaxy", "galaxy cluster", "aurora", "hubble", "hubble nebula", "webb telescope image",
+	"chandra", "spitzer", "wise infrared", "supernova", "star cluster", "black hole", "milky way", "comet",
+	"earth from space", "earth as art", "landsat", "astronaut photograph earth", "earth observation", "earthrise",
+	"hurricane from space", "typhoon", "city lights at night", "volcano from space", "clouds from space",
+	"islands from space", "lake from space", "desert from space", "sahara from space", "river delta",
+	"andes mountains", "himalayas", "glacier from space", "sea ice", "antarctica", "greenland", "wetlands",
+	"lightning from space", "sunrise space station", "sunset from space", "cupola", "space station exterior",
+	"saturn rings", "saturn moon", "enceladus", "titan moon", "jupiter juno", "europa", "cassini", "neptune", "uranus",
+	"pluto new horizons", "ceres dawn", "vesta asteroid", "mercury messenger", "venus",
+	"mars surface", "mars crater", "mars dunes", "hirise", "curiosity rover", "perseverance mars",
+	"moon surface", "lunar crater", "apollo moon", "solar flare", "solar dynamics observatory", "solar eclipse",
+	"rocket launch", "rocket night launch", "falcon heavy launch", "artemis launch", "atlas v launch", "delta iv launch",
+	"soyuz launch", "space shuttle launch", "space shuttle landing", "launch pad sunset", "spacewalk",
+	"dragon spacecraft", "cygnus spacecraft", "x-15", "supersonic aircraft", "kennedy wildlife", "blue marble",
 }
 
+// pageMemory remembers how many pages of results each search had, so later
+// searches can pick any of them; the first few alone wear out within weeks.
+type pageMemory struct {
+	mu    sync.Mutex
+	pages map[string]int
+}
+
+// pick is a random page from 1 to the last one known, or to first if this search is new.
+func (m *pageMemory) pick(search string, first int) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if n, ok := m.pages[search]; ok {
+		return 1 + rand.IntN(n)
+	}
+	return 1 + rand.IntN(first)
+}
+
+// note records that a search has results in all, perPage at a time. most: how
+// deep to go, since the last results have little to do with the search.
+func (m *pageMemory) note(search string, results, perPage, most int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.pages == nil {
+		m.pages = map[string]int{}
+	}
+	m.pages[search] = min(max((results+perPage-1)/perPage, 1), most)
+}
+
+var nasaPages, aicPages, openversePages pageMemory
+
 // Things that make dull wallpapers (people at events, lab hardware, documents).
-var nasaBoring = regexp.MustCompile(`(?i)\b(maps?|meetings?|town hall|conference|ceremony|briefing|press|interview|speaks?|speech|speaker|visits?|tour|signing|award\w*|portrait|headshot|office|mock-?up|training|class(room)?|students?|employees?|workers?|technicians?|engineers?|inspect\w*|team|group photo|logo|diagram|chart|graph|experiments?|equipment|hardware|assembly|clean ?room|installation|test(ing|s)?|lab(oratory)?|exhibit\w*|museum|reception|panel|workshop|celebrat\w*|officials?|administrator)\b`)
+var nasaBoring = regexp.MustCompile(`(?i)\b(maps?|meetings?|town hall|conference|ceremony|briefing|press|interview|speaks?|speech|speaker|visits?|tour|signing|award\w*|portrait|headshot|office|mock-?up|training|class(room)?|students?|employees?|workers?|technicians?|engineers?|inspect\w*|team|group photo|logo|diagram|chart|graph|experiments?|equipment|hardware|assembly|clean ?room|installation|test(ing|s)?|lab(oratory)?|exhibit\w*|museum|reception|panel|workshop|celebrat\w*|officials?|administrator|veterans?|reunion|reunited?|dedicat\w*|transport(ed|ing|s)?|times square)\b`)
 
 func (NASA) Candidates(ctx context.Context) ([]Image, error) {
 	topic := nasaTopics[rand.IntN(len(nasaTopics))]
-	page := 1 + rand.IntN(4)
+	page := nasaPages.pick(topic, 4)
 	var out []Image
 	for attempt := 0; attempt < 2; attempt++ {
 		q := url.Values{"q": {topic}, "media_type": {"image"}, "page": {fmt.Sprint(page)}, "page_size": {"100"}}
 		var r struct {
 			Collection struct {
+				Metadata struct {
+					TotalHits int `json:"total_hits"`
+				} `json:"metadata"`
 				Items []struct {
 					Data []struct {
 						NasaID      string   `json:"nasa_id"`
@@ -134,6 +176,9 @@ func (NASA) Candidates(ctx context.Context) ([]Image, error) {
 		}
 		if err := getJSON(ctx, "https://images-api.nasa.gov/search?"+q.Encode(), &r); err != nil {
 			return nil, err
+		}
+		if n := r.Collection.Metadata.TotalHits; n > 0 {
+			nasaPages.note(topic, n, 100, 30)
 		}
 		for _, it := range r.Collection.Items {
 			if len(it.Data) == 0 {
@@ -252,9 +297,29 @@ type Wikimedia struct{}
 
 func (Wikimedia) Name() string { return "Wikimedia" }
 
-// Picks a random slice of Commons "Featured pictures" and keeps only
-// public-domain / CC0 photos that look like decent landscape wallpapers.
+// qualitySubjects are searched for among Commons' "Quality images": photos by its
+// members, checked for sharpness and light, some 14,000 of them public domain.
+var qualitySubjects = []string{
+	"landscape", "mountain", "lake", "river", "sea", "beach", "coast", "forest", "waterfall", "valley", "meadow", "sky",
+	"sunset", "night", "winter", "snow", "autumn", "panorama", "bird", "butterfly", "flower", "castle", "bridge",
+	"lighthouse", "island", "tree", "park", "rocks", "tower", "harbour",
+}
+
+// Picks a random slice of Commons "Featured pictures", or a subject from its
+// "Quality images", and keeps only public-domain / CC0 photos that look like
+// decent landscape wallpapers.
 func (Wikimedia) Candidates(ctx context.Context) ([]Image, error) {
+	if rand.IntN(2) == 0 {
+		subject := qualitySubjects[rand.IntN(len(qualitySubjects))]
+		imgs, err := commonsSearch(ctx, `incategory:"Quality images" haslicense:unrestricted filew:>2400 filemime:image/jpeg `+subject,
+			"Wikimedia Commons", wikimediaReject)
+		if len(imgs) > 0 {
+			return imgs, nil
+		}
+		if err != nil && !errors.Is(err, errCommonsBusy) {
+			return nil, err
+		}
+	}
 	// Only ~1 in 10 featured pictures is public domain AND wallpaper-shaped,
 	// so look at a few random slices before giving up.
 	var all []Image
@@ -296,6 +361,31 @@ func wikimediaReject(texts ...string) bool {
 	}
 	return false
 }
+
+// commonsSearch looks for files matching search, in random order, so the same
+// search brings different pictures each time.
+func commonsSearch(ctx context.Context, search, source string, reject func(...string) bool) ([]Image, error) {
+	if time.Now().Unix() < commonsBusyUntil.Load() {
+		return nil, errCommonsBusy
+	}
+	imgs, err := commonsQuery(ctx, url.Values{
+		"generator":    {"search"},
+		"gsrsearch":    {search},
+		"gsrnamespace": {"6"},
+		"gsrlimit":     {"40"},
+		"gsrsort":      {"random"},
+	}, source, reject)
+	if errors.Is(err, errCommonsBusy) {
+		commonsBusyUntil.Store(time.Now().Add(3 * time.Minute).Unix()) // leave it alone for a bit
+	}
+	return imgs, err
+}
+
+var commonsBusyUntil atomic.Int64 // Unix time
+
+// errCommonsBusy: Commons is turning searches away. It does so often, and for
+// minutes; reading a category still works then.
+var errCommonsBusy = errors.New("Wikimedia Commons: search is too busy")
 
 // commonsQuery runs a Commons API generator query (q supplies the generator
 // params) and turns the results into vetted, public-domain wallpaper candidates.
@@ -351,14 +441,17 @@ func commonsQuery(ctx context.Context, q url.Values, source string, reject func(
 		if r.Error == nil {
 			break
 		}
-		if !strings.Contains(r.Error.Code, "too-busy") || try == 1 {
+		if !strings.Contains(r.Error.Code, "too-busy") {
 			return nil, fmt.Errorf("Wikimedia Commons: %s", r.Error.Info)
+		}
+		if try == 1 {
+			return nil, errCommonsBusy
 		}
 		// A busy search usually answers a few seconds later.
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(5 * time.Second):
+		case <-time.After(2 * time.Second):
 		}
 		r.Error = nil
 	}
