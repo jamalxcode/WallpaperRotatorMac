@@ -11,7 +11,7 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 
 ## December 2026: a VPN switch
 
-29 December 2026, on the Mac; after v1.24.2.
+29 December 2026, on the Mac; released as v1.25.0.
 
 - **Asked:** "I have ExpressVPN installed, is there a way to turn the VPN on or off from the info box? Give me 10 ways", then "Yes, build
   it" to the first: a shield beside the coffee cup.

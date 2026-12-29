@@ -27,7 +27,7 @@ to v1.18.1 brought [the Android version](#android), and stronger word filters fo
 added the coffee cup for Keep Screen On, and v1.20.0 put the PC's processor, memory, battery and drives in the
 Windows info box. v1.21.0 keeps going when the picture drive disappears, says when changes fail, replaces empty titles,
 and lets the Windows box be moved, resized and faded. v1.21.1 gave the bars in its PC line a border and a shadow, and v1.21.2 takes
-catalogue numbers, file names and markup off titles in all three apps. v1.22.0 adds GPU use to the PC line. v1.23.0 adds prayer times to the box on Mac and Windows, v1.23.1 the city, country and flag they're for, v1.23.2 highlights the current prayer instead of the next, v1.23.3 makes the world clocks 30% slimmer, and v1.24.0 searches wider, repeats better, keeps a day of history and lets the Mac's box be moved. v1.24.1 always highlights a prayer, Fajr until Dhuhr, and v1.24.2 puts the prayer row on a green band that opens rahmahinstitute.com.
+catalogue numbers, file names and markup off titles in all three apps. v1.22.0 adds GPU use to the PC line. v1.23.0 adds prayer times to the box on Mac and Windows, v1.23.1 the city, country and flag they're for, v1.23.2 highlights the current prayer instead of the next, v1.23.3 makes the world clocks 30% slimmer, and v1.24.0 searches wider, repeats better, keeps a day of history and lets the Mac's box be moved. v1.24.1 always highlights a prayer, Fajr until Dhuhr, and v1.24.2 puts the prayer row on a green band that opens rahmahinstitute.com. v1.25.0 adds a shield to the Mac's box that turns ExpressVPN on and off.
 
 ## Twenty ideas (28 December 2026)
 
@@ -292,7 +292,7 @@ library update can't break them silently.
   without a battery and trying each of its clicks, which are only covered by tests of where they are.
 - **About this picture (S):** the description now shows on Now Showing (v1.13.3 Windows, v1.14.0
   Mac). Still open: click the title in the box to see it, where it was taken and a link to the original.
-- **The VPN shield, what's left (Mac, built 29 December 2026):** a menu of countries (S–M), a timer that disconnects (S), connecting by
+- **The VPN shield, what's left (Mac, v1.25.0):** a menu of countries (S–M), a timer that disconnects (S), connecting by
   itself on unknown Wi-Fi (M), and the Windows version (M), once its ExpressVPN is known to have the same tool.
 - **US market holidays (S):** the list stops after 2027. Compute the rules, or read the dates from heat.
 - **Calendar click (tried, removed in v1.6.5):** opening Smart Cal's drop-down from the month didn't
