@@ -107,6 +107,8 @@ func goSettingsAction(action, index, value C.int) {
 			a.ResetInfoBoxLook()
 		case C.WCActionToggleAwake:
 			a.ToggleKeepAwake()
+		case C.WCActionToggleVPN:
+			a.ToggleVPN()
 		}
 	}()
 }

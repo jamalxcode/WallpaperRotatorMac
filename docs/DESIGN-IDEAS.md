@@ -292,6 +292,8 @@ library update can't break them silently.
   without a battery and trying each of its clicks, which are only covered by tests of where they are.
 - **About this picture (S):** the description now shows on Now Showing (v1.13.3 Windows, v1.14.0
   Mac). Still open: click the title in the box to see it, where it was taken and a link to the original.
+- **The VPN shield, what's left (Mac, built 29 December 2026):** a menu of countries (S–M), a timer that disconnects (S), connecting by
+  itself on unknown Wi-Fi (M), and the Windows version (M), once its ExpressVPN is known to have the same tool.
 - **US market holidays (S):** the list stops after 2027. Compute the rules, or read the dates from heat.
 - **Calendar click (tried, removed in v1.6.5):** opening Smart Cal's drop-down from the month didn't
   work reliably. Smart Cal answers a Finder-style "reopen" by showing its panel, but centred when it

@@ -24,6 +24,7 @@ enum {
 	WCActionInfoOpacity = 19, // value = the info box's opacity, in percent
 	WCActionInfoReset = 20,   // the info box back in the middle, at its usual size and opacity
 	WCActionToggleAwake = 17, // the info box's coffee cup: Keep Screen On
+	WCActionToggleVPN = 21,   // the info box's shield: ExpressVPN
 };
 
 // Labels are newline-separated. All functions are safe to call from any thread.

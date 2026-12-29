@@ -211,6 +211,9 @@ fainter, and on the Mac **Reset** puts it back as it was. It shows:
   (BTC → Bitstamp BTCUSD, XAUT → OKX XAUTUSDT, the funds on their exchanges, yields on TVC, WTI as TVC USOIL);
 - a coffee cup beside the time that keeps the screen on, like the Caffeine app: click it to switch
   **Keep Screen On**. It's full and steaming with an amber glow while on, and empty while off;
+- on a Mac with [ExpressVPN](https://www.expressvpn.com) installed, a shield before the cup that turns the VPN on and off. It's grey
+  while off, amber with three dots while connecting, and green with a tick while on; point at it to see where you're connected.
+  It uses the location chosen in ExpressVPN, follows changes made there, and opens ExpressVPN first if it isn't running;
 - a large 📺, 📻, 🔥 and 📰 linking to [video.sala.company](https://video.sala.company/),
   [radio.sala.company](https://radio.sala.company/), [heat.sala.company](https://heat.sala.company/)
   and [news.sala.company](https://news.sala.company/),
@@ -226,7 +229,7 @@ fainter, and on the Mac **Reset** puts it back as it was. It shows:
 The panel is a light, mostly see-through shade with solid text, outlined in dark with a soft glow so it reads on bright pictures too. It sits below windows and
 desktop icons, and lets clicks through to the desktop except on its links: the time or world clocks
 open **Clock**, the weather opens **Weather**, the prayer times open
-[rahmahinstitute.com](https://rahmahinstitute.com/prayer-times), the cup switches **Keep Screen On**, 📺, 📻, 🔥 and 📰 open their sites, and
+[rahmahinstitute.com](https://rahmahinstitute.com/prayer-times), the shield switches ExpressVPN, the cup switches **Keep Screen On**, 📺, 📻, 🔥 and 📰 open their sites, and
 "heat.sala.company" opens the site. Like the
 pictures, it downloads nothing while the screen is locked, or on Low Power Mode or a phone hotspot
 unless you've turned that pause off.
@@ -407,6 +410,7 @@ Releases are signed with a key kept in the repository's secrets (`ANDROID_KEYSTO
 | `recent.go` | Recent Wallpapers grid: picks the last 9, opens them in Preview, puts one back |
 | `infobox.go` / `infobox_darwin.m` | Info box: weather, heat.sala.company prices, US market hours / the panel and its click areas |
 | `prayer.go` | Prayer times from the sun's position, and the city, country and flag they're for (`assets/zone.tab` and `iso3166.tab`, from tzdata) |
+| `vpn_darwin.go` | The shield: follows and switches ExpressVPN with its own `expressvpnctl` |
 | `awake_darwin.go` / `awake_windows.go` | Keep Screen On (`caffeinate` / a Windows power request) |
 | `update.go` + `update_darwin.go` / `update_windows.go` | Check for Updates: GitHub release, download, replace, restart |
 | `os_darwin.go` / `os_windows.go` | Per-OS paths, opening links and files, single-instance lock, menu wording, time zone |

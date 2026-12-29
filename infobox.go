@@ -99,6 +99,8 @@ type infoData struct {
 	File        string       `json:"pictureFile,omitempty"` // the wallpaper's file, to judge how bright it is behind the picture line
 	Updated     string       `json:"updated"`
 	Awake       bool         `json:"awake,omitempty"`       // Keep Screen On, shown by the coffee cup (Mac and Windows)
+	VPN         string       `json:"vpn,omitempty"`         // ExpressVPN: on, off, connecting or disconnecting; empty = no shield (Mac)
+	VPNPlace    string       `json:"vpnPlace,omitempty"`    // where it's connected to
 	Prayers     []infoPrayer `json:"prayers,omitempty"`     // the prayer line; empty = not shown
 	PrayerPlace string       `json:"prayerPlace,omitempty"` // the city and country they're for
 	PrayerFlag  string       `json:"prayerFlag,omitempty"`  // and its flag emoji
@@ -117,6 +119,9 @@ var infoPrayers func(now time.Time) []infoPrayer
 
 // infoPrayerPlace names the place they're for.
 var infoPrayerPlace func() (name, flag string)
+
+// infoVPN follows the VPN for the box until stop is closed (vpn_darwin.go; Mac only).
+var infoVPN func(stop chan struct{}, show func(state, place string))
 
 type infoBox struct {
 	mu      sync.Mutex
@@ -153,6 +158,9 @@ func (b *infoBox) set(on bool) {
 	if on {
 		b.stop = make(chan struct{})
 		go b.loop(b.stop)
+		if infoVPN != nil {
+			go infoVPN(b.stop, b.setVPN)
+		}
 	} else {
 		close(b.stop)
 	}
@@ -181,6 +189,19 @@ func (b *infoBox) setAwake(on bool) {
 		return
 	}
 	b.data.Awake = on
+	if b.on {
+		b.pushLocked()
+	}
+}
+
+// setVPN shows the VPN's state on the shield.
+func (b *infoBox) setVPN(state, place string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if state == b.data.VPN && place == b.data.VPNPlace {
+		return
+	}
+	b.data.VPN, b.data.VPNPlace = state, place
 	if b.on {
 		b.pushLocked()
 	}

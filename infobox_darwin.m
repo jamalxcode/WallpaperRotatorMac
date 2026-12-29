@@ -25,11 +25,11 @@ static const CGFloat kScaleRefW = 828;
 static const CGFloat kScreenShare = 0.44, kPanelAlpha = 0.22;
 
 // Parts of the box that open something when clicked.
-typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCLinkVideo, WCLinkRadio, WCLinkNews, WCLinkChart, WCLinkAwake, WCLinkPrayer };
+typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCLinkVideo, WCLinkRadio, WCLinkNews, WCLinkChart, WCLinkAwake, WCLinkPrayer, WCLinkVPN };
 
 @interface WCInfoView : NSView
 @property(copy) NSDictionary *data;
-// Click areas from the last draw, in design coordinates: @[ @(WCLink), NSValue(rect) ], plus the URL for a chart.
+// Click areas from the last draw, in design coordinates: @[ @(WCLink), NSValue(rect) ], plus the URL for a chart or the shield's tooltip.
 @property(copy) NSArray *links;
 @end
 
@@ -163,6 +163,93 @@ static void aura(NSString *e, CGFloat cx, CGFloat y, NSDictionary *a, NSColor *c
 	m[NSShadowAttributeName] = sh;
 	CGFloat left = cx - [e sizeWithAttributes:a].width / 2;
 	for (int i = 0; i < 3; i++) [e drawAtPoint:NSMakePoint(left, y) withAttributes:m];
+}
+
+static NSString *str(NSDictionary *d, NSString *k);
+
+// An emoji in shades of one colour instead of its own (white gives greys), sharp on Retina.
+static NSImage *tinted(NSString *e, NSDictionary *a, NSColor *color) {
+	static NSImage *last;
+	static NSString *lastKey;
+	NSSize sz = [e sizeWithAttributes:a];
+	NSString *key = [NSString stringWithFormat:@"%@ %@ %@", e, NSStringFromSize(sz), color];
+	if ([key isEqualToString:lastKey]) return last;
+	const CGFloat k = 4;
+	NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+	                                                                pixelsWide:(NSInteger)ceil(sz.width * k)
+	                                                                pixelsHigh:(NSInteger)ceil(sz.height * k)
+	                                                             bitsPerSample:8
+	                                                           samplesPerPixel:4
+	                                                                  hasAlpha:YES
+	                                                                  isPlanar:NO
+	                                                            colorSpaceName:NSDeviceRGBColorSpace
+	                                                               bytesPerRow:0
+	                                                              bitsPerPixel:32];
+	if (!rep) return nil;
+	rep.size = sz;
+	[NSGraphicsContext saveGraphicsState];
+	NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+	[e drawAtPoint:NSZeroPoint withAttributes:filled(a)];
+	[NSGraphicsContext restoreGraphicsState];
+	CGFloat c[3] = {color.redComponent, color.greenComponent, color.blueComponent};
+	for (NSInteger y = 0; y < rep.pixelsHigh; y++) {
+		unsigned char *p = rep.bitmapData + y * rep.bytesPerRow;
+		for (NSInteger x = 0; x < rep.pixelsWide; x++, p += 4) {
+			CGFloat light = 0.30 * p[0] + 0.59 * p[1] + 0.11 * p[2]; // never more than the alpha, as the colours are premultiplied
+			for (int i = 0; i < 3; i++) p[i] = light * c[i];
+		}
+	}
+	NSImage *img = [[NSImage alloc] initWithSize:sz];
+	[img addRepresentation:rep];
+	last = img, lastKey = key;
+	return img;
+}
+
+// The VPN shield: grey with a white glow while off, amber with three dots while it's
+// changing, green with a tick while on.
+static void drawShield(NSString *e, CGFloat cx, CGFloat top, NSDictionary *a, NSString *state) {
+	BOOL on = [state isEqualToString:@"on"], off = [state isEqualToString:@"off"];
+	NSColor *green = [NSColor colorWithSRGBRed:0.13 green:0.70 blue:0.34 alpha:1], *amber = [NSColor colorWithSRGBRed:0.95 green:0.60 blue:0.10 alpha:1];
+	NSSize sz = [e sizeWithAttributes:a];
+	NSImage *shield = tinted(e, a, on ? [NSColor colorWithSRGBRed:0.45 green:1 blue:0.62 alpha:1] : off ? [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:1] : [NSColor colorWithSRGBRed:1 green:0.80 blue:0.40 alpha:1]);
+	[NSGraphicsContext saveGraphicsState];
+	NSShadow *glow = [NSShadow new];
+	glow.shadowColor = on ? green : off ? NSColor.whiteColor : amber;
+	glow.shadowOffset = NSZeroSize;
+	glow.shadowBlurRadius = 20;
+	[glow set];
+	for (int i = 0; i < 3; i++)
+		[shield drawInRect:NSMakeRect(cx - sz.width / 2, top, sz.width, sz.height) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+	[NSGraphicsContext restoreGraphicsState];
+	if (off) return;
+	CGFloat u = sz.width / 50, r = 10 * u; // the badge at its lower right
+	NSPoint c = NSMakePoint(cx + 13 * u, top + sz.height - 17 * u);
+	NSBezierPath *disc = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(c.x - r, c.y - r, 2 * r, 2 * r)];
+	[(on ? green : amber) setFill];
+	[disc fill];
+	[NSColor.whiteColor set];
+	disc.lineWidth = 1.5 * u;
+	[disc stroke];
+	if (on) {
+		NSBezierPath *tick = [NSBezierPath bezierPath];
+		[tick moveToPoint:NSMakePoint(c.x - 4.6 * u, c.y + 0.2 * u)];
+		[tick lineToPoint:NSMakePoint(c.x - 1.4 * u, c.y + 3.6 * u)];
+		[tick lineToPoint:NSMakePoint(c.x + 4.8 * u, c.y - 3.6 * u)];
+		tick.lineWidth = 2.6 * u;
+		tick.lineCapStyle = NSLineCapStyleRound;
+		tick.lineJoinStyle = NSLineJoinStyleRound;
+		[tick stroke];
+	} else {
+		for (int i = -1; i <= 1; i++) [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(c.x + 5 * i * u - 1.6 * u, c.y - 1.6 * u, 3.2 * u, 3.2 * u)] fill];
+	}
+}
+
+static NSString *vpnTip(NSDictionary *d) {
+	NSString *state = str(d, @"vpn"), *place = str(d, @"vpnPlace");
+	if ([state isEqualToString:@"off"]) return @"ExpressVPN is off. Click to connect";
+	if ([state isEqualToString:@"connecting"]) return @"ExpressVPN is connecting. Click to stop";
+	if ([state isEqualToString:@"disconnecting"]) return @"ExpressVPN is disconnecting";
+	return [NSString stringWithFormat:@"ExpressVPN is on%@%@. Click to disconnect", place.length ? @" · " : @"", place];
 }
 
 // The coffee cup emoji without its coffee and steam, for Keep Screen On being off: the
@@ -522,13 +609,15 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	// video.sala.company, radio.sala.company, heat.sala.company, news.sala.company
 	BOOL awake = [d[@"awake"] isKindOfClass:NSNumber.class] && [d[@"awake"] boolValue];
 	NSArray *media = @[ @[ @"☕", @(WCLinkAwake) ], @[ @"📺", @(WCLinkVideo) ], @[ @"📻", @(WCLinkRadio) ], @[ @"🔥", @(WCLinkHeat) ], @[ @"📰", @(WCLinkNews) ] ];
+	NSString *vpn = str(d, @"vpn"); // ExpressVPN's shield comes first, where it's installed
+	if (vpn.length) media = [@[ @[ @"🛡️", @(WCLinkVPN) ] ] arrayByAddingObjectsFromArray:media];
 	CGFloat timeRight = kPad + MAX(timeW, dateW);
 	CGFloat gapEnd = weatherLeft > timeRight ? weatherLeft - 14 : right; // a little air before the weather
 	CGFloat gapMid = (timeRight + gapEnd) / 2;
 	CGFloat n = media.count;
 	CGFloat step = MAX(56, MIN(80, (gapEnd - timeRight - 56) / (n - 1))); // centre-to-centre, tighter when space is short
-	// Long city names leave less than five full-size emoji need: draw them smaller instead of over the text.
-	CGFloat fit = MAX(0.65, MIN(1, (gapEnd - timeRight) / (56 * n)));
+	// Long city names (or the shield) leave less than the full-size emoji need: draw them smaller instead of over the text.
+	CGFloat fit = MAX(vpn.length ? 0.55 : 0.65, MIN(1, (gapEnd - timeRight) / (56 * n)));
 	if (fit < 1) step = 56 * fit;
 	CGFloat top = 26 + (1 - fit) * 27; // same middle line at any size
 	NSDictionary *emoji = attrs([NSFont systemFontOfSize:46 * fit], primary(), 0);
@@ -549,6 +638,8 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 			for (int n = 0; n < 3; n++)
 				[empty drawInRect:at fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 			[NSGraphicsContext restoreGraphicsState];
+		} else if (kind == WCLinkVPN) {
+			drawShield(e, cx, top, emoji, vpn);
 		} else {
 			BOOL on = kind == WCLinkAwake;
 			aura(e, cx, top, emoji, on ? [NSColor colorWithSRGBRed:1 green:0.62 blue:0.1 alpha:1] : NSColor.whiteColor);
@@ -556,6 +647,7 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 			if (on) steam(cx - 0.9 * fit, top + 20 * fit, fit);
 		}
 		link(kind, NSMakeRect(cx - sz.width / 2, top, sz.width, sz.height));
+		if (kind == WCLinkVPN) [links addObject:[links.lastObject arrayByAddingObject:vpnTip(d)]], [links removeObjectAtIndex:links.count - 2];
 	}
 	rule(106);
 
@@ -746,6 +838,9 @@ static void openLink(WCLink kind, NSString *url) {
 	case WCLinkAwake:
 		goSettingsAction(WCActionToggleAwake, 0, 0);
 		return;
+	case WCLinkVPN:
+		goSettingsAction(WCActionToggleVPN, 0, 0);
+		return;
 	case WCLinkVideo:
 		[ws openURL:[NSURL URLWithString:@"https://video.sala.company/"]];
 		return;
@@ -866,7 +961,8 @@ static void updateLinkWindows(void) {
 		WCLinkView *lv = (WCLinkView *)p.contentView;
 		lv.kind = [links[i][0] integerValue];
 		lv.url = [links[i] count] > 2 ? links[i][2] : nil;
-		lv.toolTip = lv.url ? @"Open the chart on TradingView"
+		lv.toolTip = lv.kind == WCLinkVPN ? lv.url
+		             : lv.url ? @"Open the chart on TradingView"
 		             : lv.kind == WCLinkAwake ? @"Keep the screen on, or let it sleep again"
 		             : lv.kind == WCLinkPrayer ? @"Open prayer times on rahmahinstitute.com" : nil;
 		p.contentView.needsDisplay = YES;

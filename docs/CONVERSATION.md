@@ -1,13 +1,26 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. The newest comes first: [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
+learned. The newest comes first: [a VPN switch](#december-2026-a-vpn-switch), [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
 [the missing drive](#december-2026-the-missing-drive-and-a-box-you-can-move), then
 [your PC in the info box](#december-2026-your-pc-in-the-info-box),
 [the coffee cup](#december-2026-the-coffee-cup) and
 [the Android version](#december-2026-the-android-version) of 23 December 2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: a VPN switch
+
+29 December 2026, on the Mac; after v1.24.2.
+
+- **Asked:** "I have ExpressVPN installed, is there a way to turn the VPN on or off from the info box? Give me 10 ways", then "Yes, build
+  it" to the first: a shield beside the coffee cup.
+- **ExpressVPN 14 has its own command-line tool,** `expressvpnctl`, inside the app. `connect` and `disconnect` switch it, and
+  `monitor connectionstate` reports each change, so the shield is right even when the VPN is switched in ExpressVPN.
+- **Colour and a badge.** The shield is grey, amber with dots or green with a tick, so it doesn't depend on colour alone. The
+  plain emoji is red, which looked like a warning while off.
+- **The reporting tool ends with the app,** even after a crash: it runs under a small shell that waits on a pipe the app holds.
+- **Not tried yet:** a real connection. Tests use a stand-in for the tool, and only its state was read on the owner's Mac.
 
 ## December 2026: running out of pictures
 
