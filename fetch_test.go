@@ -156,6 +156,7 @@ func TestOfflinePick(t *testing.T) {
 		}
 		got = append(got, filepath.Base(s.Path))
 		cur = s
+		time.Sleep(20 * time.Millisecond) // Windows' clock moves in steps of up to 16 ms
 	}
 	// The favourite was never up, then the oldest: each comes round before any repeats.
 	if want := "Fav.png a.jpg b.jpg Fav.png a.jpg b.jpg"; strings.Join(got, " ") != want {
