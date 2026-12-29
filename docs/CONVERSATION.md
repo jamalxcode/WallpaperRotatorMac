@@ -19,7 +19,7 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
   were new on 8 December, 28 of 421 on the 28th. The app then said "No internet", which was wrong.
 - **Wider searches (1).** NASA has 87 topics instead of 34 and up to 30 pages of each instead of 4; DeviantArt more tags and
   2,500 results instead of 800; Commons also its "Quality images"; the museums and Openverse more subjects. In a trial, over half of
-  NASA's results and nine in ten of DeviantArt's were pictures the owner had never been shown.
+  NASA's results and nine in ten of DeviantArt's were pictures the app had no record of showing the owner.
 - **Better repeats (2).** With nothing new, the picture unseen for longest comes back, never one from the last hour. If that
   fails too, the ones on disk take turns.
 - **An honest message (3), and no needless failures (4).** Settings now tells "no internet" from "no new pictures". Any
@@ -30,12 +30,18 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 - **Moving the box on the Mac (8)** works as on Windows: a frame to drag, a corner or scrolling to resize, an Opacity slider, and Reset.
 - **Wildlife (11).** Commons turned away 38 of 53 trial searches as "too busy". Reading the agencies' categories still works
   then, so that's the second way in. Searches come back in random order, and pause for 3 minutes when Commons is busy.
+- **The release was started too soon.** v1.24.0 was tagged while GitHub's tests were still running, and the Windows ones then failed.
+  The release was cancelled before anything was published, and the tag moved to the fix. Wait for all three systems to pass before tagging,
+  as v1.24.1 did.
+- **Why that test failed:** it chose several pictures within a few milliseconds, and Windows' clock moves in steps of up to 16 ms, so
+  they got the same time. The app itself changes pictures at least a minute apart. Tests that order things by time need gaps.
 - **Not tried yet:** moving the box by hand in the running app (tests drove the real window code), and a day's mix of pictures.
 
 ## December 2026: prayer times
 
 28 and 29 December 2026, on Mac and Windows; released as v1.23.0, the city, country and flag as v1.23.1,
-the highlight on the current prayer as v1.23.2, and slimmer world clocks as v1.23.3.
+the highlight on the current prayer as v1.23.2, slimmer world clocks as v1.23.3, and a highlight
+that is always on as v1.24.1.
 
 - **Asked:** "What can we do to make the wallpaper changer more fun and useful? Give me 20 suggestions", then "do 14 [prayer times],
   add it to the info box, list out 10 format types first". The other 19 are in [the design ideas](DESIGN-IDEAS.md#twenty-ideas-28-december-2026).

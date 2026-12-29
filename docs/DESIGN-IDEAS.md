@@ -62,6 +62,8 @@ Still open:
 - **Prayer settings (M):** city, method, Hanafi Asr, and whether the row starts on for new users.
 - **More tests (M):** a third of the code runs in them on the Mac; clicks in the box aren't covered.
 - **Measure again (S):** how many pictures a day are new, after a week on the new version.
+- **Move the Mac's box by hand (S):** only tests have dragged it so far.
+- **A day's limit on the log too (S):** it names the pictures shown, and is only limited to 2 MB.
 
 ## Second Windows critique (26 December 2026)
 
@@ -81,7 +83,6 @@ Still open:
 - **Try the GPU bar under load (S):** compare it with Task Manager during a game or a video, and on a PC with an NVIDIA or Intel card.
 - **Say when an update was only just published (S):** for a minute or so after a release, GitHub's latest-release page can still
   name the old one, and the app says "You're up to date". Asking the API too, when the user checks by hand, might catch it.
-- **Let the pictures of 25 December back in (S):** the ones that failed to save that afternoon are still marked as seen.
 - **A slower default (S):** 4 minutes is up to 360 pictures a day; 15 would let each be noticed.
 - **Favourites (S–M)** and **a limit on one subject per hour (S–M):** see below; the log had runs of fox pictures.
 - **A box for the Smithsonian key (S):** the shared demo key ran out 17 times. A key works today, but only from config.json.
@@ -225,7 +226,7 @@ collector runs at half the usual heap growth; APOD no longer keeps whole web pag
 ### Stop wasting downloads — done in v1.7.0
 About a quarter of downloads were thrown away as repeats. The list of recently seen pictures held
 only 2,000 (about five days at one change a minute), so sources offered old pictures again. v1.7.0
-remembers 20,000 and fingerprints a small preview (DeviantArt, Commons, Smithsonian) before the full
+remembers 20,000 (since v1.24.0 only those of the last 24 hours) and fingerprints a small preview (DeviantArt, Commons, Smithsonian) before the full
 download. Commons was already filtered by size before downloading. v1.9.1 also runs Apple Vision's
 people check on the preview (it gives the same answer as the full picture, within a point or two) and
 drops NASA's wrong shapes using sizes from the search, which were 1,227 wasted lookups in two weeks.
@@ -267,14 +268,14 @@ library update can't break them silently.
 
 ## Info box
 
-- **Configurable (M):** choose the symbols (anything heat.sala.company tracks), the cities, the
-  position (centre or a corner), size and opacity.
+- **Configurable (M):** choose the symbols (anything heat.sala.company tracks) and the cities. Its position, size and
+  opacity can be set since v1.21.0 (Windows) and v1.24.0 (Mac).
 - **Smart placement (M):** put the box over the calmest part of each picture, so it never covers the
   subject. The app already analyses every picture, so a detail map is cheap.
 - **More cards (S–M each):** the next calendar event, sunrise and sunset, a heat.sala.company
   headline or a prediction-market figure.
-- **Prayer times — done in v1.23.0 to v1.23.2 (28 December 2026).** One row under the time and weather, the current prayer highlighted, with the
-  city, country and flag.
+- **Prayer times — done in v1.23.0 to v1.24.1 (28 and 29 December 2026).** One row under the time and weather, one prayer always highlighted, with
+  the city, country and flag.
   Still open: a place other than the time zone's city (Jeddah gets Riyadh's times), a choice of method and Hanafi Asr, the Hijri
   date, a countdown, the Android widget, and seeing the row on a real Windows PC.
 - **sala.company shortcuts (S–M):** choose which sites get an emoji (📺 video, 📻 radio, 📰 news, 🔥 heat,
@@ -313,7 +314,7 @@ library update can't break them silently.
 - **A different picture per display (M),** optionally from one theme.
 - **Screensaver slideshow (M):** today's favourites as a screensaver.
 - **Lock screen (M):** use the current picture there too, where macOS allows it.
-- **Global shortcuts (S):** for example ⌃⌥→ Next, ⌃⌥← Previous, ⌃⌥⌫ Never Show Again.
+- **A global shortcut for Never Show Again (S):** Next and Previous have theirs since v1.15.0.
 
 ## Sharing and control
 
@@ -324,11 +325,11 @@ library update can't break them silently.
 
 ## Housekeeping
 
-- **Picture-of-the-day history (M):** a calendar of what was shown each day. History is capped at
-  30 pictures today, so the cap would need raising.
+- **Picture-of-the-day history (M):** a calendar of what was shown each day. It would need a list of its
+  own, since history is kept for 24 hours only, at the owner's wish.
 - **Cleveland previews (S):** its smallest image is ~850 KB, so it gets no preview check; a resized
   IIIF URL, if it offers one, would fix that.
-- **Storage setting (S):** how many past pictures to keep, instead of the fixed 35.
+- **Storage setting (S):** how many past pictures to keep, instead of up to 35 from the last 24 hours.
 - **Split `settings_darwin.m` (M):** about 900 lines of hand-built window code; one file per tab would
   make changes safer.
 - **Notarisation:** needs a paid Apple Developer account; without it, new users see a Gatekeeper

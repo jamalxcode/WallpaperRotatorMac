@@ -269,8 +269,7 @@ the download link above.
 - **Checks before downloading.** NASA's search results usually give each picture's size, so wrong
   shapes are dropped without another request; when they don't, it reads the first few KB of the file
   first. Other sources give sizes in their search results.
-- **Judges a small preview first.** For
-  NASA, DeviantArt, Commons and the Smithsonian it fetches a 500 px preview (about 50 KB) and checks its
+- **Judges a small preview first.** For NASA, DeviantArt, Commons and the Smithsonian it fetches a 500 px preview (about 50 KB) and checks its
   shape, whether it repeats a recent picture (even re-uploaded under another name), and whether people
   fill the frame, all before downloading the full file.
 - **Light on memory.** Pictures are checked from small copies decoded by macOS, never at full size,
@@ -310,7 +309,6 @@ the download link above.
 
 **Square and portrait pictures** from the Met, the Art Institute and APOD (down to 3:4) aren't skipped:
 they're shown whole in the middle of the screen, on a soft, darkened, blurred copy of themselves.
-Ones turned away before this (v1.15.0) are let back in once, at the first start of v1.15.7.
 
 A GitHub workflow fetches one picture from each source every night, so a source that changed or
 broke shows up as a failed run.
@@ -427,8 +425,8 @@ Releases are signed with a key kept in the repository's secrets (`ANDROID_KEYSTO
 | `win32_windows.go` | Win32 and COM bindings (no cgo) |
 | `platform_windows.go` | Wallpaper per monitor, lock/display/energy-saver/metered-network monitor, Run-key start at sign-in |
 | `ui_windows.go` / `settings_windows.go` / `theme_windows.go` | UI thread and alerts / the window / light, dark and high-contrast theming |
-| `infobox_look.go`, `infobox_move_windows.go` | The info box's place, size and opacity / the frame for moving it on Windows (the Mac's is in `infobox_darwin.m`) |
-| `infobox_stats_windows.go` | The info box's PC line: processor, memory, battery and drives |
+| `infobox_look.go` / `infobox_move_windows.go` | The info box's place, size and opacity / the frame for moving it on Windows (the Mac's is in `infobox_darwin.m`) |
+| `infobox_stats_windows.go` | The info box's PC line: processor, GPU, memory, battery and drives |
 | `infobox_windows.go`, `infobox_render_windows.go`, `draw_windows.go` | Info box window and click areas / its layout / pure-Go drawing (outlines, blur, colour emoji) |
 | `flags_windows.go`, `assets/flags/` | Country flags as small pictures, since Windows' emoji font has none |
 | `shell_windows.go` | Restart after a crash, Start menu shortcut, tray icon visibility, Settings → Apps entry and uninstall |
@@ -446,7 +444,7 @@ To profile memory or CPU, start the app with `WR_PPROF=127.0.0.1:6060` set and u
 `go tool pprof http://127.0.0.1:6060/debug/pprof/heap` (off unless that variable is set).
 
 More notes: [docs/CONVERSATION.md](docs/CONVERSATION.md) covers the working sessions: November 2026
-(the Mac features) and December 2026 (the Windows version, new sources, the reviews, the Android version, prayer times), with the design
+(the Mac features) and December 2026 (the Windows version, new sources, the reviews, the Android version, prayer times, running out of pictures), with the design
 decisions and what was learned; [docs/DESIGN-IDEAS.md](docs/DESIGN-IDEAS.md) lists ideas not built yet.
 
 ## Known limitations
