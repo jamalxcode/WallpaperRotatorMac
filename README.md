@@ -196,8 +196,8 @@ fainter, and on the Mac **Reset** puts it back as it was. It shows:
   [Open-Meteo](https://open-meteo.com)), refreshed every 30 minutes. The clocks and date follow your
   region settings: 12- or 24-hour time (System Settings → General → Date & Time), the order of day,
   month and year, and °C or °F (General → Language & Region);
-- the day's [prayer times](#prayer-times) in one row, the current one on a softly blurred blue highlight, with the city, country
-  and flag they're for in small letters underneath;
+- the day's [prayer times](#prayer-times) in one row on a see-through green band, the current one on a softly blurred blue highlight,
+  with the city, country and flag they're for in small letters underneath;
 - New York, London, Singapore and Tokyo times, in a slim strip;
 - this month and next side by side on a dotted grid, with today highlighted;
 - the day's moves for BTC, XAUT, SPY, QQQ, DIA, XSD, AIQ and WTI crude oil from
@@ -225,7 +225,8 @@ fainter, and on the Mac **Reset** puts it back as it was. It shows:
 
 The panel is a light, mostly see-through shade with solid text, outlined in dark with a soft glow so it reads on bright pictures too. It sits below windows and
 desktop icons, and lets clicks through to the desktop except on its links: the time or world clocks
-open **Clock**, the weather opens **Weather**, the cup switches **Keep Screen On**, 📺, 📻, 🔥 and 📰 open their sites, and
+open **Clock**, the weather opens **Weather**, the prayer times open
+[rahmahinstitute.com](https://rahmahinstitute.com/prayer-times), the cup switches **Keep Screen On**, 📺, 📻, 🔥 and 📰 open their sites, and
 "heat.sala.company" opens the site. Like the
 pictures, it downloads nothing while the screen is locked, or on Low Power Mode or a phone hotspot
 unless you've turned that pause off.
@@ -233,7 +234,8 @@ unless you've turned that pause off.
 ### Prayer times
 Fajr, Dhuhr, Asr, Maghrib and Isha are in the info box on Mac and Windows. The highlight is on the prayer whose
 time it is now: each one stays on until the next begins, so Fajr lasts until Dhuhr and Isha until Fajr. The next prayer's
-time turns amber 15 minutes before it. To hide the row, untick the prayer times box in **Settings → General**.
+time turns amber 15 minutes before it. Click the row to open
+[rahmahinstitute.com/prayer-times](https://rahmahinstitute.com/prayer-times) in your browser. To hide it, untick the prayer times box in **Settings → General**.
 
 - **Where:** the app doesn't track your location. It uses the main city of your computer's time zone, the one named at the top of the
   box, so the times follow when the time zone changes. On Windows the country in your region settings counts too. Elsewhere in a

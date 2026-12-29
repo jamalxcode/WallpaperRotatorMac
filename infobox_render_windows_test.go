@@ -6,6 +6,7 @@ import (
 	"image/draw"
 	"image/png"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +53,7 @@ func savePNG(img *image.RGBA, p string) {
 	_ = png.Encode(f, bg)
 }
 
-// TestPrayerLineDrawn: the box grows by the prayer line, the current prayer is on blue,
+// TestPrayerLineDrawn: the box grows by the prayer line, which is tinted green and clickable, the current prayer is on blue,
 // and the click areas below move down with what they're over.
 func TestPrayerLineDrawn(t *testing.T) {
 	d := infoData{City: "KUWAIT", Updated: "08:50"}
@@ -64,6 +65,20 @@ func TestPrayerLineDrawn(t *testing.T) {
 	img, links := renderInfoBox(d, 1, now, nil)
 	if got := img.Bounds().Dy() - before.Bounds().Dy(); got != ibPrayerH {
 		t.Errorf("the box grew by %d", got)
+	}
+	at := slices.IndexFunc(links, func(l linkRect) bool { return l.kind == linkPrayer })
+	if at < 0 || slices.ContainsFunc(linksBefore, func(l linkRect) bool { return l.kind == linkPrayer }) {
+		t.Fatalf("the prayer row should be a click area only when it's on: %v, before %v", links, linksBefore)
+	}
+	row := links[at]
+	links = slices.Delete(slices.Clone(links), at, at+1)
+	for _, l := range links {
+		if l.x < row.x+row.w && row.x < l.x+l.w && l.y < row.y+row.h && row.y < l.y+l.h {
+			t.Errorf("the prayer row %v overlaps %v", row, l)
+		}
+	}
+	if p := img.RGBAAt(int(row.x)+12, int(row.y)+int(row.h)-8); int(p.G) < int(p.R)+25 || int(p.G) < int(p.B)+15 || p.A > 200 {
+		t.Errorf("the prayer row isn't a see-through green: %v", p)
 	}
 	last := len(links) - 1
 	if len(links) != len(linksBefore) || links[last].y != linksBefore[last].y+ibPrayerH || links[0] != linksBefore[0] {

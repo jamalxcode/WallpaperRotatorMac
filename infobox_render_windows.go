@@ -58,6 +58,7 @@ const (
 	linkNews
 	linkAwake   // the coffee cup: Keep Screen On
 	linkChart   // a row's mini chart: its TradingView page (url)
+	linkPrayer  // the prayer row: rahmahinstitute.com
 	linkTasks   // CPU, GPU and memory: Task Manager
 	linkBattery // power settings
 	linkDrive   // a drive: its folder (url)
@@ -211,6 +212,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	c.rule(106)
 	if down > 0 {
 		c.prayers(d.Prayers, d.PrayerPlace, d.PrayerFlag)
+		link(linkPrayer, ibPad, ibPrayerY+7, ibW-2*ibPad, ibPrayerH-14) // the green band
 		c.rule(106 + down)
 	}
 
@@ -316,6 +318,8 @@ func (c *canvas) rule(y float64) {
 // get a wide dark shadow, on top of the usual outline, so they read on any picture.
 func (c *canvas) prayers(list []infoPrayer, place, flag string) {
 	const y, gap = ibPrayerY + 13, 7.0
+	// a see-through green band behind the whole row
+	c.fillRoundRect(c.base, ibPad-8, ibPrayerY+3, ibW-2*ibPad+16, ibPrayerH-6, 8, rgba(0.16, 0.70, 0.38, 0.30))
 	colW := (ibW - 2*ibPad) / float64(len(list))
 	for i, p := range list {
 		na, ta := st(18, wRegular, ibSecondary, 0.3), st(18, wSemibold, ibPrimary, 0.3)

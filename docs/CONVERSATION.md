@@ -64,6 +64,9 @@ that is always on as v1.24.1.
   its place comes from `statsTop()`.
 - **"Make the world clock slimmer vertically, reduce it by 30%"** (29 December, v1.23.3). Its strip went from 99 units to 69 by
   taking out empty space; the text kept its size, and the box is that much shorter.
+- **"Highlight the prayer time line with a greenish background tint (transparent), also if clicked, go to web page
+  rahmahinstitute.com/prayer-times"** (29 December, after v1.24.1). A 30% green band runs behind the row and its place, and all of it
+  is one click area.
 - **An old picture nearly passed for the new one.** A download into a folder that already had files failed, and left the previous
   Windows picture there. Use a new folder for each run.
 - **Seen since:** the row and its corrected highlight on the owner's Mac, in screenshots of v1.23.1 and v1.23.2. **Not seen yet:** either on a

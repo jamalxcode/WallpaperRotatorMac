@@ -25,7 +25,7 @@ static const CGFloat kScaleRefW = 828;
 static const CGFloat kScreenShare = 0.44, kPanelAlpha = 0.22;
 
 // Parts of the box that open something when clicked.
-typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCLinkVideo, WCLinkRadio, WCLinkNews, WCLinkChart, WCLinkAwake };
+typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCLinkVideo, WCLinkRadio, WCLinkNews, WCLinkChart, WCLinkAwake, WCLinkPrayer };
 
 @interface WCInfoView : NSView
 @property(copy) NSDictionary *data;
@@ -271,6 +271,9 @@ static void drawPrayers(NSArray *list, NSString *place) {
 	shade.shadowColor = [NSColor colorWithWhite:0 alpha:1];
 	shade.shadowOffset = NSMakeSize(0, -2);
 	shade.shadowBlurRadius = 14;
+	// a see-through green band behind the whole row
+	[[NSColor colorWithSRGBRed:0.16 green:0.70 blue:0.38 alpha:0.30] setFill];
+	[[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(kPad - 8, kPrayerY + 3, kW - 2 * kPad + 16, kPrayerH - 6) xRadius:8 yRadius:8] fill];
 	CGFloat colW = (kW - 2 * kPad) / list.count, y = kPrayerY + 13;
 	for (NSUInteger i = 0; i < list.count; i++) {
 		NSDictionary *p = list[i];
@@ -561,6 +564,7 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	NSArray *today = prayers(d);
 	if (today) {
 		drawPrayers(today, [NSString stringWithFormat:@"%@  %@", str(d, @"prayerPlace"), str(d, @"prayerFlag")]);
+		link(WCLinkPrayer, NSMakeRect(kPad, kPrayerY + 7, kW - 2 * kPad, kPrayerH - 14)); // the green band
 		down = kPrayerH;
 		NSAffineTransform *move = [NSAffineTransform transform];
 		[move translateXBy:0 yBy:down];
@@ -751,6 +755,9 @@ static void openLink(WCLink kind, NSString *url) {
 	case WCLinkNews:
 		[ws openURL:[NSURL URLWithString:@"https://news.sala.company/"]];
 		return;
+	case WCLinkPrayer:
+		[ws openURL:[NSURL URLWithString:@"https://rahmahinstitute.com/prayer-times"]];
+		return;
 	case WCLinkHeat:
 		[ws openURL:[NSURL URLWithString:@"https://heat.sala.company/"]];
 		return;
@@ -860,7 +867,8 @@ static void updateLinkWindows(void) {
 		lv.kind = [links[i][0] integerValue];
 		lv.url = [links[i] count] > 2 ? links[i][2] : nil;
 		lv.toolTip = lv.url ? @"Open the chart on TradingView"
-		             : lv.kind == WCLinkAwake ? @"Keep the screen on, or let it sleep again" : nil;
+		             : lv.kind == WCLinkAwake ? @"Keep the screen on, or let it sleep again"
+		             : lv.kind == WCLinkPrayer ? @"Open prayer times on rahmahinstitute.com" : nil;
 		p.contentView.needsDisplay = YES;
 		[p orderFront:nil];
 	}

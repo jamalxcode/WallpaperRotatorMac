@@ -275,7 +275,7 @@ library update can't break them silently.
 - **More cards (S–M each):** the next calendar event, sunrise and sunset, a heat.sala.company
   headline or a prediction-market figure.
 - **Prayer times — done in v1.23.0 to v1.24.1 (28 and 29 December 2026).** One row under the time and weather, one prayer always highlighted, with
-  the city, country and flag.
+  the city, country and flag. After that came a green band behind the row, which opens rahmahinstitute.com when clicked.
   Still open: a place other than the time zone's city (Jeddah gets Riyadh's times), a choice of method and Hanafi Asr, the Hijri
   date, a countdown, the Android widget, and seeing the row on a real Windows PC.
 - **sala.company shortcuts (S–M):** choose which sites get an emoji (📺 video, 📻 radio, 📰 news, 🔥 heat,
