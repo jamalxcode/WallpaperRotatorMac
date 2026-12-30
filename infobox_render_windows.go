@@ -12,13 +12,13 @@ import (
 )
 
 // renderInfoBox draws the info box like the macOS one (infobox_darwin.m). The
-// layout is in the same design units (740 × 664: the Mac's 606 plus the PC line) and scaled by s to pixels.
+// layout is in the same design units (740 × 691: the Mac's 633 plus the PC line) and scaled by s to pixels.
 // brightness(x, y, w, h) gives how bright the wallpaper is behind a part of the
 // box (design units), 0..1, or -1 if unknown.
 
 const (
-	ibW, ibH, ibPad = 740.0, 606.0 + ibStatsH, 28.0
-	ibRows          = 10
+	ibW, ibH, ibPad = 740.0, 633.0 + ibStatsH, 28.0
+	ibRows          = 11
 	ibRowY          = 226.0
 	ibRowPitch      = 27.0
 	ibStatsRule     = ibRowY + ibRows*ibRowPitch + 14

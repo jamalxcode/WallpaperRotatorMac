@@ -200,15 +200,15 @@ fainter, and on the Mac **Reset** puts it back as it was. It shows:
   with the city, country and flag they're for in small letters underneath;
 - New York, London, Singapore and Tokyo times, in a slim strip;
 - this month and next side by side on a dotted grid, with today highlighted;
-- the day's moves for BTC, XAUT, SPY, QQQ, DIA, XSD, AIQ and WTI crude oil from
+- the day's moves for BTC, ZEC, XAUT, SPY, QQQ, DIA, XSD, AIQ and WTI crude oil from
   [heat.sala.company](https://heat.sala.company), refreshed every 10 minutes, plus the US and euro area
   10-year government bond yields from its [rates page](https://heat.sala.company/rates/) (US Treasury
   and ECB figures, daily; the move is shown in basis points). Rows alternate dark and light so each
   ticker is easy to follow to its price, and a line says whether the US market is open.
-  Each row has a tiny chart: the last 24 hours for BTC and XAUT, the latest session for the funds and
+  Each row has a tiny chart: the last 24 hours for BTC, ZEC and XAUT, the latest session for the funds and
   oil (from Yahoo Finance's public chart data, since heat keeps daily closes only), and the last month
   for the yields. Click a tiny chart to open that asset's full chart on [TradingView](https://www.tradingview.com)
-  (BTC → Bitstamp BTCUSD, XAUT → OKX XAUTUSDT, the funds on their exchanges, yields on TVC, WTI as TVC USOIL);
+  (BTC → Bitstamp BTCUSD, ZEC → Coinbase ZECUSD, XAUT → OKX XAUTUSDT, the funds on their exchanges, yields on TVC, WTI as TVC USOIL);
 - a coffee cup beside the time that keeps the screen on, like the Caffeine app: click it to switch
   **Keep Screen On**. It's full and steaming with an amber glow while on, and empty while off;
 - on a Mac or PC with [ExpressVPN](https://www.expressvpn.com) installed, a shield before the cup that turns the VPN on and off. It's grey

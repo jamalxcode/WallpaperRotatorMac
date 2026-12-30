@@ -62,7 +62,7 @@ func TestPickMarkets(t *testing.T) {
 		Chg    *float64 `json:"price_change_percentage_24h_in_currency"`
 	}{"btc", &p, &c})
 	got, ok := pickMarkets(map[string]*heatFile{"data.json": f})
-	if ok != 1 || !got[0].OK || got[0].Price != "59,391" || got[1].OK || got[2].Sym != "SPY" {
+	if ok != 1 || !got[0].OK || got[0].Price != "59,391" || got[1].OK || got[1].Sym != "ZEC" || got[3].Sym != "SPY" {
 		t.Fatalf("got %+v (%d ok)", got, ok)
 	}
 }

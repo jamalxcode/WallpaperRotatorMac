@@ -13,11 +13,11 @@ extern void goInfoBoxMoved(double x, double y, double size);
 extern void goSettingsAction(int action, int index, int value);
 
 // Everything is drawn in this design size and scaled to the window.
-static const CGFloat kW = 740, kH = 606, kPad = 28;
+static const CGFloat kW = 740, kH = 633, kPad = 28;
 // The prayer line, under the time and weather; everything below it moves down by this much.
 static const CGFloat kPrayerY = 106, kPrayerH = 64;
 // Market rows: how many, their spacing, and where the footer starts below them.
-static const NSUInteger kRows = 10;
+static const NSUInteger kRows = 11;
 static const CGFloat kRowY = 226, kRowPitch = 27, kFootRule = kRowY + kRows * kRowPitch + 14;
 // Width the scale is worked out from (the box's first, wider design), so the narrower box is also smaller on screen.
 static const CGFloat kScaleRefW = 828;

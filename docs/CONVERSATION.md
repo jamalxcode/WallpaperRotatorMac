@@ -1,13 +1,23 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. The newest comes first: [a VPN switch](#december-2026-a-vpn-switch), [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
+learned. The newest comes first: [ZEC in the markets](#december-2026-zec-in-the-markets), [a VPN switch](#december-2026-a-vpn-switch), [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
 [the missing drive](#december-2026-the-missing-drive-and-a-box-you-can-move), then
 [your PC in the info box](#december-2026-your-pc-in-the-info-box),
 [the coffee cup](#december-2026-the-coffee-cup) and
 [the Android version](#december-2026-the-android-version) of 23 December 2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: ZEC in the markets
+
+30 December 2026, on Mac, Windows and Android; after v1.26.0.
+
+- **Asked:** "Add ZEC right after BTC". heat.sala.company already had it, and the day's line comes from Yahoo like the others'. Its
+  mini chart opens Coinbase's ZECUSD on TradingView.
+- **The box is one row (27 units) taller** on Mac and Windows. On Android the rows share the widget's height, so each is a little lower.
+- **Found on the way:** clicking the US10Y and EU10Y mini charts did nothing, because their TradingView link was never filled in
+  when their line came with the yield. Now they open too.
 
 ## December 2026: a VPN switch
 

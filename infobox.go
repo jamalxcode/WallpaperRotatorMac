@@ -28,6 +28,7 @@ const heatURL = "https://heat.sala.company/"
 // day's line (heat has daily closes only); yields draw their last month instead.
 var infoSymbols = []struct{ Sym, File, Yahoo, Rate string }{
 	{"BTC", "data.json", "BTC-USD", ""},
+	{"ZEC", "data.json", "ZEC-USD", ""},
 	{"XAUT", "data.json", "XAUT-USD", ""},
 	{"SPY", "etfs.json", "SPY", ""},
 	{"QQQ", "etfs.json", "QQQ", ""},
@@ -42,6 +43,7 @@ var infoSymbols = []struct{ Sym, File, Yahoo, Rate string }{
 // tradingViewSymbols: each row's chart on TradingView, opened when its mini chart is clicked.
 var tradingViewSymbols = map[string]string{
 	"BTC":   "BITSTAMP:BTCUSD",
+	"ZEC":   "COINBASE:ZECUSD",
 	"XAUT":  "OKX:XAUTUSDT",
 	"SPY":   "AMEX:SPY",
 	"QQQ":   "NASDAQ:QQQ",
@@ -366,6 +368,7 @@ func (b *infoBox) refreshPrices() bool {
 		}
 	}
 	for i := range markets {
+		markets[i].Chart = chartURL(markets[i].Sym)
 		if markets[i].Yield && len(markets[i].Spark) >= 2 {
 			continue // its line came with the yield
 		}
@@ -374,7 +377,6 @@ func (b *infoBox) refreshPrices() bool {
 		} else if i < len(b.data.Markets) {
 			markets[i].Spark = b.data.Markets[i].Spark // keep the last good line
 		}
-		markets[i].Chart = chartURL(markets[i].Sym)
 	}
 	b.data.Markets = markets
 	if built > 0 {
