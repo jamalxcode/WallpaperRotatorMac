@@ -62,12 +62,14 @@ const (
 	linkTasks   // CPU, GPU and memory: Task Manager
 	linkBattery // power settings
 	linkDrive   // a drive: its folder (url)
+	linkVPN     // the shield: ExpressVPN on or off
 )
 
 type linkRect struct {
 	kind       infoLink
 	x, y, w, h float64 // design units
 	url        string  // linkChart and linkDrive only
+	tip        string  // shown while pointing at it (linkVPN only)
 }
 
 var (
@@ -171,22 +173,28 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 		link(linkWeather, right-math.Max(tempW, rangeW), 24, math.Max(tempW, rangeW), 70)
 	}
 
-	// ---- coffee cup (Keep Screen On), TV, radio, heat and newspaper, centred between the time and the weather
+	// ---- VPN shield (with ExpressVPN), coffee cup (Keep Screen On), TV, radio, heat and newspaper, centred between the time and the weather
 	timeRight := ibPad + math.Max(timeW, dateW)
 	gapEnd := right
 	if weatherLeft > timeRight {
 		gapEnd = weatherLeft - 14 // a little air before the weather
 	}
 	gapMid := (timeRight + gapEnd) / 2
-	media := []struct {
+	type icon struct {
 		e string
 		k infoLink
-	}{{"☕", linkAwake}, {"📺", linkVideo}, {"📻", linkRadio}, {"🔥", linkHeat}, {"📰", linkNews}}
+	}
+	media := []icon{{"☕", linkAwake}, {"📺", linkVideo}, {"📻", linkRadio}, {"🔥", linkHeat}, {"📰", linkNews}}
+	smallest := 0.65
+	if d.VPN != "" { // ExpressVPN's shield comes first, where it's installed
+		media = append([]icon{{"🛡", linkVPN}}, media...)
+		smallest = 0.55
+	}
 	n := float64(len(media))
 	step := math.Max(56, math.Min(80, (gapEnd-timeRight-56)/(n-1)))
-	// Long city names leave less than five full-size emoji need: draw them smaller
+	// Long city names (or the shield) leave less than full-size emoji need: draw them smaller
 	// instead of over the text.
-	fit := math.Max(0.65, math.Min(1, (gapEnd-timeRight)/(56*n)))
+	fit := math.Max(smallest, math.Min(1, (gapEnd-timeRight)/(56*n)))
 	if fit < 1 {
 		step = 56 * fit
 	}
@@ -194,12 +202,18 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	for i, m := range media {
 		cx := gapMid + (float64(i)-(n-1)/2)*step
 		style := st(46*fit, wRegular, ibPrimary, 0)
+		if m.k == linkVPN {
+			ew := c.shield(m.e, cx, top, style, d.VPN)
+			link(m.k, cx-ew/2, top, ew, 52*fit)
+			links[len(links)-1].tip = vpnTip(d.VPN, d.VPNPlace)
+			continue
+		}
 		glow := white(1, 1)
 		if m.k == linkAwake {
 			if d.Awake {
 				glow = color.RGBA{255, 158, 26, 255}
 			} else {
-				style.empty = true
+				style.recolour = emptyCup
 			}
 		}
 		c.aura(m.e, cx, top, style, glow)
@@ -426,6 +440,40 @@ func (c *canvas) aura(e string, cx, top float64, st textStyle, col color.RGBA) {
 	m := blur(dilate(g.mask, 5*c.s), 4.5*c.s)
 	paintMaskAt(c.base, m, b.Dx(), b.Dy(), at, col)
 	putFloats(m)
+}
+
+// shield draws the VPN shield: grey with a white glow while off, amber with three dots
+// while it's changing, green with a tick while on. Returns its width.
+func (c *canvas) shield(e string, cx, top float64, style textStyle, state string) float64 {
+	tint, glow := white(1, 1), white(1, 1)
+	switch state {
+	case "on":
+		tint, glow = rgba(0.45, 1, 0.62, 1), rgba(0.13, 0.70, 0.34, 1)
+	case "connecting", "disconnecting":
+		tint, glow = rgba(1, 0.80, 0.40, 1), rgba(0.95, 0.60, 0.10, 1)
+	}
+	style.recolour = tinted(tint)
+	c.aura(e, cx, top, style, glow)
+	w := c.text(e, cx, top, 0, style)
+	if state == "off" {
+		return w
+	}
+	// the badge at its lower right, u = 1 at full size
+	u := style.size / 46
+	x, y, r := cx+14*u, top+39*u, 10*u
+	disc := func(x, y, r float64, col color.RGBA) {
+		fillPolys(c.fills, [][]pt{c.circle(x*c.s, y*c.s, r*c.s)}, image.NewUniform(col))
+	}
+	disc(x, y, r+0.75*u, white(1, 1))
+	disc(x, y, r-0.75*u, glow)
+	if state == "on" {
+		c.polyline(c.fills, []pt{{x - 4.6*u, y + 0.2*u}, {x - 1.4*u, y + 3.6*u}, {x + 4.8*u, y - 3.6*u}}, 2.6*u, white(1, 1))
+	} else {
+		for i := -1.0; i <= 1; i++ {
+			disc(x+5*i*u, y, 1.6*u, white(1, 1))
+		}
+	}
+	return w
 }
 
 // steam draws three wisps rising from the coffee, fading out at the top. x is the

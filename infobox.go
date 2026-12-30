@@ -99,7 +99,7 @@ type infoData struct {
 	File        string       `json:"pictureFile,omitempty"` // the wallpaper's file, to judge how bright it is behind the picture line
 	Updated     string       `json:"updated"`
 	Awake       bool         `json:"awake,omitempty"`       // Keep Screen On, shown by the coffee cup (Mac and Windows)
-	VPN         string       `json:"vpn,omitempty"`         // ExpressVPN: on, off, connecting or disconnecting; empty = no shield (Mac)
+	VPN         string       `json:"vpn,omitempty"`         // ExpressVPN: on, off, connecting or disconnecting; empty = no shield (Mac and Windows)
 	VPNPlace    string       `json:"vpnPlace,omitempty"`    // where it's connected to
 	Prayers     []infoPrayer `json:"prayers,omitempty"`     // the prayer line; empty = not shown
 	PrayerPlace string       `json:"prayerPlace,omitempty"` // the city and country they're for
@@ -120,7 +120,7 @@ var infoPrayers func(now time.Time) []infoPrayer
 // infoPrayerPlace names the place they're for.
 var infoPrayerPlace func() (name, flag string)
 
-// infoVPN follows the VPN for the box until stop is closed (vpn_darwin.go; Mac only).
+// infoVPN follows the VPN for the box until stop is closed (vpn.go; Mac and Windows).
 var infoVPN func(stop chan struct{}, show func(state, place string))
 
 type infoBox struct {

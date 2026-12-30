@@ -106,14 +106,6 @@ func TestWatchVPN(t *testing.T) {
 	}
 }
 
-func TestVPNPlace(t *testing.T) {
-	for in, want := range map[string]string{"turkey": "Turkey", "switzerland-2": "Switzerland 2", "smart": "Smart Location", "": ""} {
-		if got := vpnPlace(in); got != want {
-			t.Errorf("%q: %q, want %q", in, got, want)
-		}
-	}
-}
-
 // alive waits a moment for a process to end.
 func alive(pid string) bool {
 	for i := 0; i < 40; i++ {

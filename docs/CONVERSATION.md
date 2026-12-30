@@ -21,6 +21,9 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
   plain emoji is red, which looked like a warning while off.
 - **The reporting tool ends with the app,** even after a crash: it runs under a small shell that waits on a pipe the app holds.
 - **Not tried yet:** a real connection. Tests use a stand-in for the tool, and only its state was read on the owner's Mac.
+- **Windows, 30 December:** "add the same button for vpn as done in the mac version". ExpressVPN for Windows has the same
+  tool, so `vpn.go` is now shared. There the reporting tool ends with the app through a Windows job, and the shield's click
+  area got a tooltip, the first in the Windows box. The owner clicked it and it works with the real ExpressVPN.
 
 ## December 2026: running out of pictures
 

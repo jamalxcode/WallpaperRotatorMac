@@ -370,13 +370,14 @@ func (c *canvas) dotted(dst draw.Image, x0, y0, x1, y1, on, off float64, col col
 // ---- text
 
 type textStyle struct {
-	size   float64 // points (design units)
-	w      weight
-	col    color.RGBA
-	kern   float64 // extra space after each character, design units
-	plain  bool    // no outline or glow (text on the solid tab)
-	empty  bool    // the coffee cup without its coffee
-	target *image.RGBA
+	size  float64 // points (design units)
+	w     weight
+	col   color.RGBA
+	kern  float64 // extra space after each character, design units
+	plain bool    // no outline or glow (text on the solid tab)
+	// recolour changes an emoji's own colours: the cup without its coffee, the VPN shield
+	recolour func(*image.RGBA) *image.RGBA
+	target   *image.RGBA
 }
 
 // measure returns the width of s in design units.
@@ -458,7 +459,7 @@ func (c *canvas) drawRun(s string, left, top, maxW float64, st textStyle) {
 			continue
 		}
 		if isEmoji(r) {
-			adv := c.drawEmoji(r, float64(dot.X)/64, baseline, px, fill, !st.plain, st.empty)
+			adv := c.drawEmoji(r, float64(dot.X)/64, baseline, px, fill, !st.plain, st.recolour)
 			dot.X += fixed.Int26_6(adv * 64)
 		} else {
 			if prev >= 0 {
@@ -545,7 +546,7 @@ func emojiAdvance(r rune, px float64) float64 {
 
 // drawEmoji draws one emoji with its colour layers at (x, baseline) in pixels.
 // Returns its advance in pixels.
-func (c *canvas) drawEmoji(r rune, x, baseline, px float64, dst *image.RGBA, outlined, empty bool) float64 {
+func (c *canvas) drawEmoji(r rune, x, baseline, px float64, dst *image.RGBA, outlined bool, recolour func(*image.RGBA) *image.RGBA) float64 {
 	g := emojiGlyphFor(r, px)
 	if g == nil {
 		return px
@@ -553,8 +554,8 @@ func (c *canvas) drawEmoji(r rune, x, baseline, px float64, dst *image.RGBA, out
 	at := image.Pt(int(math.Floor(x)), int(math.Floor(baseline))).Add(g.off)
 	rect := g.col.Bounds().Add(at)
 	col := g.col
-	if empty {
-		col = emptyCup(g.col)
+	if recolour != nil {
+		col = recolour(g.col)
 	}
 	draw.Draw(dst, rect, col, image.Point{}, draw.Over)
 	if outlined {
@@ -609,6 +610,19 @@ func emptyCup(src *image.RGBA) *image.RGBA {
 		}
 	})
 	return out
+}
+
+// tinted draws an emoji in shades of one colour, keeping its light and shadow.
+func tinted(tint color.RGBA) func(*image.RGBA) *image.RGBA {
+	return func(src *image.RGBA) *image.RGBA {
+		out := image.NewRGBA(src.Rect)
+		for i := 0; i+3 < len(src.Pix); i += 4 {
+			p, o := src.Pix[i:i+4], out.Pix[i:i+4]
+			light := 0.30*float64(p[0]) + 0.59*float64(p[1]) + 0.11*float64(p[2]) // never more than the alpha, as the colours are premultiplied
+			o[0], o[1], o[2], o[3] = uint8(light*float64(tint.R)/255), uint8(light*float64(tint.G)/255), uint8(light*float64(tint.B)/255), p[3]
+		}
+		return out
+	}
 }
 
 // renderEmojiInto draws an emoji's colour layers into dst (and its shape into
