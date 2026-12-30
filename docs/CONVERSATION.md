@@ -11,7 +11,7 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 
 ## December 2026: a VPN switch
 
-29 December 2026, on the Mac; released as v1.25.0.
+29 December 2026, on the Mac; released as v1.25.0. Windows followed a day later in v1.26.0.
 
 - **Asked:** "I have ExpressVPN installed, is there a way to turn the VPN on or off from the info box? Give me 10 ways", then "Yes, build
   it" to the first: a shield beside the coffee cup.
@@ -21,7 +21,7 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
   plain emoji is red, which looked like a warning while off.
 - **The reporting tool ends with the app,** even after a crash: it runs under a small shell that waits on a pipe the app holds.
 - **Not tried yet:** a real connection. Tests use a stand-in for the tool, and only its state was read on the owner's Mac.
-- **Windows, 30 December:** "add the same button for vpn as done in the mac version". ExpressVPN for Windows has the same
+- **Windows, 30 December (v1.26.0):** "add the same button for vpn as done in the mac version". ExpressVPN for Windows has the same
   tool, so `vpn.go` is now shared. There the reporting tool ends with the app through a Windows job, and the shield's click
   area got a tooltip, the first in the Windows box. The owner clicked it and it works with the real ExpressVPN.
 
