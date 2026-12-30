@@ -11,7 +11,7 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 
 ## December 2026: ZEC in the markets
 
-30 December 2026, on Mac, Windows and Android; after v1.26.0.
+30 December 2026, on Mac, Windows and Android; released as v1.26.1.
 
 - **Asked:** "Add ZEC right after BTC". heat.sala.company already had it, and the day's line comes from Yahoo like the others'. Its
   mini chart opens Coinbase's ZECUSD on TradingView.
