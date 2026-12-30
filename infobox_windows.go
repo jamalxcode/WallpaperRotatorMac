@@ -341,8 +341,10 @@ func (b *infoBoxWindow) show(img *image.RGBA, links []linkRect, rect RECT, s flo
 		lw.kind, lw.url = l.kind, l.url
 		r := RECT{rect.Left + int32(l.x*s), rect.Top + int32(l.y*s), rect.Left + int32((l.x+l.w)*s), rect.Top + int32((l.y+l.h)*s)}
 		lw.place(r, int32(10*s))
+		lw.setTip(l.tip)
 	}
 	for i := len(links); i < len(b.linkWins); i++ {
+		b.linkWins[i].setTip("")
 		showWindow(b.linkWins[i].hwnd, SW_HIDE)
 	}
 }
@@ -523,6 +525,7 @@ type linkWindow struct {
 	hwnd           windows.HWND
 	kind           infoLink
 	url            string // linkChart: the TradingView page; linkDrive: the drive
+	tip            string // what pointing at it says, if anything
 	hover, pressed bool
 	tracking       bool
 	shape          [3]int32 // width, height and corner radius of its region
@@ -555,6 +558,43 @@ func (l *linkWindow) place(r RECT, radius int32) {
 		return
 	}
 	l.shape = shape
+}
+
+// linkTips is the little window that shows a click area's tip.
+var linkTips windows.HWND
+
+// setTip sets what pointing at the area says ("" for nothing).
+func (l *linkWindow) setTip(s string) {
+	if s == l.tip {
+		return
+	}
+	const (
+		alwaysTip, noPrefix          = 0x01, 0x02          // TTS_
+		idIsHwnd, subclass           = 0x01, 0x10          // TTF_
+		addTool, delTool, updateText = 0x432, 0x433, 0x439 // TTM_…W
+	)
+	if !isWindow(linkTips) {
+		linkTips = createWindow(WS_EX_TOPMOST|WS_EX_NOACTIVATE, "tooltips_class32", "", WS_POPUP|alwaysTip|noPrefix, 0, 0, 0, 0, 0, 0)
+	}
+	ti := struct { // TOOLINFOW, without its last, reserved field
+		size, flags uint32
+		hwnd        windows.HWND
+		id          uintptr
+		rect        RECT
+		inst        uintptr
+		text        *uint16
+		param       uintptr
+	}{flags: idIsHwnd | subclass, hwnd: l.hwnd, id: uintptr(l.hwnd), text: u16(s)}
+	ti.size = uint32(unsafe.Sizeof(ti))
+	msg := uint32(updateText)
+	switch {
+	case s == "":
+		msg = delTool
+	case l.tip == "":
+		msg = addTool
+	}
+	sendMessage(linkTips, msg, 0, uintptr(unsafe.Pointer(&ti)))
+	l.tip = s
 }
 
 // reown makes the desktop h's owner again if it isn't (see ownByDesktop).
@@ -636,6 +676,10 @@ func openInfoLink(k infoLink, target string) {
 	case linkAwake:
 		if a := theApp; a != nil {
 			a.ToggleKeepAwake()
+		}
+	case linkVPN:
+		if a := theApp; a != nil {
+			a.ToggleVPN()
 		}
 	case linkVideo:
 		openURL("https://video.sala.company/")
