@@ -11,7 +11,7 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 
 ## December 2026: a reader button
 
-31 December 2026, on Mac, Windows and Android; after v1.26.1.
+31 December 2026, on Mac, Windows and Android; released as v1.26.2.
 
 - **Asked:** "Add https://reader.sala.company/ between heat.sala and news.sala". It's 📖, between 🔥 and 📰, with the same glow.
 - **Six emoji, or seven with the VPN shield,** share the space between the time and the weather, so they're drawn a little smaller.
