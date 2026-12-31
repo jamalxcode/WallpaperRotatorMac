@@ -25,7 +25,26 @@ func TestRenderInfoBox(t *testing.T) {
 	d.PrayerPlace, d.PrayerFlag = "Kuwait", "🇰🇼"
 	d.Prayers = []infoPrayer{{Name: "Fajr", Time: "5:15"}, {Name: "Dhuhr", Time: "11:46"}, {Name: "Asr", Time: "2:41", Now: true},
 		{Name: "Maghrib", Time: "4:57"}, {Name: "Isha", Time: "6:20"}}
-	img, links := renderInfoBox(d, 1.25, time.Date(2026, 12, 2, 9, 41, 0, 0, time.Local), func(x, y, w, h float64) float64 { return 0.2 })
+	// Over a busy made-up wallpaper of bright and dark tiles, so the picture shows the blur.
+	tiles := image.NewRGBA(image.Rect(0, 0, 512, 320))
+	for y := 0; y < 320; y++ {
+		for x := 0; x < 512; x++ {
+			c := color.RGBA{uint8(60 + x/4), uint8(150 - y/4), 90, 255}
+			if (x/12+y/12)%2 == 0 {
+				c = color.RGBA{230, 225, 215, 255}
+			}
+			tiles.SetRGBA(x, y, c)
+		}
+	}
+	renderMu.Lock()
+	img, links := renderInfoBoxLocked(d, 1.25, time.Date(2026, 12, 2, 9, 41, 0, 0, time.Local), func(x, y, w, h float64) float64 { return 0.2 },
+		func(w, h int) *image.RGBA {
+			return screenPart(cloudy(tiles), image.Pt(1920, 1200), image.Rect(500, 100, 500+w, 100+h), w, h)
+		})
+	renderMu.Unlock()
+	if a := img.RGBAAt(462, 700).A; a != 255 { // an empty spot: the blurred wallpaper covers the real one
+		t.Errorf("the panel's alpha is %d, want 255", a)
+	}
 	if img.Bounds().Dx() != 925 || len(links) < 5 {
 		t.Fatalf("size %v, %d links", img.Bounds(), len(links))
 	}

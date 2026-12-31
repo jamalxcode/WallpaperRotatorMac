@@ -11,7 +11,7 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 
 ## December 2026: a cloudy box
 
-31 December 2026, on Mac and Windows; after v1.26.2.
+31 December 2026, on Mac and Windows; released as v1.26.3.
 
 - **Asked:** "Give the info box a slight cloudy background similar to the battery widget to allow the content to be more readable".
 - **The box draws the blur itself,** from a small copy of the wallpaper, instead of using the system's frosted material. That keeps
