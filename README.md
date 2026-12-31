@@ -218,7 +218,7 @@ fainter, and on the Mac **Reset** puts it back as it was. It shows:
 - a large 📺, 📻, 🔥, 📖 and 📰 linking to [video.sala.company](https://video.sala.company/),
   [radio.sala.company](https://radio.sala.company/), [heat.sala.company](https://heat.sala.company/),
   [reader.sala.company](https://reader.sala.company/) and [news.sala.company](https://news.sala.company/),
-  each with a soft white glow so they read as buttons;
+  each with a soft white glow so they read as buttons, and a small black tag with its name when you point at it;
 - on Windows, a line about your PC: processor use, GPU use, memory, battery and free space on each drive
   ([details](#how-the-windows-version-differs));
 - the title and credit of the picture on your desktop (a picture its source calls only "Untitled" gets a line from its

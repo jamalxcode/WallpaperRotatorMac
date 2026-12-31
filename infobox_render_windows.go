@@ -69,7 +69,7 @@ type linkRect struct {
 	kind       infoLink
 	x, y, w, h float64 // design units
 	url        string  // linkChart and linkDrive only
-	tip        string  // shown while pointing at it (linkVPN only)
+	tip        string  // its name tag, shown while pointing at it
 }
 
 var (
@@ -190,13 +190,18 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, cloud func(w, h i
 	}
 	gapMid := (timeRight + gapEnd) / 2
 	type icon struct {
-		e string
-		k infoLink
+		e   string
+		k   infoLink
+		tag string
 	}
-	media := []icon{{"☕", linkAwake}, {"📺", linkVideo}, {"📻", linkRadio}, {"🔥", linkHeat}, {"📖", linkReader}, {"📰", linkNews}}
+	cup := "Keep screen on"
+	if d.Awake {
+		cup = "Let screen sleep"
+	}
+	media := []icon{{"☕", linkAwake, cup}, {"📺", linkVideo, "Video"}, {"📻", linkRadio, "Radio"}, {"🔥", linkHeat, "Markets"}, {"📖", linkReader, "Reader"}, {"📰", linkNews, "News"}}
 	smallest := 0.54
 	if d.VPN != "" { // ExpressVPN's shield comes first
-		media = append([]icon{{"🛡", linkVPN}}, media...)
+		media = append([]icon{{"🛡", linkVPN, vpnTip(d.VPN, d.VPNPlace)}}, media...)
 		smallest = 0.47
 	}
 	n := float64(len(media))
@@ -215,7 +220,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, cloud func(w, h i
 			ew := c.shield(m.e, cx, top, style, d.VPN)
 			ew = math.Min(ew, step-16)
 			link(m.k, cx-ew/2, top, ew, 52*fit)
-			links[len(links)-1].tip = vpnTip(d.VPN, d.VPNPlace)
+			links[len(links)-1].tip = m.tag
 			continue
 		}
 		glow := white(1, 1)
@@ -233,11 +238,13 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, cloud func(w, h i
 		}
 		ew = math.Min(ew, step-16) // link adds 8 a side: no overlap, so an icon's edge never opens its neighbour
 		link(m.k, cx-ew/2, top, ew, 52*fit)
+		links[len(links)-1].tip = m.tag
 	}
 	c.rule(106)
 	if down > 0 {
 		c.prayers(d.Prayers, d.PrayerPlace, d.PrayerFlag)
 		link(linkPrayer, ibPad, ibPrayerY+7, ibW-2*ibPad, ibPrayerH-14) // the green band
+		links[len(links)-1].tip = "Open prayer times"
 		c.rule(106 + down)
 	}
 
@@ -292,7 +299,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, cloud func(w, h i
 		}
 		c.spark(m.Spark, mx+70, y+2, 62, 18, col)
 		if m.Chart != "" && len(m.Spark) >= 2 { // clicking the mini chart opens it on TradingView
-			links = append(links, linkRect{kind: linkChart, x: mx + 66, y: y - 1, w: 70, h: 24, url: m.Chart})
+			links = append(links, linkRect{kind: linkChart, x: mx + 66, y: y - 1, w: 70, h: 24, url: m.Chart, tip: "Open the chart on TradingView"})
 		}
 		arrow, sign := "▼", "−"
 		if up {
@@ -328,6 +335,32 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, cloud func(w, h i
 		c.pictureLine(d.Picture, d.Credit, foot)
 	}
 	return c.compose(), links
+}
+
+// renderTag draws a name tag: white letters on a small black rounded patch, s pixels
+// per design unit.
+func renderTag(label string, s float64) *image.RGBA {
+	renderMu.Lock()
+	defer renderMu.Unlock()
+	defer freeDrawingBuffersLocked()
+	style := st(13, wMedium, ibPrimary, 0)
+	w, h := math.Ceil((&canvas{s: s}).measure(label, style))+20, 28.0
+	c := newCanvas(int(math.Ceil(w*s)), int(math.Ceil(h*s)), s)
+	c.fillRoundRect(c.base, 0, 0, w, h, 8, white(0.04, 1))
+	c.text(label, 10, 6, -1, style)
+	over(c.base, c.fills) // no outline: the patch is dark enough
+	return c.base
+}
+
+// tagRect is where a w × h tag goes: centred just above r, or below it at the top
+// of the display, and always whole.
+func tagRect(display, r RECT, w, h, gap int32) RECT {
+	x, y := (r.Left+r.Right-w)/2, r.Top-gap-h
+	if y < display.Top {
+		y = r.Bottom + gap
+	}
+	x = max(display.Left+gap, min(x, display.Right-w-gap))
+	return RECT{x, y, x + w, y + h}
 }
 
 // rule is a thin light line across the box with a soft dark edge.

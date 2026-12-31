@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           go run . --snapshot snapshots
-          INFOBOX_PNG="$PWD/snapshots/infobox.png" INFOBOX_AWAKE_PNG="$PWD/snapshots/infobox-awake.png" go test -count=1 -run 'TestRenderInfoBox$|TestCoffeeCup' .
+          INFOBOX_PNG="$PWD/snapshots/infobox.png" INFOBOX_AWAKE_PNG="$PWD/snapshots/infobox-awake.png" INFOBOX_TAG_PNG="$PWD/snapshots/infobox-tag.png" go test -count=1 -run 'TestRenderInfoBox$|TestCoffeeCup|TestNameTag' .
       - uses: actions/upload-artifact@v4
         if: always()
         with:

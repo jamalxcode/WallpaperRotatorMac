@@ -122,7 +122,7 @@ func startMovingInfoBox() {
 	m.reopen = settingsWin.visibleHandle() != 0
 	settingsWin.hide()
 	for _, l := range b.linkWins {
-		showWindow(l.hwnd, SW_HIDE)
+		l.hide()
 	}
 	m.paint()
 	showWindow(m.hwnd, SW_SHOW)

@@ -1,13 +1,23 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. The newest comes first: [a softer picture label](#december-2026-a-softer-picture-label), [a download offer](#december-2026-a-download-offer), [a cloudy box](#december-2026-a-cloudy-box), [a reader button](#december-2026-a-reader-button), [ZEC in the markets](#december-2026-zec-in-the-markets), [a VPN switch](#december-2026-a-vpn-switch), [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
+learned. The newest comes first: [name tags](#december-2026-name-tags), [a softer picture label](#december-2026-a-softer-picture-label), [a download offer](#december-2026-a-download-offer), [a cloudy box](#december-2026-a-cloudy-box), [a reader button](#december-2026-a-reader-button), [ZEC in the markets](#december-2026-zec-in-the-markets), [a VPN switch](#december-2026-a-vpn-switch), [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
 [the missing drive](#december-2026-the-missing-drive-and-a-box-you-can-move), then
 [your PC in the info box](#december-2026-your-pc-in-the-info-box),
 [the coffee cup](#december-2026-the-coffee-cup) and
 [the Android version](#december-2026-the-android-version) of 23 December 2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: name tags
+
+31 December 2026, on Mac and Windows; after v1.26.4.
+
+- **Asked:** "Add a text tag to the icons on the info box similar to examples", with pictures of small black tooltips.
+- **Pointing at an icon shows its name at once,** in a small black tag just above it: Keep screen on (or Let screen sleep), Video,
+  Radio, Markets, Reader, News, and what the VPN is doing on the shield. Mini charts and the prayer row have one too.
+- **The apps draw the tag themselves.** macOS shows its own tooltips late, and not for an app that isn't in front, which this one
+  never is; on Windows it now matches the Mac.
 
 ## December 2026: a softer picture label
 

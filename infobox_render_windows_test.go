@@ -60,6 +60,49 @@ func TestRenderInfoBox(t *testing.T) {
 	savePNG(img, os.Getenv("INFOBOX_PNG"))
 }
 
+// TestNameTag: every icon has a name tag, drawn as white letters on black and always whole on the display.
+func TestNameTag(t *testing.T) {
+	_, links := renderInfoBox(infoData{City: "KUWAIT", Temp: "21°C", VPN: "off", Awake: true}, 1, time.Now())
+	want := map[infoLink]string{linkVPN: "ExpressVPN is off. Click to connect", linkAwake: "Let screen sleep", linkVideo: "Video",
+		linkRadio: "Radio", linkHeat: "Markets", linkReader: "Reader", linkNews: "News"}
+	for _, l := range links {
+		if w, icon := want[l.kind]; icon && l.y < 100 {
+			if l.tip != w {
+				t.Errorf("tag %q, want %q", l.tip, w)
+			}
+			delete(want, l.kind)
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("no tag for %v", want)
+	}
+	img := renderTag("Keep screen on", 2)
+	savePNG(img, os.Getenv("INFOBOX_TAG_PNG"))
+	b := img.Bounds()
+	light := 0
+	for y := 0; y < b.Dy(); y++ {
+		for x := 0; x < b.Dx(); x++ {
+			if img.RGBAAt(x, y).G > 200 {
+				light++
+			}
+		}
+	}
+	if edge := img.RGBAAt(b.Dx()/2, 4); edge.A < 250 || edge.G > 30 || light < 200 || b.Dx() < 160 {
+		t.Errorf("%v, top %v, %d light pixels", b, edge, light)
+	}
+	screen := RECT{0, 0, 1000, 800}
+	for _, c := range []struct{ on, want RECT }{
+		{RECT{400, 300, 440, 340}, RECT{370, 270, 470, 298}}, // above, centred
+		{RECT{400, 10, 440, 50}, RECT{370, 52, 470, 80}},     // no room above
+		{RECT{0, 300, 40, 340}, RECT{2, 270, 102, 298}},      // kept on the display
+		{RECT{970, 300, 1000, 340}, RECT{898, 270, 998, 298}},
+	} {
+		if got := tagRect(screen, c.on, 100, 28, 2); got != c.want {
+			t.Errorf("tag for %v at %v, want %v", c.on, got, c.want)
+		}
+	}
+}
+
 func savePNG(img *image.RGBA, p string) {
 	if p == "" {
 		return

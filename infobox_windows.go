@@ -338,8 +338,7 @@ func (b *infoBoxWindow) show(img *image.RGBA, links []linkRect, rect RECT, s flo
 		lw.setTip(l.tip)
 	}
 	for i := len(links); i < len(b.linkWins); i++ {
-		b.linkWins[i].setTip("")
-		showWindow(b.linkWins[i].hwnd, SW_HIDE)
+		b.linkWins[i].hide()
 	}
 }
 
@@ -351,7 +350,7 @@ func (b *infoBoxWindow) hideAll() {
 		showWindow(b.statsHwnd, SW_HIDE)
 	}
 	for _, l := range b.linkWins {
-		showWindow(l.hwnd, SW_HIDE)
+		l.hide()
 	}
 }
 
@@ -532,41 +531,63 @@ func (l *linkWindow) place(r RECT, radius int32) {
 	l.shape = shape
 }
 
-// linkTips is the little window that shows a click area's tip.
-var linkTips windows.HWND
+// nameTag is the small black window that says what the click area under the
+// pointer is, just above it, like the Mac's. Used on the UI thread only.
+var nameTag struct {
+	hwnd windows.HWND
+	over *linkWindow // whose tag is showing or being drawn
+}
 
 // setTip sets what pointing at the area says ("" for nothing).
 func (l *linkWindow) setTip(s string) {
 	if s == l.tip {
 		return
 	}
-	const (
-		alwaysTip, noPrefix          = 0x01, 0x02          // TTS_
-		idIsHwnd, subclass           = 0x01, 0x10          // TTF_
-		addTool, delTool, updateText = 0x432, 0x433, 0x439 // TTM_…W
-	)
-	if !isWindow(linkTips) {
-		linkTips = createWindow(WS_EX_TOPMOST|WS_EX_NOACTIVATE, "tooltips_class32", "", WS_POPUP|alwaysTip|noPrefix, 0, 0, 0, 0, 0, 0)
-	}
-	ti := struct { // TOOLINFOW, without its last, reserved field
-		size, flags uint32
-		hwnd        windows.HWND
-		id          uintptr
-		rect        RECT
-		inst        uintptr
-		text        *uint16
-		param       uintptr
-	}{flags: idIsHwnd | subclass, hwnd: l.hwnd, id: uintptr(l.hwnd), text: u16(s)}
-	ti.size = uint32(unsafe.Sizeof(ti))
-	msg := uint32(updateText)
-	switch {
-	case s == "":
-		msg = delTool
-	case l.tip == "":
-		msg = addTool
-	}
-	sendMessage(linkTips, msg, 0, uintptr(unsafe.Pointer(&ti)))
 	l.tip = s
+	if nameTag.over == l { // it's being pointed at right now
+		l.showTag()
+	}
+}
+
+// showTag draws the area's name tag and puts it on screen, unless the pointer has left by then.
+func (l *linkWindow) showTag() {
+	if l.tip == "" {
+		l.hideTag()
+		return
+	}
+	nameTag.over = l
+	label := l.tip
+	go func() { // drawing may wait for the box's own redraw
+		_, s := placement()
+		s = max(s, float64(monitorDPI(primaryMonitor()))/96*0.9) // readable on a small box too
+		img := renderTag(label, s)
+		uiDo(func() {
+			if nameTag.over != l || l.tip != label {
+				return
+			}
+			if !isWindow(nameTag.hwnd) {
+				nameTag.hwnd = createWindow(WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE, infoClass, "", WS_POPUP, 0, 0, 0, 0, 0, 0)
+			}
+			var on RECT
+			pGetWindowRect.Call(uintptr(l.hwnd), uintptr(unsafe.Pointer(&on)))
+			r := tagRect(monitorInfo(primaryMonitor()).Monitor, on, int32(img.Bounds().Dx()), int32(img.Bounds().Dy()), int32(math.Round(2*s)))
+			updateLayered(nameTag.hwnd, img, true, r, 1)
+			showWindow(nameTag.hwnd, SW_SHOWNOACTIVATE)
+		})
+	}()
+}
+
+func (l *linkWindow) hideTag() {
+	if nameTag.over == l {
+		nameTag.over = nil
+		showWindow(nameTag.hwnd, SW_HIDE)
+	}
+}
+
+// hide takes the area off the screen, with its name tag.
+func (l *linkWindow) hide() {
+	l.hideTag()
+	showWindow(l.hwnd, SW_HIDE)
 }
 
 // reown makes the desktop h's owner again if it isn't (see ownByDesktop).
@@ -608,12 +629,14 @@ func linkProc(h windows.HWND, msg uint32, w, lp uintptr) uintptr {
 			pTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
 			l.tracking, l.hover = true, true
 			l.paint()
+			l.showTag()
 		}
 		return 0
 	case WM_MOUSELEAVE:
 		if l != nil {
 			l.tracking, l.hover, l.pressed = false, false, false
 			l.paint()
+			l.hideTag()
 		}
 		return 0
 	case WM_LBUTTONDOWN:

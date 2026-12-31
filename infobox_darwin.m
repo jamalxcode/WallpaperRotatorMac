@@ -31,7 +31,7 @@ typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCL
 
 @interface WCInfoView : NSView
 @property(copy) NSDictionary *data;
-// Click areas from the last draw, in design coordinates: @[ @(WCLink), NSValue(rect) ], plus the URL for a chart or the shield's tooltip.
+// Click areas from the last draw, in design coordinates: @[ @(WCLink), NSValue(rect) ], plus the URL for a chart or an icon's name tag.
 @property(copy) NSArray *links;
 @end
 
@@ -643,9 +643,10 @@ static BOOL drawCloud(NSBezierPath *panel, NSString *file, NSScreen *screen, NSR
 	// ---- Coffee cup (Keep Screen On), then large TV, radio, heat, book and newspaper, centred in the gap between the time and the weather:
 	// video.sala.company, radio.sala.company, heat.sala.company, reader.sala.company, news.sala.company
 	BOOL awake = [d[@"awake"] isKindOfClass:NSNumber.class] && [d[@"awake"] boolValue];
-	NSArray *media = @[ @[ @"☕", @(WCLinkAwake) ], @[ @"📺", @(WCLinkVideo) ], @[ @"📻", @(WCLinkRadio) ], @[ @"🔥", @(WCLinkHeat) ], @[ @"📖", @(WCLinkReader) ], @[ @"📰", @(WCLinkNews) ] ];
+	NSArray *media = @[ @[ @"☕", @(WCLinkAwake), awake ? @"Let screen sleep" : @"Keep screen on" ], @[ @"📺", @(WCLinkVideo), @"Video" ], @[ @"📻", @(WCLinkRadio), @"Radio" ],
+		@[ @"🔥", @(WCLinkHeat), @"Markets" ], @[ @"📖", @(WCLinkReader), @"Reader" ], @[ @"📰", @(WCLinkNews), @"News" ] ];
 	NSString *vpn = str(d, @"vpn"); // ExpressVPN's shield comes first
-	if (vpn.length) media = [@[ @[ @"🛡️", @(WCLinkVPN) ] ] arrayByAddingObjectsFromArray:media];
+	if (vpn.length) media = [@[ @[ @"🛡️", @(WCLinkVPN), vpnTip(d) ] ] arrayByAddingObjectsFromArray:media];
 	CGFloat timeRight = kPad + MAX(timeW, dateW);
 	CGFloat gapEnd = weatherLeft > timeRight ? weatherLeft - 14 : right; // a little air before the weather
 	CGFloat gapMid = (timeRight + gapEnd) / 2;
@@ -683,7 +684,7 @@ static BOOL drawCloud(NSBezierPath *panel, NSString *file, NSScreen *screen, NSR
 		}
 		CGFloat lw = MIN(sz.width, step - 16); // link() adds 8 a side: no overlap, so an icon's edge never opens its neighbour
 		link(kind, NSMakeRect(cx - lw / 2, top, lw, sz.height));
-		if (kind == WCLinkVPN) [links addObject:[links.lastObject arrayByAddingObject:vpnTip(d)]], [links removeObjectAtIndex:links.count - 2];
+		links[links.count - 1] = [links.lastObject arrayByAddingObject:media[i][2]]; // its name tag
 	}
 	rule(106);
 
@@ -877,9 +878,81 @@ static void openLink(WCLink kind, NSString *url) {
 
 @interface WCLinkView : NSView
 @property WCLink kind;
-@property(copy) NSString *url; // a chart's TradingView page
+@property(copy) NSString *url; // a chart's TradingView page, or an icon's name tag
+@property(copy) NSString *nameTag; // what pointing at it says, if anything
 @property BOOL hover, pressed;
 @end
+
+// ---- Name tags
+// Pointing at an icon shows its name in a small black tag just above it. macOS's own tooltips
+// come late, and not at all for an app that isn't in front, as this one never is.
+
+@interface WCTagView : NSView
+@property(copy) NSString *label;
+@end
+@implementation WCTagView
+static NSDictionary *tagText(void) {
+	return @{ NSFontAttributeName : [NSFont systemFontOfSize:13 weight:NSFontWeightMedium], NSForegroundColorAttributeName : NSColor.whiteColor };
+}
+- (NSSize)fittingSize {
+	NSSize t = [self.label sizeWithAttributes:tagText()];
+	return NSMakeSize(ceil(t.width) + 20, ceil(t.height) + 12);
+}
+- (void)drawRect:(NSRect)r {
+	[[NSColor colorWithWhite:0.04 alpha:1] setFill];
+	[[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:8 yRadius:8] fill];
+	[self.label drawAtPoint:NSMakePoint(10, 6) withAttributes:tagText()];
+}
+@end
+
+static NSPanel *gTagWindow;
+static NSView *gTagged; // the click area whose tag is showing
+
+// tagRect is where a tag goes: centred just above r, or below it at the top of the display, and always whole.
+static NSRect tagRect(NSRect screen, NSRect r, NSSize size) {
+	CGFloat x = round(NSMidX(r) - size.width / 2), y = NSMaxY(r) + 2;
+	if (y + size.height > NSMaxY(screen)) y = NSMinY(r) - size.height - 2;
+	x = MAX(NSMinX(screen) + 4, MIN(x, NSMaxX(screen) - size.width - 4));
+	return NSMakeRect(x, y, size.width, size.height);
+}
+
+static void hideTag(void) {
+	gTagged = nil;
+	[gTagWindow orderOut:nil];
+}
+
+static void showTag(NSView *over, NSString *tag) {
+	if (!tag.length || !over.window.visible) {
+		if (gTagged == over) hideTag();
+		return;
+	}
+	if (!gTagWindow) {
+		NSPanel *p = [[NSPanel alloc] initWithContentRect:NSZeroRect
+		                                        styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+		                                          backing:NSBackingStoreBuffered
+		                                            defer:YES];
+		p.releasedWhenClosed = NO;
+		p.opaque = NO;
+		p.backgroundColor = NSColor.clearColor;
+		p.hasShadow = YES;
+		p.ignoresMouseEvents = YES;
+		p.level = CGWindowLevelForKey(kCGDesktopIconWindowLevelKey) + 2; // above the click areas, below apps
+		p.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary |
+		                       NSWindowCollectionBehaviorIgnoresCycle | NSWindowCollectionBehaviorFullScreenNone;
+		p.excludedFromWindowsMenu = YES;
+		p.hidesOnDeactivate = NO;
+		p.contentView = [[WCTagView alloc] initWithFrame:NSZeroRect];
+		gTagWindow = p;
+	}
+	WCTagView *v = (WCTagView *)gTagWindow.contentView;
+	v.label = tag;
+	NSScreen *screen = over.window.screen ?: NSScreen.screens.firstObject;
+	[gTagWindow setFrame:tagRect(screen.frame, over.window.frame, v.fittingSize) display:NO];
+	v.needsDisplay = YES;
+	gTagged = over;
+	[gTagWindow orderFront:nil];
+	[gTagWindow invalidateShadow];
+}
 
 @implementation WCLinkView
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
@@ -900,11 +973,13 @@ static void openLink(WCLink kind, NSString *url) {
 - (void)mouseEntered:(NSEvent *)e {
 	self.hover = YES;
 	[NSCursor.pointingHandCursor set];
+	showTag(self, self.nameTag);
 	self.needsDisplay = YES;
 }
 - (void)mouseExited:(NSEvent *)e {
 	self.hover = self.pressed = NO;
 	[NSCursor.arrowCursor set];
+	if (gTagged == self) hideTag();
 	self.needsDisplay = YES;
 }
 - (void)mouseDown:(NSEvent *)e {
@@ -965,14 +1040,16 @@ static void updateLinkWindows(void) {
 		WCLinkView *lv = (WCLinkView *)p.contentView;
 		lv.kind = [links[i][0] integerValue];
 		lv.url = [links[i] count] > 2 ? links[i][2] : nil;
-		lv.toolTip = lv.kind == WCLinkVPN ? lv.url
-		             : lv.url ? @"Open the chart on TradingView"
-		             : lv.kind == WCLinkAwake ? @"Keep the screen on, or let it sleep again"
-		             : lv.kind == WCLinkPrayer ? @"Open prayer times on rahmahinstitute.com" : nil;
+		lv.nameTag = lv.kind == WCLinkChart ? @"Open the chart on TradingView" : lv.kind == WCLinkPrayer ? @"Open prayer times" : lv.url;
+		lv.accessibilityLabel = lv.nameTag;
 		p.contentView.needsDisplay = YES;
 		[p orderFront:nil];
+		if (gTagged == lv) showTag(lv, lv.nameTag); // it may say something else now, or have moved
 	}
-	for (NSUInteger i = links.count; i < gLinkWindows.count; i++) [gLinkWindows[i] orderOut:nil];
+	for (NSUInteger i = links.count; i < gLinkWindows.count; i++) {
+		if (gTagged == gLinkWindows[i].contentView) hideTag();
+		[gLinkWindows[i] orderOut:nil];
+	}
 }
 
 // boxRect works out the box's rectangle on a display f, for a box `tall` design
