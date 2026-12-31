@@ -11,7 +11,7 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 
 ## December 2026: name tags
 
-31 December 2026, on Mac and Windows; after v1.26.4.
+31 December 2026, on Mac and Windows; released as v1.26.5.
 
 - **Asked:** "Add a text tag to the icons on the info box similar to examples", with pictures of small black tooltips.
 - **Pointing at an icon shows its name at once,** in a small black tag just above it. The user chose the names: VPN off (or where
@@ -21,7 +21,7 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 
 ## December 2026: a softer picture label
 
-31 December 2026, on Mac and Windows; after v1.26.4.
+31 December 2026, on Mac and Windows; released as v1.26.5.
 
 - **Asked:** "Remove the white border for the image label, just give it a shadow font and a grey Gaussian blur".
 - **The solid tab is gone.** The picture's title and credit are white with the same dark shadow as the rest of the box, on a
