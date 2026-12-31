@@ -127,10 +127,14 @@ func TestWatchVPN(t *testing.T) {
 	}
 }
 
-// TestVPNShield: the shield is left of the cup only with ExpressVPN, green while on and amber
-// while connecting. Set INFOBOX_VPN_PNG to a path like shield-%s.png to look at each state.
+// TestVPNShield: the shield is left of the cup unless its state is unknown, green while on, amber
+// while connecting, and has a blue badge when ExpressVPN isn't installed. Set INFOBOX_VPN_PNG to a path like shield-%s.png to look at each state.
 func TestVPNShield(t *testing.T) {
 	colour := func(state string) (r, g, b int) {
+		share := 0.5 // the left half, clear of the badge
+		if state == "missing" {
+			share = 1
+		}
 		d := infoData{City: "KUWAIT", Temp: "21°C", Range: "17° / 26° · Clear", Icon: "sun.max", VPN: state, VPNPlace: "Turkey"}
 		img, links := renderInfoBox(d, 1.25, time.Date(2026, 12, 2, 9, 41, 0, 0, time.Local), nil)
 		if p := os.Getenv("INFOBOX_VPN_PNG"); p != "" {
@@ -147,7 +151,7 @@ func TestVPNShield(t *testing.T) {
 		}
 		if state == "" {
 			if shield != nil {
-				t.Error("a shield without ExpressVPN")
+				t.Error("a shield without a state")
 			}
 			return
 		}
@@ -155,7 +159,7 @@ func TestVPNShield(t *testing.T) {
 			t.Fatalf("shield %+v, cup %+v", shield, cup)
 		}
 		for y := int(shield.y * 1.25); y < int((shield.y+shield.h)*1.25); y++ {
-			for x := int(shield.x * 1.25); x < int((shield.x+shield.w/2)*1.25); x++ {
+			for x := int(shield.x * 1.25); x < int((shield.x+shield.w*share)*1.25); x++ {
 				c := img.RGBAAt(x, y)
 				r, g, b = r+int(c.R), g+int(c.G), b+int(c.B)
 			}
@@ -163,6 +167,10 @@ func TestVPNShield(t *testing.T) {
 		return r, g, b
 	}
 	colour("")
+	_, _, plain := colour("off")
+	if r, _, b := colour("missing"); b <= r || b == plain {
+		t.Errorf("missing has no blue badge: red %d, blue %d", r, b)
+	}
 	if r, g, b := colour("on"); g < r*5/4 || g < b*5/4 {
 		t.Errorf("on isn't green: %d %d %d", r, g, b)
 	}
@@ -171,5 +179,30 @@ func TestVPNShield(t *testing.T) {
 	}
 	if r, g, b := colour("off"); max(r, g, b)*20 > min(r, g, b)*23 {
 		t.Errorf("off isn't grey: %d %d %d", r, g, b)
+	}
+}
+
+// TestVPNMissing: without ExpressVPN the shield offers it, and once it's installed it shows the connection.
+func TestVPNMissing(t *testing.T) {
+	fakeVPN(t)
+	tool := vpnTool
+	vpnTool += " (not there)"
+	if vpnInstalled() {
+		t.Error("found a tool that isn't there")
+	}
+	stop, seen := make(chan struct{}), make(chan string, 20)
+	go watchVPN(stop, func(s, _ string) { seen <- s })
+	select {
+	case got := <-seen:
+		if got != "missing" {
+			t.Errorf("shown %q, want missing", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("nothing shown")
+	}
+	close(stop)
+	vpnTool = tool
+	if !vpnInstalled() {
+		t.Error("didn't find the tool")
 	}
 }

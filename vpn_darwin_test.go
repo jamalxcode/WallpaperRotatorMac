@@ -116,3 +116,28 @@ func alive(pid string) bool {
 	}
 	return true
 }
+
+// TestVPNMissing: without ExpressVPN the shield offers it, and once it's installed it shows the connection.
+func TestVPNMissing(t *testing.T) {
+	fakeVPN(t)
+	tool := vpnTool
+	vpnTool += " (not there)"
+	if vpnInstalled() {
+		t.Error("found a tool that isn't there")
+	}
+	stop, seen := make(chan struct{}), make(chan string, 20)
+	go watchVPN(stop, func(s, _ string) { seen <- s })
+	select {
+	case got := <-seen:
+		if got != "missing" {
+			t.Errorf("shown %q, want missing", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("nothing shown")
+	}
+	close(stop)
+	vpnTool = tool
+	if !vpnInstalled() {
+		t.Error("didn't find the tool")
+	}
+}

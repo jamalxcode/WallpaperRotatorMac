@@ -5,6 +5,8 @@ import (
 	"os/exec"
 )
 
+const vpnDownload = "https://www.expressvpn.com/vpn-download/vpn-mac"
+
 var (
 	vpnApp  = "/Applications/ExpressVPN.app"
 	vpnTool = vpnApp + "/Contents/MacOS/expressvpnctl"

@@ -197,7 +197,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	}
 	media := []icon{{"☕", linkAwake}, {"📺", linkVideo}, {"📻", linkRadio}, {"🔥", linkHeat}, {"📖", linkReader}, {"📰", linkNews}}
 	smallest := 0.54
-	if d.VPN != "" { // ExpressVPN's shield comes first, where it's installed
+	if d.VPN != "" { // ExpressVPN's shield comes first
 		media = append([]icon{{"🛡", linkVPN}}, media...)
 		smallest = 0.47
 	}
@@ -456,7 +456,8 @@ func (c *canvas) aura(e string, cx, top float64, st textStyle, col color.RGBA) {
 }
 
 // shield draws the VPN shield: grey with a white glow while off, amber with three dots
-// while it's changing, green with a tick while on. Returns its width.
+// while it's changing, green with a tick while on. Without
+// ExpressVPN: grey with a blue download arrow. Returns its width.
 func (c *canvas) shield(e string, cx, top float64, style textStyle, state string) float64 {
 	tint, glow := white(1, 1), white(1, 1)
 	switch state {
@@ -471,6 +472,9 @@ func (c *canvas) shield(e string, cx, top float64, style textStyle, state string
 	if state == "off" {
 		return w
 	}
+	if state == "missing" {
+		glow = rgba(0.16, 0.47, 0.96, 1) // the badge is blue
+	}
 	// the badge at its lower right, u = 1 at full size
 	u := style.size / 46
 	x, y, r := cx+14*u, top+39*u, 10*u
@@ -481,6 +485,9 @@ func (c *canvas) shield(e string, cx, top float64, style textStyle, state string
 	disc(x, y, r-0.75*u, glow)
 	if state == "on" {
 		c.polyline(c.fills, []pt{{x - 4.6*u, y + 0.2*u}, {x - 1.4*u, y + 3.6*u}, {x + 4.8*u, y - 3.6*u}}, 2.6*u, white(1, 1))
+	} else if state == "missing" { // a download arrow
+		c.polyline(c.fills, []pt{{x, y - 5*u}, {x, y + 4.6*u}}, 2.6*u, white(1, 1))
+		c.polyline(c.fills, []pt{{x - 4.2*u, y + 0.6*u}, {x, y + 4.8*u}, {x + 4.2*u, y + 0.6*u}}, 2.6*u, white(1, 1))
 	} else {
 		for i := -1.0; i <= 1; i++ {
 			disc(x+5*i*u, y, 1.6*u, white(1, 1))

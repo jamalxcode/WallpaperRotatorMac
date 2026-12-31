@@ -11,6 +11,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+const vpnDownload = "https://www.expressvpn.com/vpn-download/vpn-windows"
+
 var (
 	vpnDir  = filepath.Join(os.Getenv("ProgramFiles"), "ExpressVPN")
 	vpnTool = filepath.Join(vpnDir, "expressvpnctl.exe")

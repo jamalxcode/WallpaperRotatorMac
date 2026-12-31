@@ -101,7 +101,7 @@ type infoData struct {
 	File        string       `json:"pictureFile,omitempty"` // the wallpaper's file, to judge how bright it is behind the picture line
 	Updated     string       `json:"updated"`
 	Awake       bool         `json:"awake,omitempty"`       // Keep Screen On, shown by the coffee cup (Mac and Windows)
-	VPN         string       `json:"vpn,omitempty"`         // ExpressVPN: on, off, connecting or disconnecting; empty = no shield (Mac and Windows)
+	VPN         string       `json:"vpn,omitempty"`         // ExpressVPN: on, off, connecting, disconnecting or missing (not installed); empty = no shield (Mac and Windows)
 	VPNPlace    string       `json:"vpnPlace,omitempty"`    // where it's connected to
 	Prayers     []infoPrayer `json:"prayers,omitempty"`     // the prayer line; empty = not shown
 	PrayerPlace string       `json:"prayerPlace,omitempty"` // the city and country they're for

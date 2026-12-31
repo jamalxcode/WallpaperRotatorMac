@@ -16,8 +16,8 @@ import (
 )
 
 // The info box's shield turns ExpressVPN on and off with ExpressVPN's own command-line
-// tool. It's only there while ExpressVPN is installed. vpn_darwin.go and vpn_windows.go
-// know where the tool is (vpnTool), how to start ExpressVPN (vpnOpen) and how to run the
+// tool. Without ExpressVPN it offers its download page instead. vpn_darwin.go and vpn_windows.go
+// know where the tool is (vpnTool), where to download ExpressVPN (vpnDownload), how to start ExpressVPN (vpnOpen) and how to run the
 // tool so it ends with this app (startVPNMonitor).
 
 const (
@@ -26,6 +26,11 @@ const (
 )
 
 func init() { infoVPN = watchVPN }
+
+func vpnInstalled() bool {
+	_, err := os.Stat(vpnTool)
+	return err == nil
+}
 
 // vpnShown is how the shield looks in one of the tool's connection states.
 func vpnShown(state string) string {
@@ -46,7 +51,7 @@ func vpnShown(state string) string {
 // ExpressVPN itself.
 func watchVPN(stop chan struct{}, show func(state, place string)) {
 	for {
-		if _, err := os.Stat(vpnTool); err == nil {
+		if vpnInstalled() {
 			if err := followVPN(stop, show); err != nil {
 				log.Print("expressvpn: ", err)
 			}
@@ -56,7 +61,11 @@ func watchVPN(stop chan struct{}, show func(state, place string)) {
 			return
 		default:
 		}
-		show("", "") // not installed, or not answering
+		if vpnInstalled() {
+			show("", "") // not answering
+		} else {
+			show("missing", "")
+		}
 		select {
 		case <-stop:
 			return
@@ -112,6 +121,8 @@ func vpnTip(state, place string) string {
 	switch state {
 	case "":
 		return ""
+	case "missing":
+		return "ExpressVPN isn't installed. Click to download it"
 	case "off":
 		return "ExpressVPN is off. Click to connect"
 	case "connecting":
@@ -142,9 +153,16 @@ func vpnPlace(region string) string {
 var vpnSwitching sync.Mutex // one click at a time
 
 // ToggleVPN is a click on the info box's shield: connect when the VPN is off, else
-// disconnect (which also gives up on a connection being made).
+// disconnect (which also gives up on a connection being made). Without ExpressVPN it
+// offers the download page.
 func (a *App) ToggleVPN() {
 	if !vpnSwitching.TryLock() {
+		return
+	}
+	if !vpnInstalled() {
+		defer vpnSwitching.Unlock()
+		theInfoBox.setVPN("missing", "")
+		offerVPN()
 		return
 	}
 	err := toggleVPN(theInfoBox.setVPN)
@@ -156,6 +174,14 @@ func (a *App) ToggleVPN() {
 	}
 	// In case it failed, or nothing changed after all: show how things really are.
 	theInfoBox.setVPN(vpnNow())
+}
+
+func offerVPN() {
+	if alert("Download ExpressVPN?", "The shield turns ExpressVPN on and off, but its app (version 14 or later) isn't on this computer.\n\n"+
+		"ExpressVPN's website has the latest version. It needs a subscription. Once it's installed, the shield starts working "+
+		"within half a minute.", "Open Download Page", "Not Now") == 1 {
+		openURL(vpnDownload)
+	}
 }
 
 // vpnNow asks how the connection is.

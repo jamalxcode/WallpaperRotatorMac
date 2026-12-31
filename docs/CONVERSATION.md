@@ -1,13 +1,24 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. The newest comes first: [a cloudy box](#december-2026-a-cloudy-box), [a reader button](#december-2026-a-reader-button), [ZEC in the markets](#december-2026-zec-in-the-markets), [a VPN switch](#december-2026-a-vpn-switch), [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
+learned. The newest comes first: [a download offer](#december-2026-a-download-offer), [a cloudy box](#december-2026-a-cloudy-box), [a reader button](#december-2026-a-reader-button), [ZEC in the markets](#december-2026-zec-in-the-markets), [a VPN switch](#december-2026-a-vpn-switch), [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
 [the missing drive](#december-2026-the-missing-drive-and-a-box-you-can-move), then
 [your PC in the info box](#december-2026-your-pc-in-the-info-box),
 [the coffee cup](#december-2026-the-coffee-cup) and
 [the Android version](#december-2026-the-android-version) of 23 December 2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: a download offer
+
+31 December 2026, on Mac and Windows; after v1.26.3.
+
+- **Asked:** "For the buttons to the right of the time, if this points to an app and it is not installed, the user gets the option to
+  download it from GitHub with the latest version". Only the shield points to an app, ExpressVPN, and that isn't on GitHub: the
+  other buttons open websites. So: "link to ExpressVPN download link for that".
+- **The shield now always shows.** Without ExpressVPN it's grey with a blue arrow, and a click asks before opening ExpressVPN's
+  download page for that system. It starts working within half a minute of ExpressVPN being installed.
+- **A page, not a file:** ExpressVPN's own page always has the latest version, and nothing is downloaded without the user.
 
 ## December 2026: a cloudy box
 

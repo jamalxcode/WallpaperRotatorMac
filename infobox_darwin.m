@@ -208,9 +208,9 @@ static NSImage *tinted(NSString *e, NSDictionary *a, NSColor *color) {
 }
 
 // The VPN shield: grey with a white glow while off, amber with three dots while it's
-// changing, green with a tick while on.
+// changing, green with a tick while on. Without ExpressVPN: grey with a blue download arrow.
 static void drawShield(NSString *e, CGFloat cx, CGFloat top, NSDictionary *a, NSString *state) {
-	BOOL on = [state isEqualToString:@"on"], off = [state isEqualToString:@"off"];
+	BOOL on = [state isEqualToString:@"on"], missing = [state isEqualToString:@"missing"], off = missing || [state isEqualToString:@"off"];
 	NSColor *green = [NSColor colorWithSRGBRed:0.13 green:0.70 blue:0.34 alpha:1], *amber = [NSColor colorWithSRGBRed:0.95 green:0.60 blue:0.10 alpha:1];
 	NSSize sz = [e sizeWithAttributes:a];
 	NSImage *shield = tinted(e, a, on ? [NSColor colorWithSRGBRed:0.45 green:1 blue:0.62 alpha:1] : off ? [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:1] : [NSColor colorWithSRGBRed:1 green:0.80 blue:0.40 alpha:1]);
@@ -223,11 +223,11 @@ static void drawShield(NSString *e, CGFloat cx, CGFloat top, NSDictionary *a, NS
 	for (int i = 0; i < 3; i++)
 		[shield drawInRect:NSMakeRect(cx - sz.width / 2, top, sz.width, sz.height) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 	[NSGraphicsContext restoreGraphicsState];
-	if (off) return;
+	if (off && !missing) return;
 	CGFloat u = sz.width / 50, r = 10 * u; // the badge at its lower right
 	NSPoint c = NSMakePoint(cx + 13 * u, top + sz.height - 17 * u);
 	NSBezierPath *disc = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(c.x - r, c.y - r, 2 * r, 2 * r)];
-	[(on ? green : amber) setFill];
+	[(on ? green : missing ? [NSColor colorWithSRGBRed:0.16 green:0.47 blue:0.96 alpha:1] : amber) setFill];
 	[disc fill];
 	[NSColor.whiteColor set];
 	disc.lineWidth = 1.5 * u;
@@ -241,6 +241,17 @@ static void drawShield(NSString *e, CGFloat cx, CGFloat top, NSDictionary *a, NS
 		tick.lineCapStyle = NSLineCapStyleRound;
 		tick.lineJoinStyle = NSLineJoinStyleRound;
 		[tick stroke];
+	} else if (missing) { // a download arrow
+		NSBezierPath *arrow = [NSBezierPath bezierPath];
+		[arrow moveToPoint:NSMakePoint(c.x, c.y - 5 * u)];
+		[arrow lineToPoint:NSMakePoint(c.x, c.y + 4.6 * u)];
+		[arrow moveToPoint:NSMakePoint(c.x - 4.2 * u, c.y + 0.6 * u)];
+		[arrow lineToPoint:NSMakePoint(c.x, c.y + 4.8 * u)];
+		[arrow lineToPoint:NSMakePoint(c.x + 4.2 * u, c.y + 0.6 * u)];
+		arrow.lineWidth = 2.6 * u;
+		arrow.lineCapStyle = NSLineCapStyleRound;
+		arrow.lineJoinStyle = NSLineJoinStyleRound;
+		[arrow stroke];
 	} else {
 		for (int i = -1; i <= 1; i++) [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(c.x + 5 * i * u - 1.6 * u, c.y - 1.6 * u, 3.2 * u, 3.2 * u)] fill];
 	}
@@ -248,6 +259,7 @@ static void drawShield(NSString *e, CGFloat cx, CGFloat top, NSDictionary *a, NS
 
 static NSString *vpnTip(NSDictionary *d) {
 	NSString *state = str(d, @"vpn"), *place = str(d, @"vpnPlace");
+	if ([state isEqualToString:@"missing"]) return @"ExpressVPN isn't installed. Click to download it";
 	if ([state isEqualToString:@"off"]) return @"ExpressVPN is off. Click to connect";
 	if ([state isEqualToString:@"connecting"]) return @"ExpressVPN is connecting. Click to stop";
 	if ([state isEqualToString:@"disconnecting"]) return @"ExpressVPN is disconnecting";
@@ -675,7 +687,7 @@ static BOOL drawCloud(NSBezierPath *panel, NSString *file, NSScreen *screen, NSR
 	// video.sala.company, radio.sala.company, heat.sala.company, reader.sala.company, news.sala.company
 	BOOL awake = [d[@"awake"] isKindOfClass:NSNumber.class] && [d[@"awake"] boolValue];
 	NSArray *media = @[ @[ @"☕", @(WCLinkAwake) ], @[ @"📺", @(WCLinkVideo) ], @[ @"📻", @(WCLinkRadio) ], @[ @"🔥", @(WCLinkHeat) ], @[ @"📖", @(WCLinkReader) ], @[ @"📰", @(WCLinkNews) ] ];
-	NSString *vpn = str(d, @"vpn"); // ExpressVPN's shield comes first, where it's installed
+	NSString *vpn = str(d, @"vpn"); // ExpressVPN's shield comes first
 	if (vpn.length) media = [@[ @[ @"🛡️", @(WCLinkVPN) ] ] arrayByAddingObjectsFromArray:media];
 	CGFloat timeRight = kPad + MAX(timeW, dateW);
 	CGFloat gapEnd = weatherLeft > timeRight ? weatherLeft - 14 : right; // a little air before the weather

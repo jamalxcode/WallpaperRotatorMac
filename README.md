@@ -211,9 +211,10 @@ fainter, and on the Mac **Reset** puts it back as it was. It shows:
   (BTC → Bitstamp BTCUSD, ZEC → Coinbase ZECUSD, XAUT → OKX XAUTUSDT, the funds on their exchanges, yields on TVC, WTI as TVC USOIL);
 - a coffee cup beside the time that keeps the screen on, like the Caffeine app: click it to switch
   **Keep Screen On**. It's full and steaming with an amber glow while on, and empty while off;
-- on a Mac or PC with [ExpressVPN](https://www.expressvpn.com) installed, a shield before the cup that turns the VPN on and off. It's grey
+- on Mac and Windows, a shield before the cup that turns [ExpressVPN](https://www.expressvpn.com) on and off. It's grey
   while off, amber with three dots while connecting, and green with a tick while on; point at it to see where you're connected.
-  It uses the location chosen in ExpressVPN, follows changes made there, and opens ExpressVPN first if it isn't running;
+  It uses the location chosen in ExpressVPN, follows changes made there, and opens ExpressVPN first if it isn't running.
+  Without ExpressVPN it has a small blue arrow, and clicking it offers ExpressVPN's download page;
 - a large 📺, 📻, 🔥, 📖 and 📰 linking to [video.sala.company](https://video.sala.company/),
   [radio.sala.company](https://radio.sala.company/), [heat.sala.company](https://heat.sala.company/),
   [reader.sala.company](https://reader.sala.company/) and [news.sala.company](https://news.sala.company/),

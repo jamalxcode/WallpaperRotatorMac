@@ -17,6 +17,7 @@ func TestVPNTip(t *testing.T) {
 		{"on", "Turkey"}: "ExpressVPN is on · Turkey. Click to disconnect",
 		{"on", ""}:       "ExpressVPN is on. Click to disconnect",
 		{"off", ""}:      "ExpressVPN is off. Click to connect",
+		{"missing", ""}:  "ExpressVPN isn't installed. Click to download it",
 		{"", ""}:         "",
 	} {
 		if got := vpnTip(in[0], in[1]); got != want {
