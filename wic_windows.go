@@ -89,7 +89,7 @@ func wicDecodeLocked(path string, maxW, maxH int) (*image.NRGBA, error) {
 
 // One decoded copy of the most recent pictures, so the several small copies a
 // change needs (repeat fingerprint, thumbnail, Recent grid, the info box's
-// brightness check) come from one decode instead of four or five.
+// blurred background) come from one decode instead of four or five.
 const cachedPx = 1024
 
 var smallCache struct {

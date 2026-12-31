@@ -223,9 +223,7 @@ fainter, and on the Mac **Reset** puts it back as it was. It shows:
   ([details](#how-the-windows-version-differs));
 - the title and credit of the picture on your desktop (a picture its source calls only "Untitled" gets a line from its
   description or the artist's name instead, and catalogue numbers, camera file names and tags like "[4K UHD]" are taken off),
-  on a solid tab centred under the box, with a
-  soft shadow and a border that fades into the picture: white with black letters where the picture
-  behind it is bright, black with white letters where it is dark.
+  centred at the bottom in white letters with a dark shadow, on a soft grey blur.
 
 The panel is cloudy like frosted glass: the wallpaper behind it is blurred and slightly darkened, so busy pictures don't
 compete with the text. The text is solid, outlined in dark with a soft glow so it reads on bright pictures too. It sits below windows and

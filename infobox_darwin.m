@@ -416,6 +416,25 @@ static void drawPrayers(NSArray *list, NSString *place) {
 		text([@"Prayer times · " stringByAppendingString:place], kW / 2, kPrayerY + 41, 0, attrs(font(12, NSFontWeightRegular), secondary(), 0.3));
 }
 
+// A see-through grey patch behind the picture's title, whose edge is a Gaussian blur.
+static void drawGreySpot(NSRect r) {
+	CGContextRef cx = NSGraphicsContext.currentContext.CGContext;
+	NSColor *grey = [NSColor colorWithWhite:0.34 alpha:1];
+	NSBezierPath *spot = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(r, 3, 3) xRadius:11 yRadius:11];
+	[NSGraphicsContext saveGraphicsState];
+	CGContextSetAlpha(cx, 0.75);
+	CGContextBeginTransparencyLayer(cx, NULL); // the stacked fills below fade as one
+	NSShadow *blur = [NSShadow new];
+	blur.shadowColor = grey;
+	blur.shadowOffset = NSZeroSize;
+	blur.shadowBlurRadius = 18;
+	[blur set];
+	[grey setFill];
+	for (int n = 0; n < 3; n++) [spot fill]; // so the blur is dense at the edge before it fades
+	CGContextEndTransparencyLayer(cx);
+	[NSGraphicsContext restoreGraphicsState];
+}
+
 static void rule(CGFloat y) {
 	[NSGraphicsContext saveGraphicsState];
 	[textShadow() set];
@@ -506,68 +525,6 @@ static void drawMonth(NSCalendar *cal, NSDate *first, NSInteger today, CGFloat x
 		text([NSString stringWithFormat:@"%ld", (long)day], cellX + cellW / 2, cellY + (rowH - 17) / 2, 0,
 		     attrs(font(13, isToday ? NSFontWeightBold : NSFontWeightRegular), primary(), 0));
 	}
-}
-
-// How bright the wallpaper is behind a part of the screen, 0 (black) to 1 (white), or -1 if
-// unknown. The wallpaper is set to fill the display (cropped, not stretched), so the screen rect
-// maps back onto the picture the same way. Kept per picture and rect, as it only changes with them.
-static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onScreen) {
-	static NSString *lastKey;
-	static CGFloat last = -1;
-	// The file Go just set is used first: macOS may not report the new wallpaper yet when the box redraws.
-	NSURL *url = file.length ? [NSURL fileURLWithPath:file]
-	                         : (screen ? [[NSWorkspace sharedWorkspace] desktopImageURLForScreen:screen] : nil);
-	if (!screen) return -1;
-	if (!url.isFileURL) return -1;
-	NSString *key = [NSString stringWithFormat:@"%@|%@|%@", url.path, NSStringFromRect(onScreen), NSStringFromRect(screen.frame)];
-	if ([key isEqualToString:lastKey]) return last;
-
-	CGFloat result = -1;
-	CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
-	if (src) {
-		NSDictionary *o = @{
-			(id)kCGImageSourceCreateThumbnailFromImageAlways : @YES,
-			(id)kCGImageSourceCreateThumbnailWithTransform : @YES,
-			(id)kCGImageSourceThumbnailMaxPixelSize : @512,
-		};
-		CGImageRef img = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)o);
-		CFRelease(src);
-		if (img) {
-			size_t iw = CGImageGetWidth(img), ih = CGImageGetHeight(img);
-			NSRect sf = screen.frame;
-			// picture pixels per screen point when filling: the smaller ratio (the other side is cropped)
-			CGFloat k = MIN(iw / sf.size.width, ih / sf.size.height);
-			if (k > 0) {
-				CGFloat ox = (iw - sf.size.width * k) / 2, oy = (ih - sf.size.height * k) / 2;
-				CGRect crop = CGRectMake(ox + (NSMinX(onScreen) - NSMinX(sf)) * k,
-				                         // CGImage rows run top-down; screen y runs bottom-up
-				                         oy + (NSMaxY(sf) - NSMaxY(onScreen)) * k, onScreen.size.width * k,
-				                         onScreen.size.height * k);
-				crop = CGRectIntersection(CGRectIntegral(crop), CGRectMake(0, 0, iw, ih));
-				CGImageRef part = CGRectIsEmpty(crop) ? NULL : CGImageCreateWithImageInRect(img, crop);
-				if (part) {
-					size_t w = MAX(1, MIN(64, (size_t)crop.size.width)), h = MAX(1, MIN(16, (size_t)crop.size.height));
-					CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
-					CGContextRef cx = CGBitmapContextCreate(NULL, w, h, 8, w, gray, (CGBitmapInfo)kCGImageAlphaNone);
-					CGColorSpaceRelease(gray);
-					if (cx) {
-						CGContextSetInterpolationQuality(cx, kCGInterpolationMedium);
-						CGContextDrawImage(cx, CGRectMake(0, 0, w, h), part);
-						const uint8_t *px = CGBitmapContextGetData(cx);
-						double sum = 0;
-						for (size_t i = 0; i < w * h; i++) sum += px[i];
-						result = sum / (w * h) / 255.0;
-						CGContextRelease(cx);
-					}
-					CGImageRelease(part);
-				}
-			}
-			CGImageRelease(img);
-		}
-	}
-	lastKey = key;
-	last = result;
-	return result;
 }
 
 // The whole wallpaper, small and blurred like frosted glass, for the panel's cloudy background; nil if
@@ -819,68 +776,33 @@ static BOOL drawCloud(NSBezierPath *panel, NSString *file, NSScreen *screen, NSR
 	link(WCLinkHeat, NSMakeRect(mr - heatW, kFootRule + 16, heatW, 22));
 
 	// ---- The wallpaper on the desktop now: a picture icon, its title, then its credit, cut short with … to fit.
-	// It sits on a solid tab with a soft shadow: white with black letters over a bright part of the
-	// picture, black with white letters over a dark one.
+	// White letters with the box's usual shadow, on a see-through grey patch with a blurred edge.
 	NSString *picture = str(d, @"picture"), *credit = str(d, @"credit");
 	if (picture.length || credit.length) {
 		CGFloat y = kFootRule + 48, x = kPad;
-		NSRect band = NSMakeRect(kPad - 10, y - 5, kW - 2 * kPad + 20, 34);
-		NSRect bandOnScreen = self.window ? [self.window convertRectToScreen:[self convertRect:NSOffsetRect(band, 0, down) toView:nil]] : NSZeroRect;
-		CGFloat lum = wallpaperBrightness(str(d, @"pictureFile"), self.window.screen, bandOnScreen);
-		BOOL light = lum > 0.55;
-		NSColor *ink = light ? [NSColor colorWithWhite:0.05 alpha:1] : [NSColor colorWithWhite:1 alpha:1];
-		NSColor *inkSoft = light ? [NSColor colorWithWhite:0.30 alpha:1] : [NSColor colorWithWhite:0.80 alpha:1];
-		NSColor *tab = light ? [NSColor colorWithWhite:1 alpha:1] : [NSColor colorWithWhite:0.06 alpha:1];
-
 		NSImageSymbolConfiguration *pcfg = [[NSImageSymbolConfiguration configurationWithPointSize:15 weight:NSFontWeightRegular]
-		    configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[ inkSoft ]]];
+		    configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[ secondary() ]]];
 		NSImage *pic = [[NSImage imageWithSystemSymbolName:@"photo" accessibilityDescription:nil] imageWithSymbolConfiguration:pcfg];
 		CGFloat textX = x + (pic ? pic.size.width + 10 : 0);
 		NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
 		ps.lineBreakMode = NSLineBreakByTruncatingTail;
-		NSDictionary *ta = @{
-			NSFontAttributeName : font(16, NSFontWeightMedium),
-			NSForegroundColorAttributeName : ink,
-			NSParagraphStyleAttributeName : ps
-		};
-		NSDictionary *ca = @{
-			NSFontAttributeName : font(15, NSFontWeightRegular),
-			NSForegroundColorAttributeName : inkSoft,
-			NSParagraphStyleAttributeName : ps
-		};
+		NSMutableDictionary *ta = [attrs(font(16, NSFontWeightSemibold), primary(), 0) mutableCopy];
+		NSMutableDictionary *ca = [attrs(font(15, NSFontWeightRegular), secondary(), 0) mutableCopy];
+		ta[NSParagraphStyleAttributeName] = ca[NSParagraphStyleAttributeName] = ps;
 		// The credit is always shown in full; a long title is the part cut short.
 		NSString *tail = credit.length ? [NSString stringWithFormat:@"%@%@", picture.length ? @"  ·  " : @"", credit] : @"";
-		CGFloat room = kW - kPad - textX; // measured from the left; the tab is centred afterwards
+		CGFloat room = kW - kPad - textX; // measured from the left; the line is centred afterwards
 		CGFloat tailW = MIN(ceil([tail sizeWithAttributes:ca].width), room * 0.6);
 		CGFloat titleW = MIN(ceil([picture sizeWithAttributes:ta].width), room - tailW);
 
-		// The tab hugs its contents and is centred in the box; everything inside moves with it.
+		// The patch hugs its contents and is centred in the box; everything inside moves with it.
 		CGFloat tabW = MIN(textX + titleW + tailW + 12, kW - kPad + 10) - (x - 10);
 		CGFloat shift = floor((kW - tabW) / 2) - (x - 10);
 		x += shift, textX += shift;
-		NSRect tabRect = NSMakeRect(x - 10, y - 5, tabW, 34);
-		NSBezierPath *tabPath = [NSBezierPath bezierPathWithRoundedRect:tabRect xRadius:9 yRadius:9];
-		// A soft dark shadow lifts it, then a Gaussian halo in the tab's own colour feathers the border
-		// into the picture instead of a hard edge.
-		[NSGraphicsContext saveGraphicsState];
-		NSShadow *lift = [NSShadow new];
-		lift.shadowColor = [NSColor colorWithWhite:0 alpha:light ? 0.35 : 0.55];
-		lift.shadowOffset = NSMakeSize(0, -2); // flipped view: negative is down
-		lift.shadowBlurRadius = 10;
-		[lift set];
-		[tab setFill];
-		[tabPath fill];
-		[NSGraphicsContext restoreGraphicsState];
-		[NSGraphicsContext saveGraphicsState];
-		NSShadow *halo = [NSShadow new];
-		halo.shadowColor = tab;
-		halo.shadowOffset = NSZeroSize;
-		halo.shadowBlurRadius = 18;
-		[halo set];
-		[tab setFill];
-		for (int i = 0; i < 3; i++) [tabPath fill]; // stacked, so the halo is dense at the edge before it fades
-		[NSGraphicsContext restoreGraphicsState];
+		drawGreySpot(NSMakeRect(x - 10, y - 1, tabW, 27));
 
+		[NSGraphicsContext saveGraphicsState];
+		[textShadow() set];
 		if (pic)
 			[pic drawInRect:NSMakeRect(x, y + 12 - pic.size.height / 2, pic.size.width, pic.size.height)
 			       fromRect:NSZeroRect
@@ -888,9 +810,9 @@ static BOOL drawCloud(NSBezierPath *panel, NSString *file, NSScreen *screen, NSR
 			       fraction:1
 			 respectFlipped:YES
 			          hints:nil];
-		NSStringDrawingOptions o = NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine;
-		if (picture.length) [picture drawWithRect:NSMakeRect(textX, y + 2, titleW, 24) options:o attributes:ta];
-		if (tail.length) [tail drawWithRect:NSMakeRect(textX + titleW, y + 3, tailW, 24) options:o attributes:ca];
+		[NSGraphicsContext restoreGraphicsState];
+		if (picture.length) drawOutlined(picture, NSMakeRect(textX, y + 2, titleW, 24), ta);
+		if (tail.length) drawOutlined(tail, NSMakeRect(textX + titleW, y + 3, tailW, 24), ca);
 	}
 
 	[NSGraphicsContext restoreGraphicsState];

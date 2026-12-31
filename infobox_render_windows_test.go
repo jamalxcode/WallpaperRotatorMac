@@ -37,7 +37,7 @@ func TestRenderInfoBox(t *testing.T) {
 		}
 	}
 	renderMu.Lock()
-	img, links := renderInfoBoxLocked(d, 1.25, time.Date(2026, 12, 2, 9, 41, 0, 0, time.Local), func(x, y, w, h float64) float64 { return 0.2 },
+	img, links := renderInfoBoxLocked(d, 1.25, time.Date(2026, 12, 2, 9, 41, 0, 0, time.Local),
 		func(w, h int) *image.RGBA {
 			return screenPart(cloudy(tiles), image.Pt(1920, 1200), image.Rect(500, 100, 500+w, 100+h), w, h)
 		})
@@ -77,11 +77,11 @@ func savePNG(img *image.RGBA, p string) {
 func TestPrayerLineDrawn(t *testing.T) {
 	d := infoData{City: "KUWAIT", Updated: "08:50"}
 	now := time.Date(2026, 12, 2, 13, 41, 0, 0, time.Local)
-	before, linksBefore := renderInfoBox(d, 1, now, nil)
+	before, linksBefore := renderInfoBox(d, 1, now)
 	d.PrayerPlace, d.PrayerFlag = "Kuwait", "🇰🇼"
 	d.Prayers = []infoPrayer{{Name: "Fajr", Time: "5:15"}, {Name: "Dhuhr", Time: "11:46"}, {Name: "Asr", Time: "2:41", Now: true},
 		{Name: "Maghrib", Time: "4:57"}, {Name: "Isha", Time: "6:20"}}
-	img, links := renderInfoBox(d, 1, now, nil)
+	img, links := renderInfoBox(d, 1, now)
 	if got := img.Bounds().Dy() - before.Bounds().Dy(); got != ibPrayerH {
 		t.Errorf("the box grew by %d", got)
 	}
@@ -135,7 +135,7 @@ func TestFlags(t *testing.T) {
 func TestCoffeeCup(t *testing.T) {
 	warmth := func(awake bool) int { // how much redder than blue the cup's area is
 		d := infoData{City: "KUWAIT", Temp: "21°C", Range: "17° / 26° · Clear", Icon: "sun.max", Awake: awake}
-		img, links := renderInfoBox(d, 1.25, time.Date(2026, 12, 2, 9, 41, 0, 0, time.Local), nil)
+		img, links := renderInfoBox(d, 1.25, time.Date(2026, 12, 2, 9, 41, 0, 0, time.Local))
 		if awake {
 			savePNG(img, os.Getenv("INFOBOX_AWAKE_PNG"))
 		}
@@ -173,7 +173,7 @@ func TestRenderInfoBoxConcurrently(t *testing.T) {
 	done := make(chan bool)
 	for i := 0; i < 6; i++ {
 		go func() {
-			renderInfoBox(d, 1, time.Now(), nil)
+			renderInfoBox(d, 1, time.Now())
 			done <- true
 		}()
 	}
@@ -192,7 +192,7 @@ func TestWorldClockZones(t *testing.T) {
 
 // TestIconGlow: the white glow shows beside the icons, outside their dark outline.
 func TestIconGlow(t *testing.T) {
-	img, links := renderInfoBox(infoData{City: "KUWAIT", Temp: "21°C"}, 1.25, time.Now(), nil)
+	img, links := renderInfoBox(infoData{City: "KUWAIT", Temp: "21°C"}, 1.25, time.Now())
 	for _, l := range links {
 		if l.kind != linkNews { // the last icon: nothing glows to its right
 			continue
@@ -211,7 +211,7 @@ func TestIconGlow(t *testing.T) {
 // the time and the weather, with and without the shield.
 func TestIconLinks(t *testing.T) {
 	for _, vpn := range []string{"", "on"} {
-		_, links := renderInfoBox(infoData{City: "KUWAIT", Temp: "21°C", Range: "15° / 21° · Partly cloudy", Icon: "sun.max", VPN: vpn}, 1, time.Now(), nil)
+		_, links := renderInfoBox(infoData{City: "KUWAIT", Temp: "21°C", Range: "15° / 21° · Partly cloudy", Icon: "sun.max", VPN: vpn}, 1, time.Now())
 		at := map[infoLink]linkRect{}
 		for _, l := range links {
 			if l.y < 100 {

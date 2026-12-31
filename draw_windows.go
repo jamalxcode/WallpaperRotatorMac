@@ -370,14 +370,12 @@ func (c *canvas) dotted(dst draw.Image, x0, y0, x1, y1, on, off float64, col col
 // ---- text
 
 type textStyle struct {
-	size  float64 // points (design units)
-	w     weight
-	col   color.RGBA
-	kern  float64 // extra space after each character, design units
-	plain bool    // no outline or glow (text on the solid tab)
+	size float64 // points (design units)
+	w    weight
+	col  color.RGBA
+	kern float64 // extra space after each character, design units
 	// recolour changes an emoji's own colours: the cup without its coffee, the VPN shield
 	recolour func(*image.RGBA) *image.RGBA
-	target   *image.RGBA
 }
 
 // measure returns the width of s in design units.
@@ -448,10 +446,6 @@ func (c *canvas) drawRun(s string, left, top, maxW float64, st textStyle) {
 	}
 	baseline := (top + st.size*0.95) * c.s // SF's ascender; keeps the Mac layout's spacing
 	dot := fixed.Point26_6{X: fixed.Int26_6(left * c.s * 64), Y: fixed.Int26_6(baseline * 64)}
-	fill := c.fills
-	if st.target != nil {
-		fill = st.target
-	}
 	src := image.NewUniform(st.col)
 	prev := rune(-1)
 	for _, r := range s {
@@ -459,7 +453,7 @@ func (c *canvas) drawRun(s string, left, top, maxW float64, st textStyle) {
 			continue
 		}
 		if isEmoji(r) {
-			adv := c.drawEmoji(r, float64(dot.X)/64, baseline, px, fill, !st.plain, st.recolour)
+			adv := c.drawEmoji(r, float64(dot.X)/64, baseline, px, c.fills, true, st.recolour)
 			dot.X += fixed.Int26_6(adv * 64)
 		} else {
 			if prev >= 0 {
@@ -467,10 +461,8 @@ func (c *canvas) drawRun(s string, left, top, maxW float64, st textStyle) {
 			}
 			dr, mask, mp, adv, ok := f.Glyph(dot, r)
 			if ok {
-				if !st.plain {
-					draw.DrawMask(c.textMask, dr, image.Opaque, image.Point{}, mask, mp, draw.Over)
-				}
-				draw.DrawMask(fill, dr, src, image.Point{}, mask, mp, draw.Over)
+				draw.DrawMask(c.textMask, dr, image.Opaque, image.Point{}, mask, mp, draw.Over)
+				draw.DrawMask(c.fills, dr, src, image.Point{}, mask, mp, draw.Over)
 			}
 			dot.X += adv
 		}

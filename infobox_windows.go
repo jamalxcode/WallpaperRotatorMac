@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"image"
 	"log"
 	"math"
@@ -186,14 +185,7 @@ func (b *infoBoxWindow) redraw() {
 		}
 		rect, s := placement()
 		mon := monitorInfo(primaryMonitor()).Monitor
-		bright := func(x, y, w, h float64) float64 {
-			if d.File == "" {
-				return -1
-			}
-			on := RECT{rect.Left + int32(x*s), rect.Top + int32(y*s), rect.Left + int32((x+w)*s), rect.Top + int32((y+h)*s)}
-			return wallpaperBrightness(d.File, mon, on)
-		}
-		img, links := renderInfoBoxLocked(d, s, time.Now().In(localLocation()), bright, func(w, h int) *image.RGBA {
+		img, links := renderInfoBoxLocked(d, s, time.Now().In(localLocation()), func(w, h int) *image.RGBA {
 			return cloudBehind(d.File, mon, rect, w, h)
 		})
 		links = append(links, statsLinks(readStats(pcStats{}))...)
@@ -469,57 +461,7 @@ func aboveDesktop() uintptr {
 	return prev
 }
 
-// ---- wallpaper brightness behind the picture tab
-
-var brightCache struct {
-	sync.Mutex
-	key string
-	val float64
-	img image.Image
-	src string
-}
-
-// wallpaperBrightness says how bright the wallpaper is in a part of the screen,
-// 0..1 (-1 unknown). The wallpaper fills the display, cropped, so the screen
-// rect maps back onto the picture the same way.
-func wallpaperBrightness(file string, mon, on RECT) float64 {
-	key := fmt.Sprint(file, mon, on)
-	brightCache.Lock()
-	defer brightCache.Unlock()
-	if key == brightCache.key {
-		return brightCache.val
-	}
-	if brightCache.src != file {
-		brightCache.img, _ = smallImage(file, 512)
-		brightCache.src = file
-	}
-	img := brightCache.img
-	res := -1.0
-	if img != nil && mon.W() > 0 && mon.H() > 0 {
-		b := img.Bounds()
-		k := math.Min(float64(b.Dx())/float64(mon.W()), float64(b.Dy())/float64(mon.H()))
-		ox := (float64(b.Dx()) - float64(mon.W())*k) / 2
-		oy := (float64(b.Dy()) - float64(mon.H())*k) / 2
-		x0 := int(ox + float64(on.Left-mon.Left)*k)
-		y0 := int(oy + float64(on.Top-mon.Top)*k)
-		x1 := int(ox + float64(on.Right-mon.Left)*k)
-		y1 := int(oy + float64(on.Bottom-mon.Top)*k)
-		var sum float64
-		n := 0
-		for y := max(y0, 0); y < min(y1, b.Dy()); y++ {
-			for x := max(x0, 0); x < min(x1, b.Dx()); x++ {
-				r, g, bl, _ := img.At(b.Min.X+x, b.Min.Y+y).RGBA()
-				sum += (0.299*float64(r) + 0.587*float64(g) + 0.114*float64(bl)) / 65535
-				n++
-			}
-		}
-		if n > 0 {
-			res = sum / float64(n)
-		}
-	}
-	brightCache.key, brightCache.val = key, res
-	return res
-}
+// ---- the blurred wallpaper behind the box
 
 // cloudCache keeps the whole wallpaper, small and blurred, until it changes.
 var cloudCache struct {

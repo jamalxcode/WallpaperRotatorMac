@@ -13,8 +13,6 @@ import (
 
 // renderInfoBox draws the info box like the macOS one (infobox_darwin.m). The
 // layout is in the same design units (740 × 691: the Mac's 633 plus the PC line) and scaled by s to pixels.
-// brightness(x, y, w, h) gives how bright the wallpaper is behind a part of the
-// box (design units), 0..1, or -1 if unknown.
 
 const (
 	ibW, ibH, ibPad = 740.0, 633.0 + ibStatsH, 28.0
@@ -123,15 +121,15 @@ func cachedLocation(zone string) *time.Location {
 // glyph buffers and aren't safe to share between goroutines.
 var renderMu sync.Mutex
 
-func renderInfoBox(d infoData, s float64, now time.Time, brightness func(x, y, w, h float64) float64) (*image.RGBA, []linkRect) {
+func renderInfoBox(d infoData, s float64, now time.Time) (*image.RGBA, []linkRect) {
 	renderMu.Lock()
 	defer renderMu.Unlock()
-	return renderInfoBoxLocked(d, s, now, brightness, nil)
+	return renderInfoBoxLocked(d, s, now, nil)
 }
 
 // renderInfoBoxLocked is renderInfoBox for callers already holding renderMu.
 // cloud(w, h) gives the blurred wallpaper behind the box at that size (nil if unknown).
-func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x, y, w, h float64) float64, cloud func(w, h int) *image.RGBA) (*image.RGBA, []linkRect) {
+func renderInfoBoxLocked(d infoData, s float64, now time.Time, cloud func(w, h int) *image.RGBA) (*image.RGBA, []linkRect) {
 	defer releaseEmojiFont() // the emoji drawn are kept as images; the 13 MB font isn't
 	// The drawing layers (~30 MB at high DPI) are used once a minute for a fraction
 	// of a second: let them go rather than hold them in between.
@@ -325,13 +323,11 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	heatW := c.text(heat, mr, foot+16, 1, st(16, wRegular, ibSecondary, 0))
 	link(linkHeat, mr-heatW, foot+16, heatW, 22)
 
-	out := c.compose()
-
-	// ---- the picture on the desktop now, on a solid tab
+	// ---- the picture on the desktop now
 	if d.Picture != "" || d.Credit != "" {
-		c.pictureTab(out, d.Picture, d.Credit, foot, brightness)
+		c.pictureLine(d.Picture, d.Credit, foot)
 	}
-	return out, links
+	return c.compose(), links
 }
 
 // rule is a thin light line across the box with a soft dark edge.
@@ -572,24 +568,13 @@ func (c *canvas) compose() *image.RGBA {
 	return out
 }
 
-// pictureTab draws the wallpaper's title and credit on a solid tab: white with
-// black letters over a bright part of the picture, black with white letters
-// over a dark one. The tab hugs its contents and is centred in the box.
-func (c *canvas) pictureTab(out *image.RGBA, picture, credit string, foot float64, brightness func(x, y, w, h float64) float64) {
+// pictureLine draws the wallpaper's title and credit, centred in the box: white
+// letters with the box's usual shadow, on a see-through grey patch whose edge is a Gaussian blur.
+func (c *canvas) pictureLine(picture, credit string, foot float64) {
 	y, x := foot+48, ibPad
-	lum := -1.0
-	if brightness != nil {
-		lum = brightness(ibPad-10, y-5, ibW-2*ibPad+20, 34)
-	}
-	light := lum > 0.55
-	ink, inkSoft, tab := white(0.05, 1), white(0.30, 1), white(1, 1)
-	if !light {
-		ink, inkSoft, tab = white(1, 1), white(0.80, 1), white(0.06, 1)
-	}
-	ta := textStyle{size: 16, w: wMedium, col: ink, plain: true}
-	ca := textStyle{size: 15, w: wRegular, col: inkSoft, plain: true}
-	icon := "🖼"
-	iconW := c.measure(icon, textStyle{size: 16, plain: true})
+	ta, ca := st(16, wSemibold, ibPrimary, 0), st(15, wRegular, ibSecondary, 0)
+	icon, ic := "🖼", st(15, wRegular, ibPrimary, 0)
+	iconW := c.measure(icon, ic)
 	textX := x + iconW + 10
 	tail := ""
 	if credit != "" {
@@ -598,38 +583,17 @@ func (c *canvas) pictureTab(out *image.RGBA, picture, credit string, foot float6
 		}
 		tail += credit
 	}
+	// The credit is always shown in full; a long title is the part cut short.
 	room := ibW - ibPad - textX
 	tailW := math.Min(math.Ceil(c.measure(tail, ca)), room*0.6)
 	titleW := math.Min(math.Ceil(c.measure(picture, ta)), room-tailW)
-	tabW := math.Min(textX+titleW+tailW+12, ibW-ibPad+10) - (x - 10)
-	shift := math.Floor((ibW-tabW)/2) - (x - 10)
+	wide := math.Min(textX+titleW+tailW+12, ibW-ibPad+10) - (x - 10)
+	shift := math.Floor((ibW-wide)/2) - (x - 10)
 	x += shift
 	textX += shift
 
-	// soft dark lift, then a halo in the tab's own colour, then the tab
-	// Work in a strip just around the tab (with room for the blur), not the whole box.
-	poly := c.roundRect(x-10, y-5, tabW, 34, 9)
-	margin := int(math.Ceil(30 * c.s))
-	area := polyBounds(poly).Inset(-margin).Intersect(out.Bounds())
-	shape := image.NewAlpha(area)
-	fillPolys(shape, [][]pt{poly}, image.Opaque)
-	aw, ah := area.Dx(), area.Dy()
-	liftA := 0.55
-	if light {
-		liftA = 0.35
-	}
-	paintMaskAt(out, blur(shape, 5*c.s), aw, ah, area.Min.Add(image.Pt(0, int(math.Round(2*c.s)))), white(0, liftA))
-	halo := blur(shape, 9*c.s)
-	for i := range halo {
-		halo[i] = float32(math.Min(1, float64(halo[i])*2.2))
-	}
-	paintMaskAt(out, halo, aw, ah, area.Min, tab)
-	paintMaskAt(out, alphaFloats(shape), aw, ah, area.Min, tab)
-
-	// the tab's text has no outline, so it's drawn straight onto the result
-	ic := textStyle{size: 15, plain: true, target: out}
+	c.softSpot(x-10, y-1, wide, 27, 7, 1.5, white(0.34, 0.75))
 	c.drawRun(icon, x, y+2, iconW+2, ic)
-	ta.target, ca.target = out, out
 	if picture != "" {
 		c.drawRun(picture, textX, y+2, titleW, ta)
 	}

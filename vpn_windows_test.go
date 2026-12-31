@@ -136,7 +136,7 @@ func TestVPNShield(t *testing.T) {
 			share = 1
 		}
 		d := infoData{City: "KUWAIT", Temp: "21°C", Range: "17° / 26° · Clear", Icon: "sun.max", VPN: state, VPNPlace: "Turkey"}
-		img, links := renderInfoBox(d, 1.25, time.Date(2026, 12, 2, 9, 41, 0, 0, time.Local), nil)
+		img, links := renderInfoBox(d, 1.25, time.Date(2026, 12, 2, 9, 41, 0, 0, time.Local))
 		if p := os.Getenv("INFOBOX_VPN_PNG"); p != "" {
 			savePNG(img, fmt.Sprintf(p, "vpn"+state))
 		}

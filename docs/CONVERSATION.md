@@ -1,13 +1,22 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. The newest comes first: [a download offer](#december-2026-a-download-offer), [a cloudy box](#december-2026-a-cloudy-box), [a reader button](#december-2026-a-reader-button), [ZEC in the markets](#december-2026-zec-in-the-markets), [a VPN switch](#december-2026-a-vpn-switch), [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
+learned. The newest comes first: [a softer picture label](#december-2026-a-softer-picture-label), [a download offer](#december-2026-a-download-offer), [a cloudy box](#december-2026-a-cloudy-box), [a reader button](#december-2026-a-reader-button), [ZEC in the markets](#december-2026-zec-in-the-markets), [a VPN switch](#december-2026-a-vpn-switch), [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
 [the missing drive](#december-2026-the-missing-drive-and-a-box-you-can-move), then
 [your PC in the info box](#december-2026-your-pc-in-the-info-box),
 [the coffee cup](#december-2026-the-coffee-cup) and
 [the Android version](#december-2026-the-android-version) of 23 December 2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: a softer picture label
+
+31 December 2026, on Mac and Windows; after v1.26.4.
+
+- **Asked:** "Remove the white border for the image label, just give it a shadow font and a grey Gaussian blur".
+- **The solid tab is gone.** The picture's title and credit are white with the same dark shadow as the rest of the box, on a
+  see-through grey patch with a blurred edge.
+- **It no longer switches between white and black,** so the code that measured how bright the wallpaper is behind it is gone too.
 
 ## December 2026: a download offer
 

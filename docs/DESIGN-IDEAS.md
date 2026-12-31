@@ -27,7 +27,7 @@ to v1.18.1 brought [the Android version](#android), and stronger word filters fo
 added the coffee cup for Keep Screen On, and v1.20.0 put the PC's processor, memory, battery and drives in the
 Windows info box. v1.21.0 keeps going when the picture drive disappears, says when changes fail, replaces empty titles,
 and lets the Windows box be moved, resized and faded. v1.21.1 gave the bars in its PC line a border and a shadow, and v1.21.2 takes
-catalogue numbers, file names and markup off titles in all three apps. v1.22.0 adds GPU use to the PC line. v1.23.0 adds prayer times to the box on Mac and Windows, v1.23.1 the city, country and flag they're for, v1.23.2 highlights the current prayer instead of the next, v1.23.3 makes the world clocks 30% slimmer, and v1.24.0 searches wider, repeats better, keeps a day of history and lets the Mac's box be moved. v1.24.1 always highlights a prayer, Fajr until Dhuhr, and v1.24.2 puts the prayer row on a green band that opens rahmahinstitute.com. v1.25.0 adds a shield to the Mac's box that turns ExpressVPN on and off, and v1.26.0 the same to the Windows box. v1.26.1 adds ZEC after BTC in the markets on Mac, Windows and Android. v1.26.2 adds 📖 for reader.sala.company, between 🔥 and 📰. v1.26.3 gives the box a cloudy background on Mac and Windows: the wallpaper behind it is blurred. v1.26.4 makes the shield offer ExpressVPN's download page when it isn't installed.
+catalogue numbers, file names and markup off titles in all three apps. v1.22.0 adds GPU use to the PC line. v1.23.0 adds prayer times to the box on Mac and Windows, v1.23.1 the city, country and flag they're for, v1.23.2 highlights the current prayer instead of the next, v1.23.3 makes the world clocks 30% slimmer, and v1.24.0 searches wider, repeats better, keeps a day of history and lets the Mac's box be moved. v1.24.1 always highlights a prayer, Fajr until Dhuhr, and v1.24.2 puts the prayer row on a green band that opens rahmahinstitute.com. v1.25.0 adds a shield to the Mac's box that turns ExpressVPN on and off, and v1.26.0 the same to the Windows box. v1.26.1 adds ZEC after BTC in the markets on Mac, Windows and Android. v1.26.2 adds 📖 for reader.sala.company, between 🔥 and 📰. v1.26.3 gives the box a cloudy background on Mac and Windows: the wallpaper behind it is blurred. v1.26.4 makes the shield offer ExpressVPN's download page when it isn't installed. After it, the picture's title at the bottom loses its solid white or black tab for shadowed white letters on a grey blur.
 
 ## Twenty ideas (28 December 2026)
 
@@ -283,9 +283,6 @@ library update can't break them silently.
   under 📺.
 - **Chart data from heat (S):** if heat.sala.company kept a day of prices per symbol, the mini charts
   wouldn't depend on Yahoo's unofficial endpoint.
-- **See the white picture tab on screen (S):** v1.9.2's black tab was checked over seven dark
-  wallpapers; the white one (about 1 picture in 5) was only checked by measurement. v1.10.1's feathered
-  border has also only been seen on the black tab.
 - **See the Windows emoji glow on screen — done.** v1.19.1's glow follows each icon's shape; it was seen on the owner's
   desktop on 26 December 2026.
 - **The PC line, what's left (S each, Windows):** a switch to hide it; network speed, the busiest apps and a three-day forecast, which the Rainmeter widgets had; and trying it on a PC

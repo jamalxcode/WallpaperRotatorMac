@@ -98,7 +98,7 @@ type infoData struct {
 	Status      string       `json:"status"`
 	Picture     string       `json:"picture"` // title of the wallpaper on the desktop now
 	Credit      string       `json:"credit"`
-	File        string       `json:"pictureFile,omitempty"` // the wallpaper's file, to judge how bright it is behind the picture line
+	File        string       `json:"pictureFile,omitempty"` // the wallpaper's file, blurred behind the box
 	Updated     string       `json:"updated"`
 	Awake       bool         `json:"awake,omitempty"`       // Keep Screen On, shown by the coffee cup (Mac and Windows)
 	VPN         string       `json:"vpn,omitempty"`         // ExpressVPN: on, off, connecting, disconnecting or missing (not installed); empty = no shield (Mac and Windows)
