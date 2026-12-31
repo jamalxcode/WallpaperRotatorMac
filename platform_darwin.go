@@ -2,7 +2,7 @@ package main
 
 /*
 #cgo CFLAGS: -x objective-c -fobjc-arc -mmacosx-version-min=13.0
-#cgo LDFLAGS: -mmacosx-version-min=13.0 -framework AppKit -framework Network -framework Security -framework ServiceManagement -framework Vision -framework ImageIO
+#cgo LDFLAGS: -mmacosx-version-min=13.0 -framework AppKit -framework Network -framework Security -framework ServiceManagement -framework Vision -framework ImageIO -framework Accelerate
 #include <stdlib.h>
 #include "platform_darwin.h"
 */

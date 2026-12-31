@@ -193,7 +193,9 @@ func (b *infoBoxWindow) redraw() {
 			on := RECT{rect.Left + int32(x*s), rect.Top + int32(y*s), rect.Left + int32((x+w)*s), rect.Top + int32((y+h)*s)}
 			return wallpaperBrightness(d.File, mon, on)
 		}
-		img, links := renderInfoBoxLocked(d, s, time.Now().In(localLocation()), bright)
+		img, links := renderInfoBoxLocked(d, s, time.Now().In(localLocation()), bright, func(w, h int) *image.RGBA {
+			return cloudBehind(d.File, mon, rect, w, h)
+		})
 		links = append(links, statsLinks(readStats(pcStats{}))...)
 		uiDo(func() {
 			if !b.stale(gen) { // checked here, so a box turned off meanwhile stays off
@@ -517,6 +519,34 @@ func wallpaperBrightness(file string, mon, on RECT) float64 {
 	}
 	brightCache.key, brightCache.val = key, res
 	return res
+}
+
+// cloudCache keeps the whole wallpaper, small and blurred, until it changes.
+var cloudCache struct {
+	sync.Mutex
+	src string
+	img *image.RGBA
+}
+
+// cloudBehind returns the blurred wallpaper behind the box, w × h pixels large, or
+// nil if the wallpaper isn't known.
+func cloudBehind(file string, mon, on RECT, w, h int) *image.RGBA {
+	if file == "" {
+		return nil
+	}
+	cloudCache.Lock()
+	defer cloudCache.Unlock()
+	if cloudCache.src != file || cloudCache.img == nil {
+		cloudCache.src, cloudCache.img = file, nil
+		if small, ok := smallImage(file, 512); ok {
+			cloudCache.img = cloudy(small)
+		}
+	}
+	if cloudCache.img == nil {
+		return nil
+	}
+	at := image.Rect(int(on.Left-mon.Left), int(on.Top-mon.Top), int(on.Right-mon.Left), int(on.Bottom-mon.Top))
+	return screenPart(cloudCache.img, image.Pt(int(mon.W()), int(mon.H())), at, w, h)
 }
 
 // ---- click areas

@@ -26,7 +26,8 @@ const (
 	ibFootRule      = ibStatsRule + ibStatsH
 	ibScaleRefW     = 828.0
 	ibScreenShare   = 0.44
-	ibPanelAlpha    = 0.22
+	ibPanelAlpha    = 0.30  // the shade over the blurred wallpaper
+	ibPlainAlpha    = 0.40  // the shade alone, when the wallpaper can't be read
 	ibPrayerY       = 106.0 // the prayer line, under the time and weather
 	ibPrayerH       = 64.0  // everything below it moves down by this much
 )
@@ -125,11 +126,12 @@ var renderMu sync.Mutex
 func renderInfoBox(d infoData, s float64, now time.Time, brightness func(x, y, w, h float64) float64) (*image.RGBA, []linkRect) {
 	renderMu.Lock()
 	defer renderMu.Unlock()
-	return renderInfoBoxLocked(d, s, now, brightness)
+	return renderInfoBoxLocked(d, s, now, brightness, nil)
 }
 
 // renderInfoBoxLocked is renderInfoBox for callers already holding renderMu.
-func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x, y, w, h float64) float64) (*image.RGBA, []linkRect) {
+// cloud(w, h) gives the blurred wallpaper behind the box at that size (nil if unknown).
+func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x, y, w, h float64) float64, cloud func(w, h int) *image.RGBA) (*image.RGBA, []linkRect) {
 	defer releaseEmojiFont() // the emoji drawn are kept as images; the 13 MB font isn't
 	// The drawing layers (~30 MB at high DPI) are used once a minute for a fraction
 	// of a second: let them go rather than hold them in between.
@@ -146,7 +148,15 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 	}
 
 	// panel
-	c.fillRoundRect(c.base, 0, 0, ibW, ibH+down, 26, rgba(0.07, 0.075, 0.09, ibPanelAlpha))
+	shade := ibPlainAlpha
+	if cloud != nil {
+		if img := cloud(W, H); img != nil {
+			fillPolys(c.base, [][]pt{c.roundRect(0, 0, ibW, ibH+down, 26)}, img)
+			shade = ibPanelAlpha
+		}
+	}
+	c.fillRoundRect(c.base, 0, 0, ibW, ibH+down, 26, rgba(0.07, 0.075, 0.09, shade))
+	c.strokeRoundRect(c.base, 0.5, 0.5, ibW-1, ibH+down-1, 25.5, 1, white(1, 0.22)) // a glassy edge
 
 	// ---- local time, date and weather
 	timeW := c.text(now.Format(clockLayout()), ibPad-2, 18, -1, st(46, wSemibold, ibPrimary, 0.5))

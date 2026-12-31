@@ -226,7 +226,8 @@ fainter, and on the Mac **Reset** puts it back as it was. It shows:
   soft shadow and a border that fades into the picture: white with black letters where the picture
   behind it is bright, black with white letters where it is dark.
 
-The panel is a light, mostly see-through shade with solid text, outlined in dark with a soft glow so it reads on bright pictures too. It sits below windows and
+The panel is cloudy like frosted glass: the wallpaper behind it is blurred and slightly darkened, so busy pictures don't
+compete with the text. The text is solid, outlined in dark with a soft glow so it reads on bright pictures too. It sits below windows and
 desktop icons, and lets clicks through to the desktop except on its links: the time or world clocks
 open **Clock**, the weather opens **Weather**, the prayer times open
 [rahmahinstitute.com](https://rahmahinstitute.com/prayer-times), the shield switches ExpressVPN, the cup switches **Keep Screen On**, 📺, 📻, 🔥, 📖 and 📰 open their sites, and
@@ -431,6 +432,7 @@ Releases are signed with a key kept in the repository's secrets (`ANDROID_KEYSTO
 | `win32_windows.go` | Win32 and COM bindings (no cgo) |
 | `platform_windows.go` | Wallpaper per monitor, lock/display/energy-saver/metered-network monitor, Run-key start at sign-in |
 | `ui_windows.go` / `settings_windows.go` / `theme_windows.go` | UI thread and alerts / the window / light, dark and high-contrast theming |
+| `cloud.go` | The blurred wallpaper behind the info box on Windows (the Mac's is in `infobox_darwin.m`) |
 | `infobox_look.go` / `infobox_move_windows.go` | The info box's place, size and opacity / the frame for moving it on Windows (the Mac's is in `infobox_darwin.m`) |
 | `infobox_stats_windows.go` | The info box's PC line: processor, GPU, memory, battery and drives |
 | `infobox_windows.go`, `infobox_render_windows.go`, `draw_windows.go` | Info box window and click areas / its layout / pure-Go drawing (outlines, blur, colour emoji) |

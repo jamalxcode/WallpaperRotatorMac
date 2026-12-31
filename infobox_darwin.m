@@ -2,6 +2,7 @@
 // just above the wallpaper (below desktop icons and every app window). It
 // draws the clocks and the month itself and gets weather and prices as JSON
 // from Go (infobox.go).
+#import <Accelerate/Accelerate.h>
 #import <Cocoa/Cocoa.h>
 #import <ImageIO/ImageIO.h>
 #include "settings_darwin.h"
@@ -21,8 +22,9 @@ static const NSUInteger kRows = 11;
 static const CGFloat kRowY = 226, kRowPitch = 27, kFootRule = kRowY + kRows * kRowPitch + 14;
 // Width the scale is worked out from (the box's first, wider design), so the narrower box is also smaller on screen.
 static const CGFloat kScaleRefW = 828;
-// Share of the display's width the box takes, and the panel's opacity.
-static const CGFloat kScreenShare = 0.44, kPanelAlpha = 0.22;
+// Share of the display's width the box takes, and how dark the panel's shade is: over the blurred
+// wallpaper, and on its own when the wallpaper can't be read.
+static const CGFloat kScreenShare = 0.44, kPanelAlpha = 0.30, kPlainAlpha = 0.40;
 
 // Parts of the box that open something when clicked.
 typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCLinkVideo, WCLinkRadio, WCLinkReader, WCLinkNews, WCLinkChart, WCLinkAwake, WCLinkPrayer, WCLinkVPN };
@@ -556,13 +558,77 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	return result;
 }
 
+// The whole wallpaper, small and blurred like frosted glass, for the panel's cloudy background; nil if
+// it can't be read. Kept until the picture changes.
+static CGImageRef cloudyWallpaper(NSString *file, NSScreen *screen) {
+	static NSString *lastPath;
+	static CGImageRef last;
+	NSURL *url = file.length ? [NSURL fileURLWithPath:file]
+	                         : (screen ? [[NSWorkspace sharedWorkspace] desktopImageURLForScreen:screen] : nil);
+	if (!url.isFileURL) return NULL;
+	if (last && [url.path isEqualToString:lastPath]) return last;
+	CGImageRelease(last);
+	last = NULL;
+	lastPath = url.path;
+	CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+	if (!src) return NULL;
+	NSDictionary *o = @{
+		(id)kCGImageSourceCreateThumbnailFromImageAlways : @YES,
+		(id)kCGImageSourceCreateThumbnailWithTransform : @YES,
+		(id)kCGImageSourceThumbnailMaxPixelSize : @512,
+	};
+	CGImageRef img = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)o);
+	CFRelease(src);
+	if (!img) return NULL;
+	size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
+	CGColorSpaceRef rgb = CGColorSpaceCreateWithName(kCGColorSpaceDisplayP3); // keeps a wide-colour picture's colours
+	CGContextRef cx = CGBitmapContextCreate(NULL, w, h, 8, w * 4, rgb, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
+	CGColorSpaceRelease(rgb);
+	if (cx) {
+		CGContextDrawImage(cx, CGRectMake(0, 0, w, h), img);
+		uint32_t k = 2 * (uint32_t)round(MAX(w, h) * 0.013) + 1; // two tents this wide come close to a Gaussian blur
+		void *px = CGBitmapContextGetData(cx), *tmp = malloc(w * h * 4);
+		vImage_Buffer a = {px, h, w, w * 4}, b = {tmp, h, w, w * 4};
+		if (tmp && vImageTentConvolve_ARGB8888(&a, &b, NULL, 0, 0, k, k, NULL, kvImageEdgeExtend) == kvImageNoError &&
+		    vImageTentConvolve_ARGB8888(&b, &a, NULL, 0, 0, k, k, NULL, kvImageEdgeExtend) == kvImageNoError)
+			last = CGBitmapContextCreateImage(cx);
+		free(tmp);
+		CGContextRelease(cx);
+	}
+	CGImageRelease(img);
+	return last;
+}
+
+// Fills the panel with the blurred wallpaper that lies behind it (at onScreen); NO if it isn't known.
+static BOOL drawCloud(NSBezierPath *panel, NSString *file, NSScreen *screen, NSRect onScreen) {
+	CGImageRef img = screen ? cloudyWallpaper(file, screen) : NULL;
+	NSRect sf = screen.frame, box = panel.bounds;
+	if (!img || sf.size.width <= 0 || sf.size.height <= 0 || onScreen.size.width <= 0) return NO;
+	// The wallpaper fills the display, cropped: place all of it where it is on screen, in the box's own units.
+	CGFloat iw = CGImageGetWidth(img), ih = CGImageGetHeight(img);
+	CGFloat grow = MAX(sf.size.width / iw, sf.size.height / ih), unit = box.size.width / onScreen.size.width;
+	CGFloat w = iw * grow, h = ih * grow;
+	NSRect at = NSMakeRect((NSMidX(sf) - w / 2 - NSMinX(onScreen)) * unit, (NSMaxY(onScreen) - NSMidY(sf) - h / 2) * unit, w * unit, h * unit);
+	[NSGraphicsContext saveGraphicsState];
+	NSGraphicsContext.currentContext.imageInterpolation = NSImageInterpolationHigh;
+	[panel addClip];
+	NSImage *cloud = [[NSImage alloc] initWithCGImage:img size:NSMakeSize(iw, ih)];
+	[cloud drawInRect:at fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+	[NSGraphicsContext restoreGraphicsState];
+	return YES;
+}
+
 - (void)drawRect:(NSRect)dirty {
 	NSDate *now = [NSDate date];
 	NSDictionary *d = self.data ?: @{};
 
 	NSBezierPath *panel = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(0, 0, kW, boxHeight(d)) xRadius:26 yRadius:26];
-	[[NSColor colorWithSRGBRed:0.07 green:0.075 blue:0.09 alpha:kPanelAlpha] setFill];
+	BOOL cloud = drawCloud(panel, str(d, @"pictureFile"), self.window.screen, self.window.frame);
+	[[NSColor colorWithSRGBRed:0.07 green:0.075 blue:0.09 alpha:cloud ? kPanelAlpha : kPlainAlpha] setFill];
 	[panel fill];
+	NSBezierPath *rim = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(panel.bounds, 0.5, 0.5) xRadius:25.5 yRadius:25.5];
+	[[NSColor colorWithWhite:1 alpha:0.22] setStroke]; // a glassy edge
+	[rim stroke];
 
 	// ---- Local time, date and weather
 	NSMutableArray *links = [NSMutableArray array];

@@ -1,13 +1,23 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. The newest comes first: [a reader button](#december-2026-a-reader-button), [ZEC in the markets](#december-2026-zec-in-the-markets), [a VPN switch](#december-2026-a-vpn-switch), [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
+learned. The newest comes first: [a cloudy box](#december-2026-a-cloudy-box), [a reader button](#december-2026-a-reader-button), [ZEC in the markets](#december-2026-zec-in-the-markets), [a VPN switch](#december-2026-a-vpn-switch), [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
 [the missing drive](#december-2026-the-missing-drive-and-a-box-you-can-move), then
 [your PC in the info box](#december-2026-your-pc-in-the-info-box),
 [the coffee cup](#december-2026-the-coffee-cup) and
 [the Android version](#december-2026-the-android-version) of 23 December 2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: a cloudy box
+
+31 December 2026, on Mac and Windows; after v1.26.2.
+
+- **Asked:** "Give the info box a slight cloudy background similar to the battery widget to allow the content to be more readable".
+- **The box draws the blur itself,** from a small copy of the wallpaper, instead of using the system's frosted material. That keeps
+  the picture's colours, looks the same on both systems, and could be previewed over real wallpapers.
+- **The shade went from 22% to 30%,** and to 40% without the blur when the wallpaper can't be read.
+- **The blur is kept until the picture changes,** so the redraw each minute only places it.
 
 ## December 2026: a reader button
 
