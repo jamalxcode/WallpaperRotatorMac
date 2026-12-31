@@ -194,11 +194,11 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, cloud func(w, h i
 		k   infoLink
 		tag string
 	}
-	cup := "Keep screen on"
+	cup := "Coffee Off"
 	if d.Awake {
-		cup = "Let screen sleep"
+		cup = "Coffee On"
 	}
-	media := []icon{{"☕", linkAwake, cup}, {"📺", linkVideo, "Video"}, {"📻", linkRadio, "Radio"}, {"🔥", linkHeat, "Markets"}, {"📖", linkReader, "Reader"}, {"📰", linkNews, "News"}}
+	media := []icon{{"☕", linkAwake, cup}, {"📺", linkVideo, "Video"}, {"📻", linkRadio, "Radio"}, {"🔥", linkHeat, "Heatmap"}, {"📖", linkReader, "Reader"}, {"📰", linkNews, "News"}}
 	smallest := 0.54
 	if d.VPN != "" { // ExpressVPN's shield comes first
 		media = append([]icon{{"🛡", linkVPN, vpnTip(d.VPN, d.VPNPlace)}}, media...)

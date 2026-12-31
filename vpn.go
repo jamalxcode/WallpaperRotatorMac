@@ -116,24 +116,19 @@ func vpnRun(args ...string) (string, error) {
 	return s, nil
 }
 
-// vpnTip is what pointing at the shield says.
+// vpnTip is the shield's name tag: what the VPN is doing, or where it's connected.
 func vpnTip(state, place string) string {
 	switch state {
 	case "":
 		return ""
 	case "missing":
-		return "ExpressVPN isn't installed. Click to download it"
-	case "off":
-		return "ExpressVPN is off. Click to connect"
-	case "connecting":
-		return "ExpressVPN is connecting. Click to stop"
-	case "disconnecting":
-		return "ExpressVPN is disconnecting"
+		return "VPN not installed"
+	case "on":
+		if place != "" {
+			return "VPN " + place
+		}
 	}
-	if place != "" {
-		place = " · " + place
-	}
-	return "ExpressVPN is on" + place + ". Click to disconnect"
+	return "VPN " + state // on, off, connecting, disconnecting
 }
 
 // vpnPlace makes "united-arab-emirates" "United Arab Emirates".

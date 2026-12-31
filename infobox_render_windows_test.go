@@ -63,8 +63,8 @@ func TestRenderInfoBox(t *testing.T) {
 // TestNameTag: every icon has a name tag, drawn as white letters on black and always whole on the display.
 func TestNameTag(t *testing.T) {
 	_, links := renderInfoBox(infoData{City: "KUWAIT", Temp: "21°C", VPN: "off", Awake: true}, 1, time.Now())
-	want := map[infoLink]string{linkVPN: "ExpressVPN is off. Click to connect", linkAwake: "Let screen sleep", linkVideo: "Video",
-		linkRadio: "Radio", linkHeat: "Markets", linkReader: "Reader", linkNews: "News"}
+	want := map[infoLink]string{linkVPN: "VPN off", linkAwake: "Coffee On", linkVideo: "Video",
+		linkRadio: "Radio", linkHeat: "Heatmap", linkReader: "Reader", linkNews: "News"}
 	for _, l := range links {
 		if w, icon := want[l.kind]; icon && l.y < 100 {
 			if l.tip != w {
@@ -76,7 +76,7 @@ func TestNameTag(t *testing.T) {
 	if len(want) > 0 {
 		t.Errorf("no tag for %v", want)
 	}
-	img := renderTag("Keep screen on", 2)
+	img := renderTag("Coffee Off", 2)
 	savePNG(img, os.Getenv("INFOBOX_TAG_PNG"))
 	b := img.Bounds()
 	light := 0
@@ -87,7 +87,7 @@ func TestNameTag(t *testing.T) {
 			}
 		}
 	}
-	if edge := img.RGBAAt(b.Dx()/2, 4); edge.A < 250 || edge.G > 30 || light < 200 || b.Dx() < 160 {
+	if edge := img.RGBAAt(b.Dx()/2, 4); edge.A < 250 || edge.G > 30 || light < 200 || b.Dx() < 120 {
 		t.Errorf("%v, top %v, %d light pixels", b, edge, light)
 	}
 	screen := RECT{0, 0, 1000, 800}

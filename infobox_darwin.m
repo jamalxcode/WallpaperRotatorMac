@@ -259,11 +259,8 @@ static void drawShield(NSString *e, CGFloat cx, CGFloat top, NSDictionary *a, NS
 
 static NSString *vpnTip(NSDictionary *d) {
 	NSString *state = str(d, @"vpn"), *place = str(d, @"vpnPlace");
-	if ([state isEqualToString:@"missing"]) return @"ExpressVPN isn't installed. Click to download it";
-	if ([state isEqualToString:@"off"]) return @"ExpressVPN is off. Click to connect";
-	if ([state isEqualToString:@"connecting"]) return @"ExpressVPN is connecting. Click to stop";
-	if ([state isEqualToString:@"disconnecting"]) return @"ExpressVPN is disconnecting";
-	return [NSString stringWithFormat:@"ExpressVPN is on%@%@. Click to disconnect", place.length ? @" · " : @"", place];
+	if ([state isEqualToString:@"missing"]) return @"VPN not installed";
+	return [@"VPN " stringByAppendingString:[state isEqualToString:@"on"] && place.length ? place : state];
 }
 
 // The coffee cup emoji without its coffee and steam, for Keep Screen On being off: the
@@ -643,8 +640,8 @@ static BOOL drawCloud(NSBezierPath *panel, NSString *file, NSScreen *screen, NSR
 	// ---- Coffee cup (Keep Screen On), then large TV, radio, heat, book and newspaper, centred in the gap between the time and the weather:
 	// video.sala.company, radio.sala.company, heat.sala.company, reader.sala.company, news.sala.company
 	BOOL awake = [d[@"awake"] isKindOfClass:NSNumber.class] && [d[@"awake"] boolValue];
-	NSArray *media = @[ @[ @"☕", @(WCLinkAwake), awake ? @"Let screen sleep" : @"Keep screen on" ], @[ @"📺", @(WCLinkVideo), @"Video" ], @[ @"📻", @(WCLinkRadio), @"Radio" ],
-		@[ @"🔥", @(WCLinkHeat), @"Markets" ], @[ @"📖", @(WCLinkReader), @"Reader" ], @[ @"📰", @(WCLinkNews), @"News" ] ];
+	NSArray *media = @[ @[ @"☕", @(WCLinkAwake), awake ? @"Coffee On" : @"Coffee Off" ], @[ @"📺", @(WCLinkVideo), @"Video" ], @[ @"📻", @(WCLinkRadio), @"Radio" ],
+		@[ @"🔥", @(WCLinkHeat), @"Heatmap" ], @[ @"📖", @(WCLinkReader), @"Reader" ], @[ @"📰", @(WCLinkNews), @"News" ] ];
 	NSString *vpn = str(d, @"vpn"); // ExpressVPN's shield comes first
 	if (vpn.length) media = [@[ @[ @"🛡️", @(WCLinkVPN), vpnTip(d) ] ] arrayByAddingObjectsFromArray:media];
 	CGFloat timeRight = kPad + MAX(timeW, dateW);

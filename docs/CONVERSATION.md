@@ -14,8 +14,8 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 31 December 2026, on Mac and Windows; after v1.26.4.
 
 - **Asked:** "Add a text tag to the icons on the info box similar to examples", with pictures of small black tooltips.
-- **Pointing at an icon shows its name at once,** in a small black tag just above it: Keep screen on (or Let screen sleep), Video,
-  Radio, Markets, Reader, News, and what the VPN is doing on the shield. Mini charts and the prayer row have one too.
+- **Pointing at an icon shows its name at once,** in a small black tag just above it. The user chose the names: VPN off (or where
+  it's connected, such as VPN Turkey), Coffee On or Coffee Off, Video, Radio, Heatmap, Reader and News. Mini charts and the prayer row have one too.
 - **The apps draw the tag themselves.** macOS shows its own tooltips late, and not for an app that isn't in front, which this one
   never is; on Windows it now matches the Mac.
 
