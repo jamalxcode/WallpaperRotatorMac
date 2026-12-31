@@ -60,7 +60,7 @@ Still open:
 - **A slower default (S)** and **favourites (S–M):** see below.
 - **Choose what's in the box (M):** only the prayer times can be turned off.
 - **Prayer settings (M):** city, method, Hanafi Asr, and whether the row starts on for new users.
-- **More tests (M):** a third of the code runs in them on the Mac; clicks in the box aren't covered.
+- **More tests (M):** a third of the code runs in them on the Mac; clicks in the box and its name tags aren't covered there.
 - **Measure again (S):** how many pictures a day are new, after a week on the new version.
 - **Move the Mac's box by hand (S):** only tests have dragged it so far.
 - **A day's limit on the log too (S):** it names the pictures shown, and is only limited to 2 MB.
@@ -289,8 +289,12 @@ library update can't break them silently.
   without a battery and trying each of its clicks, which are only covered by tests of where they are.
 - **About this picture (S):** the description now shows on Now Showing (v1.13.3 Windows, v1.14.0
   Mac). Still open: click the title in the box to see it, where it was taken and a link to the original.
-- **The VPN shield, what's left (Mac v1.25.0, Windows v1.26.0):** a menu of countries (S–M), a timer that
-  disconnects (S), and connecting by itself on unknown Wi-Fi (M).
+- **The VPN shield, what's left (Mac v1.25.0, Windows v1.26.0, download offer v1.26.4):** a menu of countries (S–M), a timer that
+  disconnects (S), connecting by itself on unknown Wi-Fi (M), and trying the download offer on a computer without ExpressVPN.
+- **Name tags, what's left (v1.26.5):** trying them with a real mouse on both systems (S), tags on the time, the weather and the
+  Windows PC line (S), and names on the Android widget, where nothing can be pointed at (S).
+- **Buttons for the owner's own apps (M):** a second row that opens them, or offers the newest download from GitHub when one isn't
+  installed. Suggested on 31 December 2026.
 - **US market holidays (S):** the list stops after 2027. Compute the rules, or read the dates from heat.
 - **Calendar click (tried, removed in v1.6.5):** opening Smart Cal's drop-down from the month didn't
   work reliably. Smart Cal answers a Finder-style "reopen" by showing its panel, but centred when it

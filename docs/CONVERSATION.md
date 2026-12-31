@@ -18,6 +18,9 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
   it's connected, such as VPN Turkey), Coffee On or Coffee Off, Video, Radio, Heatmap, Reader and News. Mini charts and the prayer row have one too.
 - **The apps draw the tag themselves.** macOS shows its own tooltips late, and not for an app that isn't in front, which this one
   never is; on Windows it now matches the Mac.
+- **Short names won.** The first tags were sentences ("ExpressVPN is off. Click to connect"), and the longest covered the clock.
+- **Checked** with a test copy of the box on the Mac and test pictures from Windows. Nobody has pointed a real mouse at them in the
+  released app yet.
 
 ## December 2026: a softer picture label
 
@@ -48,7 +51,6 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
   the picture's colours, looks the same on both systems, and could be previewed over real wallpapers.
 - **The shade went from 22% to 30%,** and to 40% without the blur when the wallpaper can't be read.
 - **The blur is kept until the picture changes,** so the redraw each minute only places it.
-
 - **Checks moved to the Mac.** "Why is GitHub being used for tests?" Only the Windows tests need it, so pushes no longer start
   anything there: `make check` does the rest locally, and the Windows check is started by hand before a release.
 

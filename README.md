@@ -212,13 +212,15 @@ fainter, and on the Mac **Reset** puts it back as it was. It shows:
 - a coffee cup beside the time that keeps the screen on, like the Caffeine app: click it to switch
   **Keep Screen On**. It's full and steaming with an amber glow while on, and empty while off;
 - on Mac and Windows, a shield before the cup that turns [ExpressVPN](https://www.expressvpn.com) on and off. It's grey
-  while off, amber with three dots while connecting, and green with a tick while on; point at it to see where you're connected.
+  while off, amber with three dots while connecting, and green with a tick while on.
   It uses the location chosen in ExpressVPN, follows changes made there, and opens ExpressVPN first if it isn't running.
-  Without ExpressVPN it has a small blue arrow, and clicking it offers ExpressVPN's download page;
+  Without ExpressVPN 14 or later it has a small blue arrow, and clicking it offers ExpressVPN's download page;
 - a large 📺, 📻, 🔥, 📖 and 📰 linking to [video.sala.company](https://video.sala.company/),
   [radio.sala.company](https://radio.sala.company/), [heat.sala.company](https://heat.sala.company/),
   [reader.sala.company](https://reader.sala.company/) and [news.sala.company](https://news.sala.company/),
-  each with a soft white glow so they read as buttons, and a small black tag with its name when you point at it;
+  each with a soft white glow so they read as buttons;
+- a small black name tag over whatever you point at: **VPN off** (or where it's connected, such as **VPN Turkey**), **Coffee On** or
+  **Coffee Off**, **Video**, **Radio**, **Heatmap**, **Reader** and **News**. The tiny charts and the prayer times have one too;
 - on Windows, a line about your PC: processor use, GPU use, memory, battery and free space on each drive
   ([details](#how-the-windows-version-differs));
 - the title and credit of the picture on your desktop (a picture its source calls only "Untitled" gets a line from its
@@ -410,12 +412,13 @@ Releases are signed with a key kept in the repository's secrets (`ANDROID_KEYSTO
 | `app.go` | App state and every action (shared by menu and window), pausing, offline mode |
 | `menu.go` | Menu-bar / tray icon menu ([fyne.io/systray](https://github.com/fyne-io/systray)) |
 | `recent.go` | Recent Wallpapers grid: picks the last 9, opens them in Preview, puts one back |
-| `infobox.go` / `infobox_darwin.m` | Info box: weather, heat.sala.company prices, US market hours / the panel and its click areas |
+| `infobox.go` / `infobox_darwin.m` | Info box: weather, heat.sala.company prices, US market hours / the panel, its click areas and name tags |
 | `prayer.go` | Prayer times from the sun's position, and the city, country and flag they're for (`assets/zone.tab` and `iso3166.tab`, from tzdata) |
 | `vpn.go` | The shield: follows and switches ExpressVPN with its own `expressvpnctl` (`vpn_darwin.go` and `vpn_windows.go`: where it is and how to run it) |
 | `awake_darwin.go` / `awake_windows.go` | Keep Screen On (`caffeinate` / a Windows power request) |
 | `update.go` + `update_darwin.go` / `update_windows.go` | Check for Updates: GitHub release, download, replace, restart |
 | `os_darwin.go` / `os_windows.go` | Per-OS paths, opening links and files, single-instance lock, menu wording, time zone |
+| `tools/check.sh` | What `make check` runs: the Mac, Windows and Android checks, side by side |
 | `letterbox.go` | Puts round Earth views on a black screen-shaped canvas |
 | `matte.go` | Puts square and portrait art on a blurred copy of itself |
 | `secret.go` | DeviantArt secret file (and the one-time move out of the Keychain) |
@@ -436,7 +439,7 @@ Releases are signed with a key kept in the repository's secrets (`ANDROID_KEYSTO
 | `cloud.go` | The blurred wallpaper behind the info box on Windows (the Mac's is in `infobox_darwin.m`) |
 | `infobox_look.go` / `infobox_move_windows.go` | The info box's place, size and opacity / the frame for moving it on Windows (the Mac's is in `infobox_darwin.m`) |
 | `infobox_stats_windows.go` | The info box's PC line: processor, GPU, memory, battery and drives |
-| `infobox_windows.go`, `infobox_render_windows.go`, `draw_windows.go` | Info box window and click areas / its layout / pure-Go drawing (outlines, blur, colour emoji) |
+| `infobox_windows.go`, `infobox_render_windows.go`, `draw_windows.go` | Info box window, click areas and name tags / its layout / pure-Go drawing (outlines, blur, colour emoji) |
 | `flags_windows.go`, `assets/flags/` | Country flags as small pictures, since Windows' emoji font has none |
 | `shell_windows.go` | Restart after a crash, Start menu shortcut, tray icon visibility, Settings → Apps entry and uninstall |
 | `imaging_windows.go`, `tzmap_windows.go`, `tzdata_windows.go` | Picture decoding and scaling / Windows → IANA time zones / built-in time zone data |
@@ -453,7 +456,7 @@ To profile memory or CPU, start the app with `WR_PPROF=127.0.0.1:6060` set and u
 `go tool pprof http://127.0.0.1:6060/debug/pprof/heap` (off unless that variable is set).
 
 More notes: [docs/CONVERSATION.md](docs/CONVERSATION.md) covers the working sessions: November 2026
-(the Mac features) and December 2026 (the Windows version, new sources, the reviews, the Android version, prayer times, running out of pictures), with the design
+(the Mac features) and December 2026 (the Windows version, new sources, the reviews, the Android version, prayer times, running out of pictures, the VPN shield, the cloudy box and name tags), with the design
 decisions and what was learned; [docs/DESIGN-IDEAS.md](docs/DESIGN-IDEAS.md) lists ideas not built yet.
 
 ## Known limitations
