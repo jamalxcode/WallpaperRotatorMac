@@ -11,7 +11,7 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 
 ## December 2026: a download offer
 
-31 December 2026, on Mac and Windows; after v1.26.3.
+31 December 2026, on Mac and Windows; released as v1.26.4.
 
 - **Asked:** "For the buttons to the right of the time, if this points to an app and it is not installed, the user gets the option to
   download it from GitHub with the latest version". Only the shield points to an app, ExpressVPN, and that isn't on GitHub: the
