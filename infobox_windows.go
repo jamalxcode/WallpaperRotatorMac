@@ -685,6 +685,8 @@ func openInfoLink(k infoLink, target string) {
 		openURL("https://video.sala.company/")
 	case linkRadio:
 		openURL("https://radio.sala.company/")
+	case linkReader:
+		openURL("https://reader.sala.company/")
 	case linkNews:
 		openURL("https://news.sala.company/")
 	case linkPrayer:

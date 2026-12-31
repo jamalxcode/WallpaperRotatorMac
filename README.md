@@ -122,7 +122,7 @@ around them is written for Android, in [`android/`](android).
 - **Folding:** each screen gets its own crop of the same picture, redrawn as you fold or unfold. A painting
   that would lose too much is shown at least two thirds whole, over a blurred copy, and museum pieces much wider
   than they are tall are skipped.
-- **The info box is a widget** that changes with its size: only 📺 📻 🔥 📰, then the time and weather, then
+- **The info box is a widget** that changes with its size: only 📺 📻 🔥 📖 📰, then the time and weather, then
   world clocks, markets and the calendar. Tap a market to open its TradingView chart.
 - **Changes every 15 minutes to once a day** (hourly at first; Android allows no less than 15 minutes), on Wi-Fi
   only unless you say otherwise. The widget's weather and prices refresh every 30 minutes; tap ⟳ for now.
@@ -214,9 +214,9 @@ fainter, and on the Mac **Reset** puts it back as it was. It shows:
 - on a Mac or PC with [ExpressVPN](https://www.expressvpn.com) installed, a shield before the cup that turns the VPN on and off. It's grey
   while off, amber with three dots while connecting, and green with a tick while on; point at it to see where you're connected.
   It uses the location chosen in ExpressVPN, follows changes made there, and opens ExpressVPN first if it isn't running;
-- a large 📺, 📻, 🔥 and 📰 linking to [video.sala.company](https://video.sala.company/),
-  [radio.sala.company](https://radio.sala.company/), [heat.sala.company](https://heat.sala.company/)
-  and [news.sala.company](https://news.sala.company/),
+- a large 📺, 📻, 🔥, 📖 and 📰 linking to [video.sala.company](https://video.sala.company/),
+  [radio.sala.company](https://radio.sala.company/), [heat.sala.company](https://heat.sala.company/),
+  [reader.sala.company](https://reader.sala.company/) and [news.sala.company](https://news.sala.company/),
   each with a soft white glow so they read as buttons;
 - on Windows, a line about your PC: processor use, GPU use, memory, battery and free space on each drive
   ([details](#how-the-windows-version-differs));
@@ -229,7 +229,7 @@ fainter, and on the Mac **Reset** puts it back as it was. It shows:
 The panel is a light, mostly see-through shade with solid text, outlined in dark with a soft glow so it reads on bright pictures too. It sits below windows and
 desktop icons, and lets clicks through to the desktop except on its links: the time or world clocks
 open **Clock**, the weather opens **Weather**, the prayer times open
-[rahmahinstitute.com](https://rahmahinstitute.com/prayer-times), the shield switches ExpressVPN, the cup switches **Keep Screen On**, 📺, 📻, 🔥 and 📰 open their sites, and
+[rahmahinstitute.com](https://rahmahinstitute.com/prayer-times), the shield switches ExpressVPN, the cup switches **Keep Screen On**, 📺, 📻, 🔥, 📖 and 📰 open their sites, and
 "heat.sala.company" opens the site. Like the
 pictures, it downloads nothing while the screen is locked, or on Low Power Mode or a phone hotspot
 unless you've turned that pause off.

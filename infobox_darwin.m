@@ -25,7 +25,7 @@ static const CGFloat kScaleRefW = 828;
 static const CGFloat kScreenShare = 0.44, kPanelAlpha = 0.22;
 
 // Parts of the box that open something when clicked.
-typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCLinkVideo, WCLinkRadio, WCLinkNews, WCLinkChart, WCLinkAwake, WCLinkPrayer, WCLinkVPN };
+typedef NS_ENUM(NSInteger, WCLink) { WCLinkClock, WCLinkWeather, WCLinkHeat, WCLinkVideo, WCLinkRadio, WCLinkReader, WCLinkNews, WCLinkChart, WCLinkAwake, WCLinkPrayer, WCLinkVPN };
 
 @interface WCInfoView : NSView
 @property(copy) NSDictionary *data;
@@ -605,10 +605,10 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	}
 	if (temp.length && !icon.length) link(WCLinkWeather, NSMakeRect(right - MAX(tempW, rangeW), 24, MAX(tempW, rangeW), 70));
 
-	// ---- Coffee cup (Keep Screen On), then large TV, radio, heat and newspaper, centred in the gap between the time and the weather:
-	// video.sala.company, radio.sala.company, heat.sala.company, news.sala.company
+	// ---- Coffee cup (Keep Screen On), then large TV, radio, heat, book and newspaper, centred in the gap between the time and the weather:
+	// video.sala.company, radio.sala.company, heat.sala.company, reader.sala.company, news.sala.company
 	BOOL awake = [d[@"awake"] isKindOfClass:NSNumber.class] && [d[@"awake"] boolValue];
-	NSArray *media = @[ @[ @"☕", @(WCLinkAwake) ], @[ @"📺", @(WCLinkVideo) ], @[ @"📻", @(WCLinkRadio) ], @[ @"🔥", @(WCLinkHeat) ], @[ @"📰", @(WCLinkNews) ] ];
+	NSArray *media = @[ @[ @"☕", @(WCLinkAwake) ], @[ @"📺", @(WCLinkVideo) ], @[ @"📻", @(WCLinkRadio) ], @[ @"🔥", @(WCLinkHeat) ], @[ @"📖", @(WCLinkReader) ], @[ @"📰", @(WCLinkNews) ] ];
 	NSString *vpn = str(d, @"vpn"); // ExpressVPN's shield comes first, where it's installed
 	if (vpn.length) media = [@[ @[ @"🛡️", @(WCLinkVPN) ] ] arrayByAddingObjectsFromArray:media];
 	CGFloat timeRight = kPad + MAX(timeW, dateW);
@@ -617,7 +617,7 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 	CGFloat n = media.count;
 	CGFloat step = MAX(56, MIN(80, (gapEnd - timeRight - 56) / (n - 1))); // centre-to-centre, tighter when space is short
 	// Long city names (or the shield) leave less than the full-size emoji need: draw them smaller instead of over the text.
-	CGFloat fit = MAX(vpn.length ? 0.55 : 0.65, MIN(1, (gapEnd - timeRight) / (56 * n)));
+	CGFloat fit = MAX(vpn.length ? 0.47 : 0.54, MIN(1, (gapEnd - timeRight) / (56 * n)));
 	if (fit < 1) step = 56 * fit;
 	CGFloat top = 26 + (1 - fit) * 27; // same middle line at any size
 	NSDictionary *emoji = attrs([NSFont systemFontOfSize:46 * fit], primary(), 0);
@@ -646,7 +646,8 @@ static CGFloat wallpaperBrightness(NSString *file, NSScreen *screen, NSRect onSc
 			text(e, cx, top, 0, emoji);
 			if (on) steam(cx - 0.9 * fit, top + 20 * fit, fit);
 		}
-		link(kind, NSMakeRect(cx - sz.width / 2, top, sz.width, sz.height));
+		CGFloat lw = MIN(sz.width, step - 16); // link() adds 8 a side: no overlap, so an icon's edge never opens its neighbour
+		link(kind, NSMakeRect(cx - lw / 2, top, lw, sz.height));
 		if (kind == WCLinkVPN) [links addObject:[links.lastObject arrayByAddingObject:vpnTip(d)]], [links removeObjectAtIndex:links.count - 2];
 	}
 	rule(106);
@@ -846,6 +847,9 @@ static void openLink(WCLink kind, NSString *url) {
 		return;
 	case WCLinkRadio:
 		[ws openURL:[NSURL URLWithString:@"https://radio.sala.company/"]];
+		return;
+	case WCLinkReader:
+		[ws openURL:[NSURL URLWithString:@"https://reader.sala.company/"]];
 		return;
 	case WCLinkNews:
 		[ws openURL:[NSURL URLWithString:@"https://news.sala.company/"]];

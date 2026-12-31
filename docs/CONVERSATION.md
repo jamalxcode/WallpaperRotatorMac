@@ -1,13 +1,24 @@
 # How Wallpaper Rotator was built
 
 Records of the long working sessions with Claude: what was asked, what was built, and what was
-learned. The newest comes first: [ZEC in the markets](#december-2026-zec-in-the-markets), [a VPN switch](#december-2026-a-vpn-switch), [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
+learned. The newest comes first: [a reader button](#december-2026-a-reader-button), [ZEC in the markets](#december-2026-zec-in-the-markets), [a VPN switch](#december-2026-a-vpn-switch), [running out of pictures](#december-2026-running-out-of-pictures), [prayer times](#december-2026-prayer-times), [the GPU bar](#december-2026-the-gpu-bar),
 [the missing drive](#december-2026-the-missing-drive-and-a-box-you-can-move), then
 [your PC in the info box](#december-2026-your-pc-in-the-info-box),
 [the coffee cup](#december-2026-the-coffee-cup) and
 [the Android version](#december-2026-the-android-version) of 23 December 2026. Earlier that month came [the Windows version](#december-2026-the-windows-version), and
 [a Mac session the same day](#december-2026-windows-features-on-the-mac) brought some of its features
 back; [November 2026](#november-2026-the-mac-features) built most of the Mac features.
+
+## December 2026: a reader button
+
+31 December 2026, on Mac, Windows and Android; after v1.26.1.
+
+- **Asked:** "Add https://reader.sala.company/ between heat.sala and news.sala". It's 📖, between 🔥 and 📰, with the same glow.
+- **Six emoji, or seven with the VPN shield,** share the space between the time and the weather, so they're drawn a little smaller.
+  On Android five icons take the width four had.
+- **Found on the way:** the click areas of neighbouring icons overlapped when space was short, so the edge of one could open the
+  next. They now sit side by side, and a Windows test checks it.
+- **The widget test earned its keep:** at the narrowest compact size the five icons were one pixel too wide.
 
 ## December 2026: ZEC in the markets
 

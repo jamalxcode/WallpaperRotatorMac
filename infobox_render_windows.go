@@ -55,6 +55,7 @@ const (
 	linkHeat
 	linkVideo
 	linkRadio
+	linkReader
 	linkNews
 	linkAwake   // the coffee cup: Keep Screen On
 	linkChart   // a row's mini chart: its TradingView page (url)
@@ -173,7 +174,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 		link(linkWeather, right-math.Max(tempW, rangeW), 24, math.Max(tempW, rangeW), 70)
 	}
 
-	// ---- VPN shield (with ExpressVPN), coffee cup (Keep Screen On), TV, radio, heat and newspaper, centred between the time and the weather
+	// ---- VPN shield (with ExpressVPN), coffee cup (Keep Screen On), TV, radio, heat, book and newspaper, centred between the time and the weather
 	timeRight := ibPad + math.Max(timeW, dateW)
 	gapEnd := right
 	if weatherLeft > timeRight {
@@ -184,11 +185,11 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 		e string
 		k infoLink
 	}
-	media := []icon{{"☕", linkAwake}, {"📺", linkVideo}, {"📻", linkRadio}, {"🔥", linkHeat}, {"📰", linkNews}}
-	smallest := 0.65
+	media := []icon{{"☕", linkAwake}, {"📺", linkVideo}, {"📻", linkRadio}, {"🔥", linkHeat}, {"📖", linkReader}, {"📰", linkNews}}
+	smallest := 0.54
 	if d.VPN != "" { // ExpressVPN's shield comes first, where it's installed
 		media = append([]icon{{"🛡", linkVPN}}, media...)
-		smallest = 0.55
+		smallest = 0.47
 	}
 	n := float64(len(media))
 	step := math.Max(56, math.Min(80, (gapEnd-timeRight-56)/(n-1)))
@@ -204,6 +205,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 		style := st(46*fit, wRegular, ibPrimary, 0)
 		if m.k == linkVPN {
 			ew := c.shield(m.e, cx, top, style, d.VPN)
+			ew = math.Min(ew, step-16)
 			link(m.k, cx-ew/2, top, ew, 52*fit)
 			links[len(links)-1].tip = vpnTip(d.VPN, d.VPNPlace)
 			continue
@@ -221,6 +223,7 @@ func renderInfoBoxLocked(d infoData, s float64, now time.Time, brightness func(x
 		if m.k == linkAwake && d.Awake {
 			c.steam(cx-2*fit, top+15*fit, fit)
 		}
+		ew = math.Min(ew, step-16) // link adds 8 a side: no overlap, so an icon's edge never opens its neighbour
 		link(m.k, cx-ew/2, top, ew, 52*fit)
 	}
 	c.rule(106)

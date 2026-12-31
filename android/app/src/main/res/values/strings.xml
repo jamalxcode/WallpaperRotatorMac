@@ -9,6 +9,7 @@
     <string name="video">Video</string>
     <string name="radio">Radio</string>
     <string name="heat">Heat</string>
+    <string name="reader">Reader</string>
     <string name="news">News</string>
     <string name="calendar">Calendar</string>
 </resources>

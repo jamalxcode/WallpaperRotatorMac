@@ -187,3 +187,35 @@ func TestIconGlow(t *testing.T) {
 		}
 	}
 }
+
+// TestIconLinks: the icons' click areas are in order, side by side, and clear of
+// the time and the weather, with and without the shield.
+func TestIconLinks(t *testing.T) {
+	for _, vpn := range []string{"", "on"} {
+		_, links := renderInfoBox(infoData{City: "KUWAIT", Temp: "21°C", Range: "15° / 21° · Partly cloudy", Icon: "sun.max", VPN: vpn}, 1, time.Now(), nil)
+		at := map[infoLink]linkRect{}
+		for _, l := range links {
+			if l.y < 100 {
+				at[l.kind] = l
+			}
+		}
+		order := []infoLink{linkAwake, linkVideo, linkRadio, linkHeat, linkReader, linkNews}
+		if vpn != "" {
+			order = append([]infoLink{linkVPN}, order...)
+		}
+		for i, k := range order {
+			l, ok := at[k]
+			if !ok {
+				t.Fatalf("shield %q: no click area for icon %d", vpn, i)
+			}
+			if i > 0 {
+				if p := at[order[i-1]]; l.x < p.x+p.w-0.01 {
+					t.Errorf("shield %q: icon %d at %.1f overlaps the one ending at %.1f", vpn, i, l.x, p.x+p.w)
+				}
+			}
+		}
+		if last, w := at[linkNews], at[linkWeather]; last.x+last.w > w.x {
+			t.Errorf("shield %q: the newspaper ends at %.1f, over the weather at %.1f", vpn, last.x+last.w, w.x)
+		}
+	}
+}

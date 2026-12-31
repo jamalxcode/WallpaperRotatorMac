@@ -46,6 +46,7 @@ class InfoWidget : AppWidgetProvider() {
             Triple(R.id.video, "📺", "https://video.sala.company/"),
             Triple(R.id.radio, "📻", "https://radio.sala.company/"),
             Triple(R.id.heat, "🔥", "https://heat.sala.company/"),
+            Triple(R.id.reader, "📖", "https://reader.sala.company/"),
             Triple(R.id.news, "📰", "https://news.sala.company/"),
         )
         private val WEATHER = mapOf(
