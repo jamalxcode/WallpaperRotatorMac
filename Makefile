@@ -16,7 +16,7 @@ export MACOSX_DEPLOYMENT_TARGET := 13.0
 export CGO_CFLAGS := -O2 -mmacosx-version-min=13.0
 export CGO_LDFLAGS := -mmacosx-version-min=13.0
 
-.PHONY: app universal release install run once test clean plist
+.PHONY: app universal release install run once test check clean plist
 
 # App for this Mac's architecture
 app: $(ICNS) plist
@@ -68,6 +68,10 @@ run: app
 
 once:
 	go run . --once
+
+# Everything a Mac can check: Mac tests and app, Windows compile, Android core tests and app
+check:
+	@tools/check.sh
 
 test:
 	go vet ./...

@@ -19,6 +19,9 @@ back; [November 2026](#november-2026-the-mac-features) built most of the Mac fea
 - **The shade went from 22% to 30%,** and to 40% without the blur when the wallpaper can't be read.
 - **The blur is kept until the picture changes,** so the redraw each minute only places it.
 
+- **Checks moved to the Mac.** "Why is GitHub being used for tests?" Only the Windows tests need it, so pushes no longer start
+  anything there: `make check` does the rest locally, and the Windows check is started by hand before a release.
+
 ## December 2026: a reader button
 
 31 December 2026, on Mac, Windows and Android; released as v1.26.2.

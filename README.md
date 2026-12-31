@@ -10,7 +10,7 @@ landscape paintings from museum collections, and optionally art from DeviantArt.
 </p>
 
 <p align="center">
-<a href="https://github.com/jamalxcode/WallpaperRotatorMac/actions/workflows/ci.yml"><img src="https://github.com/jamalxcode/WallpaperRotatorMac/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/jamalxcode/WallpaperRotatorMac/actions/workflows/ci.yml"><img src="https://github.com/jamalxcode/WallpaperRotatorMac/actions/workflows/ci.yml/badge.svg" alt="Windows check"></a>
 <a href="https://github.com/jamalxcode/WallpaperRotatorMac/releases/latest"><img src="https://img.shields.io/github/v/release/jamalxcode/WallpaperRotatorMac" alt="Latest release"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
@@ -384,13 +384,15 @@ automatically.
 ## Development
 ```bash
 make test                                       # go vet + unit tests
+make check                                      # everything a Mac can check, before pushing
 make run                                        # build and run from the project folder
 make release                                    # universal app + zip in build/
 go run . --once --dry --source Wildlife         # fetch one picture without setting it
 go run . --check some.jpg                       # run the on-device image check on a file
 ```
-GitHub Actions runs the tests, a universal Mac build, a Windows build and an Android build on every push and pull
-request. Work goes straight to `main`; pushing a tag like `v1.12.0` publishes a release with the
+Checks run on your Mac: `make check` runs the Mac tests, compiles the Mac and Windows apps, and tests and builds the Android
+app, all at once. Pushing doesn't start anything on GitHub. The Windows tests need Windows, so before a release start them there
+with `gh workflow run ci.yml`; the run also keeps pictures of every Windows window. Work goes straight to `main`; pushing a tag like `v1.12.0` publishes a release with the
 zipped Mac app, the Windows program and the Android app; on Mac and Windows **Check for Updates…** then offers it to everyone.
 
 For Android you need the Android SDK (platform 35), its NDK and a JDK 17:

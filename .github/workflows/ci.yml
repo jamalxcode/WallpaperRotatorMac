@@ -1,27 +1,13 @@
-name: CI
+name: Windows check
+# Only when started by hand (Actions tab, or: gh workflow run ci.yml), before a release: it runs
+# the Windows tests, which a Mac can't. Everything else is checked locally with `make check`.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  mac:
-    runs-on: macos-15-intel # macos-latest (Apple silicon) ran out of machines for hours on 23 Dec 2026
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: Check formatting
-        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
-      - name: Vet and test
-        run: make test
-      - name: Build universal app
-        run: make universal
-
   windows:
     runs-on: windows-latest
     steps:
@@ -39,7 +25,7 @@ jobs:
         shell: bash
         run: go build -trimpath -ldflags "-H windowsgui" -o build/WallpaperRotator.exe .
       # Pictures of every tab in light and dark, kept with the run, so layout or theme
-      # changes can be seen in each pull request.
+      # changes can be seen before a release.
       - name: Window snapshots
         continue-on-error: true
         shell: bash
@@ -52,27 +38,3 @@ jobs:
           name: window-snapshots
           path: snapshots/
           if-no-files-found: ignore
-
-  android:
-    runs-on: ubuntu-latest # has the Android SDK and NDK
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: android/core/go.mod
-          cache-dependency-path: android/core/go.sum
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-          cache: gradle
-      - name: Build and test the shared core
-        run: |
-          android/build-core.sh
-          cd android/build/core && go test ./...
-      - name: Build the app
-        run: cd android && ./gradlew -q assembleDebug assembleDebugAndroidTest lintDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-test-build
-          path: android/app/build/outputs/apk/debug/app-debug.apk
